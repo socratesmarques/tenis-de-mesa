@@ -1,5 +1,15 @@
 # Rastreador de tênis de mesa (parte 1)
 
+## Jeito rápido (um comando)
+
+    python rastrear.py jogo.mp4 --fundo        (câmera atrás de um jogador; sem --fundo, de lado)
+    python rastrear.py jogo.mp4 --fundo --tv   (transmissão ou gravação de tela)
+
+Na primeira vez abre a janela para clicar na mesa e pergunta nomes e placar.
+O resultado fica em saida/<nome do vídeo>/vertical.mp4. Para o placar final, acrescente
+--vencedor perto|longe|esquerda|direita. Para começar do zero, --refazer.
+Para usar o modelo de IA, deixe balltrack_best.pth na pasta do projeto (veja abaixo).
+
 ## Antes de gravar
 Celular deitado, no tripé, de lado e alinhado com a rede, a 1,5-2 m de altura.
 1080p, 60 ou 120 fps, som ligado, mesa e jogadores inteiros no quadro.

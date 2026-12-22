@@ -8,8 +8,8 @@ from eventos import detectar
 
 W, H = 1080, 1920
 FUNDO, CARTAO, BRANCO, CINZA = (14, 17, 24), (27, 33, 46), (245, 247, 250), (140, 150, 170)
-COR = {"PERTO": (255, 214, 10), "LONGE": (72, 160, 255)}   # RGB
-LADOS = ("PERTO", "LONGE")
+AMARELO, AZUL = (255, 214, 10), (72, 160, 255)   # RGB
+COR = {"PERTO": AMARELO, "LONGE": AZUL, "ESQUERDA": AMARELO, "DIREITA": AZUL}
 
 
 def texto(d, xy, t, tam, cor=BRANCO, ancora="mm"):
@@ -20,9 +20,9 @@ def texto(d, xy, t, tam, cor=BRANCO, ancora="mm"):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("video", nargs="?", default="clip.mp4")
-    ap.add_argument("--vencedor", choices=["perto", "longe"])
+    ap.add_argument("--vencedor", choices=["perto", "longe", "esquerda", "direita"])
     a = ap.parse_args()
-    P = json.load(open("partida.json"))
+    P = json.load(open("partida.json", encoding="utf-8"))
     bola = json.load(open("bola.json"))
     pos = {int(k): v for k, v in bola["posicoes"].items()}
     jog = json.load(open("jogadores.json"))
@@ -32,6 +32,7 @@ def main():
     quiques = P.get("quiques") or auto_q
     batidas = P.get("batidas") or auto_b
     nomes = P["nomes"]
+    LADOS = ("PERTO", "LONGE") if "PERTO" in nomes else ("ESQUERDA", "DIREITA")
 
     cap = cv2.VideoCapture(a.video)
     fps = cap.get(cv2.CAP_PROP_FPS) or 30
@@ -64,11 +65,11 @@ def main():
                 c, l = cv2.perspectiveTransform(np.float32([[pos[q]]]), Hm)[0][0]
                 px = mx + np.clip(l / 1.525, 0, 1) * mw
                 py = my + mh - np.clip(c / 2.74, 0, 1) * mh
-                cor = COR["PERTO" if c < 1.37 else "LONGE"]
+                cor = COR[LADOS[0] if c < 1.37 else LADOS[1]]
                 r = 22 if f - q < 10 else 13
                 d.ellipse((px - r, py - r, px + r, py + r), fill=cor, outline=BRANCO, width=2)
         texto(d, (540, my + mh + 40), "ONDE A BOLA QUICOU", 30, CINZA)
-        for lado, x in (("PERTO", 205), ("LONGE", 875)):
+        for lado, x in ((LADOS[0], 205), (LADOS[1], 875)):
             d.rounded_rectangle((x - 165, my + 120, x + 165, my + 400), 28, CARTAO)
             texto(d, (x, my + 170), P.get("curtos", nomes)[lado], 40, COR[lado])
             texto(d, (x, my + 265), str(sum(b[0] <= f and b[1] == lado for b in batidas)), 110)
@@ -117,7 +118,7 @@ def main():
     tela = Image.new("RGB", (W, H), FUNDO)
     d = ImageDraw.Draw(tela)
     texto(d, (540, 620), "PLACAR" if a.vencedor else "PLACAR ANTES DO PONTO", 50, CINZA)
-    for lado, y in (("PERTO", 800), ("LONGE", 1080)):
+    for lado, y in ((LADOS[0], 800), (LADOS[1], 1080)):
         texto(d, (540, y), nomes[lado], 62, COR[lado])
         texto(d, (540, y + 110), str(pontos[lado]), 130)
     for _ in range(int(fps * 2)):

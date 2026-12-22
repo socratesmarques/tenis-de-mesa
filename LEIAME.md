@@ -1,6 +1,13 @@
 # Rastreador de tênis de mesa (parte 1)
 
-## Jeito rápido (um comando)
+## Jeito mais fácil (janela)
+
+    python interface.py
+
+Escolha o vídeo, preencha nomes e placar e clique em Processar.
+No Linux pode ser preciso instalar o pacote python3-tk.
+
+## Pelo terminal (um comando)
 
     python rastrear.py jogo.mp4 --fundo        (câmera atrás de um jogador; sem --fundo, de lado)
     python rastrear.py jogo.mp4 --fundo --tv   (transmissão ou gravação de tela)

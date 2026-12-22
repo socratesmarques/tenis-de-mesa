@@ -38,7 +38,11 @@ def clicar(quadro, nomes=NOMES):
         if ev == cv2.EVENT_LBUTTONDOWN and len(pontos) < 6:
             pontos.append([x, y])
 
-    cv2.namedWindow("mesa")
+    # janela menor que o vídeo para caber na tela; os cliques continuam em pixels do vídeo
+    cv2.namedWindow("mesa", cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)
+    alt, larg = quadro.shape[:2]
+    escala = min(1.0, 1280 / larg, 720 / alt)
+    cv2.resizeWindow("mesa", int(larg * escala), int(alt * escala))
     cv2.setMouseCallback("mesa", ao_mouse)
     while True:
         tela = quadro.copy()
@@ -67,7 +71,9 @@ if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if a != "--fundo"]
     fundo = "--fundo" in sys.argv
     video = args[0] if args else "clip.mp4"
-    ok, quadro = cv2.VideoCapture(video).read()
+    cap = cv2.VideoCapture(video)
+    cap.set(cv2.CAP_PROP_POS_FRAMES, int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) // 3)  # o começo pode ser transição
+    ok, quadro = cap.read()
     if not ok:
         sys.exit(f"Não consegui ler {video}")
     if fundo:

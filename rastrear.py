@@ -52,7 +52,9 @@ def juntar_som(pasta, original):
         return
     with open(info) as f:
         i = json.load(f)
-    if not i["continuo"]:
+    with open(os.path.join(pasta, "resumo.json"), encoding="utf-8") as f:
+        inteiro = json.load(f)["inteiro"]
+    if not (i["continuo"] and inteiro):
         return
     mudo, com = os.path.join(pasta, "vertical.mp4"), os.path.join(pasta, "com_som.mp4")
     r = subprocess.run([exe, "-v", "error", "-y", "-i", mudo, "-ss", f"{i['inicio']:.3f}", "-t",
@@ -101,6 +103,8 @@ def main():
     ap.add_argument("--sets", help="ex.: 1-1")
     ap.add_argument("--saca", type=int, choices=[1, 2])
     ap.add_argument("--vencedor", type=int, choices=[1, 2])
+    ap.add_argument("--vencedores", help="vários pontos: quem fez cada um, ex.: 1,2,0 (0 = não sei)")
+    ap.add_argument("--fora", help="pontos que não entram no vídeo, ex.: 2,5")
     ap.add_argument("--mesa", help='4 cantos em pixels de quadro.jpg: "x,y x,y x,y x,y"')
     ap.add_argument("--refazer", action="store_true")
     a = ap.parse_args()
@@ -178,7 +182,11 @@ def main():
             etapa("Seguindo a bola")
             rodar(pasta, "bola.py", "clip.mp4")
     etapa("Montando o vídeo")
-    rodar(pasta, "video.py", "clip.mp4", *(["--vencedor", lados[a.vencedor - 1].lower()] if a.vencedor else []))
+    quem = a.vencedores or (str(a.vencedor) if a.vencedor else "")
+    extras = [f"--vencedores={quem}"] if quem else []
+    if a.fora:
+        extras.append(f"--fora={a.fora}")
+    rodar(pasta, "video.py", "clip.mp4", *extras)
     juntar_som(pasta, video)
     print(f"\nPronto: {cam('vertical.mp4')}")
 

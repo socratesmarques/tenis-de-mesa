@@ -52,11 +52,10 @@ def main(video):
             saida[n] = {}
             separar = escolher_fundo if mesa.get("vista") == "fundo" else escolher
             for lado, i in separar(caixas, mesa["pontos"]).items():
-                contorno = r.masks.xy[i].astype(int).tolist() if r.masks is not None else []
-                saida[n][lado] = {"caixa": caixas[i], "contorno": contorno}
+                saida[n][lado] = {"caixa": caixas[i]}
         n += 1
-        if n % 300 == 0:
-            print(f"{n} quadros...")
+        if n % 30 == 0:
+            print(f"progresso {n}/{int(cap.get(cv2.CAP_PROP_FRAME_COUNT))}", flush=True)
     json.dump(saida, open("jogadores.json", "w"))
     print("Salvo em jogadores.json")
 

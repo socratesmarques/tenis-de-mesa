@@ -70,7 +70,9 @@ def filtrar(fr, y, batidas, escala, fundo):
     """Tira o lançamento do saque e encerra o rali quando a bola some."""
     boas, fim, lancamento = [], None, False
     for f, lado in batidas:
-        if np.abs(fr - f).min() > 3:      # "batida" sem nenhuma bola vista por perto: o ponto acabou
+        antes, depois = fr[fr <= f], fr[fr >= f]
+        sumida = not len(antes) or not len(depois) or f - antes[-1] > 12 or depois[0] - f > 12
+        if np.abs(fr - f).min() > 3 or sumida:      # virada sem bola vista antes e depois: o ponto acabou
             fim = f
             break
         if fundo and lado == "LONGE" and topo_do_voo(fr, y, f, escala):
@@ -131,6 +133,32 @@ def detectar(pos, mesa):
         if melhor[1] is not None:
             quiques.append(melhor[1])
     return batidas, quiques
+
+
+def ralis(pos, mesa, fps, cortes=()):
+    """Separa o vídeo em pontos: bola sumida por mais de 1 s ou corte de câmera encerra um.
+    Retorna [{"ini", "fim", "batidas", "quiques"}] (quadros). Sem vários, vale o vídeo todo."""
+    blocos, bloco, ant = [], {}, None
+    for f in sorted(pos):
+        if ant is not None and (f - ant > fps or any(ant < c <= f for c in cortes)):
+            blocos.append(bloco)
+            bloco = {}
+        bloco[f], ant = pos[f], f
+    blocos.append(bloco)
+    achados = []
+    for b in blocos:
+        batidas, quiques = detectar(b, mesa)
+        if len(batidas) >= 2 and quiques:
+            ultimo = max([x[0] for x in batidas] + quiques)
+            achados.append({"ini": min(b), "fim": min(max(b), ultimo + int(fps * 0.8)),
+                            "batidas": batidas, "quiques": quiques})
+    if len(achados) > 1:
+        return achados
+    if achados:
+        batidas, quiques = achados[0]["batidas"], achados[0]["quiques"]
+    else:
+        batidas, quiques = detectar(pos, mesa)
+    return [{"ini": min(pos, default=0), "fim": max(pos, default=0), "batidas": batidas, "quiques": quiques}]
 
 
 def carregar():

@@ -2,14 +2,14 @@
 
     python app.py            abre no próprio computador
     python app.py --rede     libera também para o celular no mesmo Wi-Fi"""
-import argparse, json, os, queue, re, secrets, socket, subprocess, sys, threading, uuid, webbrowser
+import argparse, json, os, queue, re, secrets, socket, subprocess, sys, threading, time, uuid, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 SAIDA = os.path.join(AQUI, "saida")
 EXTENSOES = {".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm", ".3gp", ".wmv", ".mpg", ".mpeg", ".ts"}
-LIMITE = 2 << 30                      # 2 GB
+LIMITE = 8 << 30                      # 8 GB (partida inteira)
 CODIGO = ""                           # exigido quando --rede
 trabalhos, fila = {}, queue.Queue()
 
@@ -29,12 +29,48 @@ def opcoes(q):
     return args
 
 
+def guardar(t):
+    """O histórico sobrevive a fechar o programa."""
+    dados = {k: t.get(k) for k in ("nome", "quando", "args", "video", "estado", "vencedores", "fora", "mesa")}
+    dados["video"] = os.path.basename(t["video"])
+    with open(os.path.join(t["pasta"], "job.json"), "w", encoding="utf-8") as f:
+        json.dump(dados, f, ensure_ascii=False)
+
+
+def recuperar():
+    if not os.path.isdir(SAIDA):
+        return
+    for ident in os.listdir(SAIDA):
+        pasta = os.path.join(SAIDA, ident)
+        try:
+            with open(os.path.join(pasta, "job.json"), encoding="utf-8") as f:
+                t = json.load(f)
+        except (OSError, ValueError):
+            continue
+        t.update(pasta=pasta, video=os.path.join(pasta, t["video"]), log=[])
+        trabalhos[ident] = t
+        if t["estado"] in ("fila", "rodando"):     # foi interrompido: continua de onde parou
+            t["estado"] = "fila"
+            fila.put(ident)
+
+
+def resumo_de(t):
+    try:
+        with open(os.path.join(t["pasta"], "resumo.json"), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
 def processar():
     """Um vídeo de cada vez."""
     while True:
         t = trabalhos[fila.get()]
         t.update(estado="rodando", etapa="Começando", progresso="", log=[])
         extra = [f"--mesa={t.pop('mesa')}"] if t.get("mesa") else []
+        for campo in ("vencedores", "fora"):
+            if t.get(campo):
+                extra.append(f"--{campo}={t[campo]}")
         cmd = [sys.executable, os.path.join(AQUI, "rastrear.py"), t["video"], f"--pasta={t['pasta']}", *t["args"], *extra]
         ambiente = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=ambiente,
@@ -49,6 +85,7 @@ def processar():
                 t["log"] = (t["log"] + [linha])[-30:]
         codigo = p.wait()
         t["estado"] = "pronto" if codigo == 0 else "mesa" if codigo == 3 else "erro"
+        guardar(t)
 
 
 class Pagina(BaseHTTPRequestHandler):
@@ -79,12 +116,21 @@ class Pagina(BaseHTTPRequestHandler):
         if url.path == "/":
             with open(os.path.join(AQUI, "pagina.html"), "rb") as f:
                 return self.responder(200, f.read(), "text/html; charset=utf-8")
+        if url.path == "/historico":
+            feitos = sorted(trabalhos.items(), key=lambda x: x[1].get("quando") or 0, reverse=True)
+            return self.responder(200, [{"id": i, "nome": t.get("nome"), "quando": t.get("quando"),
+                                         "estado": t["estado"]} for i, t in feitos[:20]])
         t = trabalhos.get(q.get("id", ""))
         if not t:
             return self.responder(404, {"erro": "não encontrado"})
         if url.path == "/estado":
-            return self.responder(200, {k: t.get(k) for k in ("estado", "etapa", "progresso", "log")})
+            dados = {k: t.get(k) for k in ("estado", "etapa", "progresso", "log")}
+            if t["estado"] == "pronto":
+                dados["resumo"] = resumo_de(t)
+            return self.responder(200, dados)
         arquivo = {"/quadro": ("quadro.jpg", "image/jpeg"), "/video": ("vertical.mp4", "video/mp4")}.get(url.path)
+        if url.path == "/ponto" and re.fullmatch(r"\d{1,4}", q.get("n", "")):
+            arquivo = (f"rali_{int(q['n'])}.jpg", "image/jpeg")
         caminho = arquivo and os.path.join(t["pasta"], arquivo[0])
         if not caminho or not os.path.isfile(caminho):
             return self.responder(404, {"erro": "não encontrado"})
@@ -135,7 +181,7 @@ class Pagina(BaseHTTPRequestHandler):
             if ext not in EXTENSOES:
                 return self.responder(400, {"erro": "Envie um arquivo de vídeo."})
             if not 0 < tamanho <= LIMITE:
-                return self.responder(413, {"erro": "Vídeo vazio ou maior que 2 GB."})
+                return self.responder(413, {"erro": "Vídeo vazio ou maior que 8 GB."})
             ident = uuid.uuid4().hex[:12]
             pasta = os.path.join(SAIDA, ident)
             os.makedirs(pasta)
@@ -146,7 +192,9 @@ class Pagina(BaseHTTPRequestHandler):
                     tamanho -= len(bloco)
             if tamanho:
                 return self.responder(400, {"erro": "O envio foi interrompido."})
-            trabalhos[ident] = {"pasta": pasta, "video": video, "args": opcoes(q), "estado": "fila", "log": []}
+            trabalhos[ident] = {"pasta": pasta, "video": video, "args": opcoes(q), "estado": "fila", "log": [],
+                                "nome": os.path.basename(q["nome"])[:80], "quando": int(time.time())}
+            guardar(trabalhos[ident])
             fila.put(ident)
             return self.responder(200, {"id": ident})
         t = trabalhos.get(q.get("id", ""))
@@ -155,6 +203,14 @@ class Pagina(BaseHTTPRequestHandler):
             if not re.fullmatch(r"(\d{1,5},\d{1,5} ){3}\d{1,5},\d{1,5}", cantos):
                 return self.responder(400, {"erro": "Marque os 4 cantos."})
             t.update(mesa=cantos, estado="fila")
+            fila.put(q["id"])
+            return self.responder(200, {"id": q["id"]})
+        if url.path == "/refazer" and t and t["estado"] in ("pronto", "erro"):
+            vencedores, fora = q.get("vencedores", ""), q.get("fora", "")
+            if not all(re.fullmatch(r"(\d{1,4}(,\d{1,4})*)?", v) for v in (vencedores, fora)):
+                return self.responder(400, {"erro": "Escolhas inválidas."})
+            t.update(vencedores=vencedores, fora=fora, estado="fila")
+            guardar(t)
             fila.put(q["id"])
             return self.responder(200, {"id": q["id"]})
         self.responder(404, {"erro": "não encontrado"})
@@ -180,6 +236,7 @@ def main():
     a = ap.parse_args()
     CODIGO = secrets.token_urlsafe(6) if a.rede else ""
     servidor = ThreadingHTTPServer(("0.0.0.0" if a.rede else "127.0.0.1", a.porta), Pagina)
+    recuperar()
     threading.Thread(target=processar, daemon=True).start()
     local = f"http://127.0.0.1:{a.porta}/" + (f"?c={CODIGO}" if CODIGO else "")
     print(f"Abra no navegador: {local}")

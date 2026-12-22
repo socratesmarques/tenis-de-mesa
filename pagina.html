@@ -27,13 +27,17 @@
   video{width:100%;border-radius:18px;background:#000;max-height:80vh}
   canvas{width:100%;border-radius:12px;cursor:crosshair;touch-action:manipulation}
   pre{white-space:pre-wrap;font-size:12px;color:var(--fraco);max-height:200px;overflow:auto}
+  .ponto{display:grid;grid-template-columns:96px 1fr;gap:10px;padding:10px 0;border-top:1px solid var(--linha);align-items:center}
+  .ponto img{width:96px;border-radius:8px;cursor:pointer;display:block}
+  .ponto label{display:flex;gap:8px;align-items:center;font-weight:600}
+  .ponto small{color:var(--fraco);display:block}
   [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <main>
   <h1>Raio-X do Rali</h1>
-  <p>Envie o vídeo de um ponto. O resto é automático.</p>
+  <p>Envie um ponto ou a partida inteira. O resto é automático.</p>
 
   <section id="inicio">
     <label id="soltar"><b id="escolhido">Escolher ou soltar o vídeo</b><span style="color:var(--fraco)">MP4, MOV e outros</span>
@@ -52,6 +56,7 @@
       </div>
     </details>
     <button id="enviar" disabled>Gerar vídeo</button>
+    <div id="historico" class="cartao" style="margin-top:22px" hidden><b>Vídeos anteriores</b><div id="anteriores"></div></div>
   </section>
 
   <section id="andamento" class="cartao" hidden>
@@ -71,6 +76,12 @@
   <section id="pronto" hidden>
     <video id="video" controls playsinline></video>
     <a id="baixar" class="botao">Baixar o vídeo</a>
+    <div id="pontos" class="cartao" style="margin-top:14px" hidden>
+      <b>Pontos encontrados</b>
+      <p style="text-align:left;margin:6px 0 10px">Desmarque o que não deve entrar e diga quem fez cada um.</p>
+      <div id="lista"></div>
+      <button id="refazer">Gerar de novo com essas escolhas</button>
+    </div>
     <button id="ajustar" class="fraco">A mesa saiu errada? Marcar na mão</button>
     <button id="outro" class="fraco">Enviar outro vídeo</button>
   </section>
@@ -132,6 +143,7 @@ async function acompanhar() {
   if (t.estado === "pronto") {
     $("video").src = url("video", {id, v: Date.now()});
     $("baixar").href = url("video", {id, baixar: 1});
+    listar(t.resumo);
     return mostrar("pronto");
   }
   if (t.estado === "mesa") return marcar();
@@ -142,6 +154,53 @@ async function acompanhar() {
   if (m) { $("barra").max = +m[2]; $("barra").value = +m[1]; } else $("barra").removeAttribute("value");
   setTimeout(acompanhar, 1200);
 }
+
+function el(tag, props = {}, ...filhos) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...filhos);
+  return e;
+}
+function listar(r) {
+  $("pontos").hidden = !r;
+  if (!r) return;
+  $("lista").replaceChildren(...r.ralis.map((p, i) => {
+    const img = el("img", {src: url("ponto", {id, n: i + 1, v: Date.now()}), alt: "Ver o ponto " + (i + 1)});
+    img.onclick = () => {
+      if (p.inicio === null) return;
+      $("video").currentTime = p.inicio; $("video").play(); $("video").scrollIntoView({behavior: "smooth"});
+    };
+    const entra = el("input", {type: "checkbox", checked: p.entra !== false, className: "entra"});
+    const quem = el("select", {className: "quem", ariaLabel: "Quem fez o ponto " + (i + 1)},
+      el("option", {value: "0"}, "Quem fez o ponto?"),
+      ...r.nomes.map((n, k) => el("option", {value: String(k + 1)}, "Ponto de " + n)));
+    quem.value = String(r.vencedores[i] || 0);
+    return el("div", {className: "ponto"}, img, el("div", {},
+      el("label", {}, entra, "Ponto " + (i + 1)),
+      el("small", {}, `${p.golpes} golpes · ${p.duracao} s`), quem));
+  }));
+}
+$("refazer").onclick = async () => {
+  const marcas = [...document.querySelectorAll(".entra")];
+  if (!marcas.some(m => m.checked)) return alert("Deixe pelo menos um ponto no vídeo.");
+  const fora = marcas.map((m, i) => m.checked ? 0 : i + 1).filter(Boolean).join(",");
+  const vencedores = [...document.querySelectorAll(".quem")].map(s => s.value).join(",");
+  $("video").pause();
+  mostrar("andamento");
+  const r = await fetch(url("refazer", {id, fora, vencedores}), {method: "POST", headers: {"X-Rali": "1"}});
+  if (!r.ok) return falhar("Não consegui gerar de novo.");
+  acompanhar();
+};
+async function historico() {
+  const itens = await (await fetch(url("historico"))).json();
+  $("historico").hidden = !itens.length;
+  $("anteriores").replaceChildren(...itens.map(t => {
+    const b = el("button", {className: "fraco"},
+      `${t.nome} · ${new Date(t.quando * 1000).toLocaleString("pt-BR")}`);
+    b.onclick = () => { id = t.id; mostrar("andamento"); acompanhar(); };
+    return b;
+  }));
+}
+historico().catch(() => {});
 
 function desenhar() {
   const c = $("tela"), g = c.getContext("2d");

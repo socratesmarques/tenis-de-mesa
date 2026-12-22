@@ -93,37 +93,57 @@ def main():
     a = ap.parse_args()
     cap = cv2.VideoCapture(a.video)
     fps = cap.get(cv2.CAP_PROP_FPS) or 30
-    quadros = []
-    while True:
-        ok, q = cap.read()
-        if not ok:
-            break
-        quadros.append(q)
-    h, w = quadros[0].shape[:2]
-    peq = np.stack([cv2.resize(q, (L, A)) for q in quadros])
-    fundo = np.median(peq[:: max(1, len(peq) // 60)], axis=0)
-    tensor = lambda q: np.float32(q).transpose(2, 0, 1) / 255
+    total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+    w, h = int(cap.get(3)), int(cap.get(4))
     modelo = carregar(a.pesos)
     dispositivo = "cuda" if torch.cuda.is_available() else "cpu"
     modelo.to(dispositivo)
+    lote = 8 if dispositivo == "cuda" else 2
+    print(f"Usando {'a placa de vídeo' if dispositivo == 'cuda' else 'o processador'}.", flush=True)
 
-    pos, conf = {}, {}
-    for i in range(len(peq)):
-        if i % 10 == 0:
-            print(f"progresso {i}/{len(peq)}", flush=True)
-        entrada = [tensor(fundo)] + [tensor(peq[max(0, j)]) for j in range(i - N + 1, i + 1)]
+    def pequenos():
+        """Quadros já reduzidos, um de cada vez (vídeo longo não cabe na memória)."""
+        c = cv2.VideoCapture(a.video)
+        while True:
+            ok, q = c.read()
+            if not ok:
+                return
+            yield cv2.resize(q, (L, A))
+
+    passo = max(1, total // 60)
+    fundo = np.median(np.stack([q for i, q in enumerate(pequenos()) if i % passo == 0]), axis=0)
+    tensor = lambda q: np.float32(q).transpose(2, 0, 1) / 255
+    fundo = tensor(fundo)
+
+    pos, conf, fila, n = {}, {}, [], 0
+
+    def rodar_lote():
         with torch.inference_mode():
-            calor = modelo(torch.from_numpy(np.concatenate(entrada))[None].to(dispositivo))[0, -1]
-        calor = calor.cpu().numpy()
-        cont, _ = cv2.findContours(np.uint8(calor > a.limiar), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        if cont:
-            x, y, lw, lh = max((cv2.boundingRect(c) for c in cont), key=lambda r: r[2] * r[3])
-            pos[i] = ((x + lw / 2) * w / L, (y + lh / 2) * h / A)
-            conf[i] = round(float(calor[y:y + lh, x:x + lw].mean()), 3)
+            calor = modelo(torch.from_numpy(np.stack([e for _, e in fila])).to(dispositivo))[:, -1].cpu().numpy()
+        for (i, _), mapa in zip(fila, calor):
+            cont, _ = cv2.findContours(np.uint8(mapa > a.limiar), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            if cont:
+                x, y, lw, lh = max((cv2.boundingRect(c) for c in cont), key=lambda r: r[2] * r[3])
+                pos[i] = ((x + lw / 2) * w / L, (y + lh / 2) * h / A)
+                conf[i] = round(float(mapa[y:y + lh, x:x + lw].mean()), 3)
+        fila.clear()
+
+    janela = []
+    for i, q in enumerate(pequenos()):
+        t = tensor(q)
+        janela = (janela or [t] * (N - 1))[-(N - 1):] + [t]
+        fila.append((i, np.concatenate([fundo] + janela)))
+        n = i + 1
+        if len(fila) == lote:
+            rodar_lote()
+        if i % 10 == 0:
+            print(f"progresso {i}/{total}", flush=True)
+    if fila:
+        rodar_lote()
 
     qq = quiques(pos, json.load(open("mesa.json"))["H"]) if os.path.exists("mesa.json") else []
     json.dump({"fps": fps, "posicoes": pos, "confianca": conf, "quiques": qq}, open("bola.json", "w"))
-    print(f"Bola em {len(pos)} de {len(quadros)} quadros; {len(qq)} quiques em {[x['quadro'] for x in qq]}.")
+    print(f"Bola em {len(pos)} de {n} quadros; {len(qq)} quiques em {[x['quadro'] for x in qq]}.")
 
 
 if __name__ == "__main__":

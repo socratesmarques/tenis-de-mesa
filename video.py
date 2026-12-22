@@ -4,7 +4,7 @@ import argparse, json, os, subprocess
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
-from eventos import detectar
+from eventos import ralis as separar_ralis
 
 W, H = 1080, 1920
 BRANCO, CINZA, CARTAO, LINHA = (246, 248, 252), (142, 154, 178), (24, 30, 46), (46, 56, 80)
@@ -111,10 +111,39 @@ class Gravador:
             self.cv.release()
 
 
+def placar_apos(inicial, sets, vencedores, lados):
+    """Aplica os pontos em ordem; fecha o set em 11 com 2 de vantagem e zera o próximo."""
+    pontos, sets, fim_de_set = dict(inicial), dict(sets), False
+    for v in vencedores:
+        if fim_de_set:
+            pontos, fim_de_set = {l: 0 for l in lados}, False
+        if v not in (1, 2):
+            continue
+        quem, outro = lados[v - 1], lados[2 - v]
+        pontos[quem] += 1
+        if pontos[quem] >= 11 and pontos[quem] - pontos[outro] >= 2:
+            sets[quem] += 1
+            fim_de_set = True
+    return pontos, sets, fim_de_set
+
+
+def trechos_dos_ralis(ralis, fps, total, cortes):
+    """Melhores momentos: cada rali com um respiro antes e depois, sem atravessar cortes."""
+    faixas = []
+    for n, r in enumerate(ralis):
+        ini = max([0, r["ini"] - int(fps * 1.2)] + [c for c in cortes if c <= r["ini"]])
+        fim = min([total - 1, r["fim"] + int(fps * 0.8)] + [c - 1 for c in cortes if c > r["fim"]])
+        if faixas:
+            ini = max(ini, faixas[-1][1] + 1)
+        faixas.append((ini, fim, n))
+    return faixas
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("video", nargs="?", default="clip.mp4")
-    ap.add_argument("--vencedor", choices=["perto", "longe", "esquerda", "direita"])
+    ap.add_argument("--vencedores", default="", help="quem fez cada ponto, ex.: 1,2,0 (0 = não sei)")
+    ap.add_argument("--fora", default="", help="pontos que não entram no vídeo, ex.: 2,5")
     a = ap.parse_args()
     P = json.load(open("partida.json", encoding="utf-8"))
     pos = {int(k): v for k, v in json.load(open("bola.json"))["posicoes"].items()}
@@ -122,15 +151,14 @@ def main():
     mesa = json.load(open("mesa.json"))
     Hm = np.float32(mesa["H"])
     fim_vista = mesa.get("vista") == "fundo"
-    # automático; se partida.json trouxer "quiques"/"batidas", vale a sua correção
-    auto_b, auto_q = detectar(pos, mesa)
-    quiques = P.get("quiques") or auto_q
-    batidas = P.get("batidas") or auto_b
     nomes = P["nomes"]
     LADOS = ("PERTO", "LONGE") if "PERTO" in nomes else ("ESQUERDA", "DIREITA")
     COR = {LADOS[0]: AMARELO, LADOS[1]: AZUL}
     curtos = P.get("curtos", nomes)
-    tem_placar = "pontos" in P
+    vencedores = [int(v) if v in ("1", "2") else 0 for v in a.vencedores.split(",") if v != ""]
+    tem_placar = "pontos" in P or any(vencedores)
+    pontos0 = P.get("pontos", {l: 0 for l in LADOS})
+    sets0 = P.get("sets", {l: 0 for l in LADOS})
 
     cap = cv2.VideoCapture(a.video)
     fps = cap.get(cv2.CAP_PROP_FPS) or 30
@@ -150,6 +178,30 @@ def main():
     mx = (W - mw) // 2
     lateral = mx - 80                         # largura dos cartões dos jogadores
 
+    cortes = []
+    if os.path.isfile("clip.json"):
+        with open("clip.json") as fh:
+            cortes = json.load(fh).get("cortes", [])
+    ralis = separar_ralis(pos, mesa, fps, cortes)
+    if len(ralis) == 1 and (P.get("batidas") or P.get("quiques")):     # correção manual
+        ralis[0]["batidas"] = P.get("batidas") or ralis[0]["batidas"]
+        ralis[0]["quiques"] = P.get("quiques") or ralis[0]["quiques"]
+    varios = len(ralis) > 1
+    faixas = trechos_dos_ralis(ralis, fps, total, cortes) if varios else [(0, total - 1, 0)]
+    fora = {int(v) - 1 for v in a.fora.split(",") if v.isdigit()}
+    if len(fora & set(range(len(ralis)))) == len(ralis):
+        fora = set()
+    dentro = [r for n, r in enumerate(ralis) if n not in fora]
+    meios = {(r["ini"] + r["fim"]) // 2: n for n, r in enumerate(ralis)}
+    faixas = [x for x in faixas if x[2] not in fora]
+    vencedores = (vencedores + [0] * len(ralis))[:len(ralis)]
+    todos_quiques = [q for r in dentro for q in r["quiques"] if q in pos]
+    if not fim_vista:                          # câmera de lado: mesinha deitada
+        mh = min(423, H - 95 - my - 175)
+        mw = int(mh * 2.74 / 1.525)
+        mx = (W - mw) // 2
+        lateral = 320
+
     base = fundo()
     d = ImageDraw.Draw(base)
     texto(d, (W / 2, 62), "RAIO-X DO RALI", 30, CINZA)
@@ -158,7 +210,7 @@ def main():
     def lugar_quique(q):
         c, l = cv2.perspectiveTransform(np.float32([[pos[q]]]), Hm)[0][0]
         c, l = float(np.clip(c / 2.74, 0, 1)), float(np.clip(l / 1.525, 0, 1))
-        return (l, 1 - c) if fim_vista else (l, 1 - c), LADOS[0] if c < 0.5 else LADOS[1]
+        return ((l, 1 - c) if fim_vista else (c, 1 - l)), LADOS[0] if c < 0.5 else LADOS[1]
 
     def placar(d, pontos, sets):
         for i, lado in enumerate(LADOS):
@@ -173,14 +225,22 @@ def main():
                 d.rounded_rectangle((910, y - 40, 1024, y + 40), 18, COR[lado])
                 texto(d, (967, y), str(pontos[lado]), 56, (10, 12, 20))
 
-    def mesinha(d, x, y, l, h, f, marcas):
+    def mesinha(d, x, y, l, h, f, marcas, numeros=True):
         d.rounded_rectangle((x, y, x + l, y + h), 14, (18, 66, 120), outline=BRANCO, width=4)
-        d.line((x + l / 2, y + 4, x + l / 2, y + h - 4), fill=(120, 150, 200), width=2)
-        d.line((x - 16, y + h / 2, x + l + 16, y + h / 2), fill=BRANCO, width=6)
+        central = (120, 150, 200)
+        if fim_vista:
+            d.line((x + l / 2, y + 4, x + l / 2, y + h - 4), fill=central, width=2)
+            d.line((x - 16, y + h / 2, x + l + 16, y + h / 2), fill=BRANCO, width=6)
+        else:
+            d.line((x + 4, y + h / 2, x + l - 4, y + h / 2), fill=central, width=2)
+            d.line((x + l / 2, y - 16, x + l / 2, y + h + 16), fill=BRANCO, width=6)
         for n, q in enumerate(marcas):
             (u, v), dono = lugar_quique(q)
             px, py = x + u * l, y + v * h
             novo = f - q
+            if not numeros:
+                d.ellipse((px - 9, py - 9, px + 9, py + 9), fill=COR[dono], outline=BRANCO, width=2)
+                continue
             if 0 <= novo < 14:
                 r = 16 + novo * 3
                 d.ellipse((px - r, py - r, px + r, py + r), outline=COR[dono], width=3)
@@ -188,12 +248,24 @@ def main():
             texto(d, (px, py), str(n + 1), 18, (10, 12, 20))
 
     saida = Gravador("vertical.mp4", fps)
-    f, pessoas, tela = 0, {}, None
+    f, pessoas, tela, escritos, inicios = 0, {}, None, 0, {}
     while True:
         ok, q = cap.read()
         if not ok:
             break
         pessoas = jog.get(str(f), pessoas)
+        if f in meios:                         # miniatura de cada ponto, para a página
+            cv2.imwrite(f"rali_{meios[f] + 1}.jpg",
+                        cv2.resize(q[y0:y0 + ar, x0:x0 + lr], (320, round(320 * ar / lr))))
+        atual = next((n for ini, fim, n in faixas if ini <= f <= fim), None)
+        if atual is None:
+            f += 1
+            if f % 30 == 0:
+                print(f"progresso {f}/{total}", flush=True)
+            continue
+        rali = ralis[atual]
+        batidas, quiques = rali["batidas"], rali["quiques"]
+        inicios.setdefault(atual, round(escritos / fps, 2))     # onde o ponto começa no vídeo
         rastro = [(pos[g], 1 - (f - g) / 12) for g in range(f - 11, f + 1) if g in pos]
         q = brilho_rastro(q, rastro)
         escala_px = largura / 1920
@@ -216,10 +288,14 @@ def main():
                 meia = d.textlength(curtos[lado], font=fonte(24)) / 2 + 14
                 d.rounded_rectangle((tx - meia, ty - 19, tx + meia, ty + 19), 19, COR[lado])
                 texto(d, (tx, ty), curtos[lado], 24, (10, 12, 20))
-        placar(d, P.get("pontos"), P.get("sets"))
+        feitos = atual + (1 if f >= rali["fim"] else 0)
+        pontos, sets, _ = placar_apos(pontos0, sets0, vencedores[:feitos], LADOS)
+        if varios:
+            texto(d, (W / 2, 118), f"PONTO {atual + 1} DE {len(ralis)}", 22, BRANCO)
+        placar(d, pontos, sets)
 
         dados = [("GOLPES", str(sum(b[0] <= f for b in batidas))), ("QUIQUES", str(sum(m <= f for m in quiques))),
-                 ("TEMPO", f"{f / fps:.1f}s")]
+                 ("TEMPO", f"{max(0, min(f, rali['fim']) - rali['ini']) / fps if varios else f / fps:.1f}s")]
         y = topo + va + 30
         for i, (rotulo, valor) in enumerate(dados):
             x = 40 + i * 340
@@ -227,48 +303,61 @@ def main():
             texto(d, (x + 160, y + 46), valor, 60)
             texto(d, (x + 160, y + 92), rotulo, 20, CINZA)
         mesinha(d, mx, my, mw, mh, f, [m for m in quiques if m <= f and m in pos])
-        for lado, x in ((LADOS[0], 40), (LADOS[1], W - 40 - lateral)):
-            y = my + mh / 2 - 130
-            d.rounded_rectangle((x, y, x + lateral, y + 260), 28, CARTAO)
-            texto(d, (x + lateral / 2, y + 48), curtos[lado], 34, COR[lado], maximo=lateral - 24)
-            texto(d, (x + lateral / 2, y + 142), str(sum(b[0] <= f and b[1] == lado for b in batidas)), 100)
-            texto(d, (x + lateral / 2, y + 222), "golpes", 26, CINZA, forte=False)
+        for i, lado in enumerate(LADOS):
+            if fim_vista:                      # cartões ao lado da mesa
+                x, y, alto = (40, W - 40 - lateral)[i], my + mh / 2 - 130, 260
+            else:                              # cartões embaixo da mesa
+                x, y, alto = (W / 2 - lateral - 15, W / 2 + 15)[i], my + mh + 24, 150
+            d.rounded_rectangle((x, y, x + lateral, y + alto), 28, CARTAO)
+            meus = str(sum(b[0] <= f and b[1] == lado for b in batidas))
+            texto(d, (x + lateral / 2, y + alto * 0.19), curtos[lado], 34, COR[lado], maximo=lateral - 24)
+            texto(d, (x + lateral / 2, y + alto * 0.56), meus, 100 if fim_vista else 64)
+            texto(d, (x + lateral / 2, y + alto * 0.86), "golpes", 26, CINZA, forte=False)
         texto(d, (W / 2, H - 45), "onde a bola quicou", 28, CINZA, forte=False)
         saida.write(tela)
-        if f == min(P.get("foto", total // 2), max(total - 1, 0)):
+        if atual == min(inicios) and f == (rali["ini"] + rali["fim"]) // 2:
             tela.save("previa.png")
         f += 1
+        escritos += 1
         if f % 30 == 0:
             print(f"progresso {f}/{total}", flush=True)
 
-    pontos, sets, fim_de_set = dict(P.get("pontos", {})), dict(P.get("sets", {})), False
-    if tem_placar and a.vencedor:
-        v = a.vencedor.upper()
-        pontos[v] += 1
-        outro = LADOS[1] if v == LADOS[0] else LADOS[0]
-        fim_de_set = pontos[v] >= 11 and pontos[v] - pontos[outro] >= 2
-        sets[v] += fim_de_set
+    pontos, sets, fim_de_set = placar_apos(pontos0, sets0, vencedores, LADOS)
     fim = base.copy()
     d = ImageDraw.Draw(fim)
     if tem_placar:
         placar(d, pontos, sets)
-    titulo = "FIM DE SET" if fim_de_set else "RESUMO DO RALI"
+    golpes = sum(len(r["batidas"]) for r in dentro)
+    if varios:
+        titulo = "FIM DE SET" if fim_de_set else "RESUMO DO JOGO"
+        numeros = (("pontos", len(dentro)), ("golpes", golpes), ("maior rali", max(len(r["batidas"]) for r in dentro)))
+    else:
+        titulo = "FIM DE SET" if fim_de_set else "RESUMO DO RALI"
+        numeros = (("golpes", golpes), ("quiques", len(todos_quiques)), ("segundos", f"{f / fps:.1f}"))
     texto(d, (W / 2, 480), titulo, 56)
-    if a.vencedor:
-        v = a.vencedor.upper()
-        texto(d, (W / 2, 560), f"Ponto de {nomes[v]}", 40, COR[v], maximo=1000)
-    for i, (rotulo, valor) in enumerate((("golpes", len(batidas)), ("quiques", len(quiques)),
-                                         ("segundos", f"{f / fps:.1f}"))):
+    if not varios and vencedores[0]:
+        lado = LADOS[vencedores[0] - 1]
+        texto(d, (W / 2, 560), f"Ponto de {nomes[lado]}", 40, COR[lado], maximo=1000)
+    for i, (rotulo, valor) in enumerate(numeros):
         x = 40 + i * 340
         d.rounded_rectangle((x, 640, x + 320, 860), 28, CARTAO)
         texto(d, (x + 160, 735), str(valor), 100)
         texto(d, (x + 160, 825), rotulo, 30, CINZA, forte=False)
-    mesinha(d, W // 2 - 240, 930, 480, 862, 10 ** 9, [m for m in quiques if m in pos])
+    if fim_vista:
+        mesinha(d, W // 2 - 240, 930, 480, 862, 10 ** 9, todos_quiques, numeros=not varios)
+    else:
+        mesinha(d, 40, 1000, 1000, 557, 10 ** 9, todos_quiques, numeros=not varios)
     texto(d, (W / 2, H - 45), "onde a bola quicou", 28, CINZA, forte=False)
     for _ in range(int(fps * 3)):
         saida.write(fim)
     saida.release()
-    print(f"vertical.mp4 pronto ({f} quadros + resumo).")
+    with open("resumo.json", "w", encoding="utf-8") as fh:
+        resumo = [{"inicio": inicios.get(n), "entra": n not in fora, "golpes": len(r["batidas"]),
+                   "quiques": len(r["quiques"]), "duracao": round((r["fim"] - r["ini"]) / fps, 1)}
+                  for n, r in enumerate(ralis)]
+        json.dump({"ralis": resumo, "nomes": [nomes[l] for l in LADOS], "vencedores": vencedores,
+                   "inteiro": escritos == f}, fh, ensure_ascii=False)
+    print(f"vertical.mp4 pronto ({len(dentro)} ponto(s), {escritos} quadros + resumo).")
 
 
 if __name__ == "__main__":

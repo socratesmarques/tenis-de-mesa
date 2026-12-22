@@ -1,103 +1,138 @@
-"""Escolhe o trecho da câmera principal e alinha os quadros (câmera de TV que se mexe)."""
+"""Fica só com a câmera principal e alinha os quadros (câmera de TV que se mexe).
+Lê o vídeo em passadas, sem guardar quadros na memória. Gera o clipe e um .json ao lado."""
 import json, os, sys
 import cv2
 import numpy as np
 
 
-info = {"continuo": True}
-
-
-def sem_repetidos(entrada):
-    """Gravação de tela repete quadros; devolve só os novos e o fps real."""
-    cap = cv2.VideoCapture(entrada)
-    fps, novos, todos, total, ant = cap.get(cv2.CAP_PROP_FPS), [], [], 0, None
+def quadros(caminho, quais=None):
+    """(índice, quadro) em sequência; com `quais`, só os índices pedidos."""
+    cap = cv2.VideoCapture(caminho)
+    i = 0
     while True:
         ok, q = cap.read()
         if not ok:
             break
-        total += 1
-        todos.append(q)
-        g = cv2.cvtColor(q, cv2.COLOR_BGR2GRAY)
-        h, w = g.shape
-        meio = g[h // 7:h * 7 // 10, w // 4:w * 3 // 4]
-        if ant is None or np.count_nonzero(cv2.absdiff(meio, ant) > 25) > meio.size * 0.003:
-            novos.append(q)
-            ant = meio
-    if total and len(novos) > 0.85 * total:   # câmera de verdade: não mexe nos quadros
-        return todos, fps
-    info["continuo"] = False
-    return novos, fps * len(novos) / max(total, 1)
+        if quais is None or i in quais:
+            yield i, q
+        i += 1
 
 
 def pequeno(q):
-    return cv2.resize(q, (96, 54), interpolation=cv2.INTER_AREA).astype(np.int16)
+    return cv2.resize(q, (64, 36), interpolation=cv2.INTER_AREA)
 
 
-def quadro_de_referencia(quadros):
-    """Um quadro típico da câmera principal (a que aparece na maior parte do vídeo)."""
-    mini = np.array([pequeno(q) for q in quadros])
-    fundo = np.median(mini[::max(1, len(mini) // 60)], axis=0)
-    return int(np.argmax((np.abs(mini - fundo).max(axis=3) < 30).mean(axis=(1, 2))))
+def examinar(caminho):
+    """Miniatura de cada quadro e quais não são repetição do anterior (gravação de tela)."""
+    minis, novos, ant = [], [], None
+    for i, q in quadros(caminho):
+        h, w = q.shape[:2]
+        meio = cv2.cvtColor(q[h // 7:h * 7 // 10, w // 4:w * 3 // 4], cv2.COLOR_BGR2GRAY)
+        if ant is None or np.count_nonzero(cv2.absdiff(meio, ant) > 25) > meio.size * 0.003:
+            novos.append(i)
+            ant = meio
+        minis.append(pequeno(q))
+    return np.array(minis), novos
 
 
-def maior_sequencia(validos):
-    melhor, ini = (0, 0), None
-    for i, v in enumerate(list(validos) + [False]):
+def sequencias(validos, minimo, folga=3):
+    """Trechos contínuos [ini, fim) com pelo menos `minimo` quadros; falhas curtas não cortam."""
+    validos = list(validos)
+    ultimo = None
+    for i, v in enumerate(validos):
+        if v:
+            if ultimo is not None and 1 < i - ultimo <= folga + 1:
+                validos[ultimo + 1:i] = [True] * (i - ultimo - 1)
+            ultimo = i
+    achados, ini = [], None
+    for i, v in enumerate(validos + [False]):
         if v and ini is None:
             ini = i
         elif not v and ini is not None:
-            if i - ini > melhor[1] - melhor[0]:
-                melhor = (ini, i)
+            if i - ini >= minimo:
+                achados.append((ini, i))
             ini = None
-    return melhor
+    return achados
 
 
 def main(entrada, saida):
-    quadros, fps = sem_repetidos(entrada)
-    if not quadros:
+    cap = cv2.VideoCapture(entrada)
+    fps = cap.get(cv2.CAP_PROP_FPS) or 30
+    minis, novos = examinar(entrada)
+    if not len(minis):
         sys.exit(f"Não consegui ler {entrada}")
-    ref = quadros[quadro_de_referencia(quadros)]
-    ref_mini = pequeno(ref)
+    repetidos = len(novos) <= 0.85 * len(minis)     # só então os quadros repetidos saem
+    usados = novos if repetidos else list(range(len(minis)))
+    fps_real = fps * len(usados) / len(minis)
+
+    # quadro de referência: um típico da câmera que aparece na maior parte do vídeo
+    fundo = np.median(minis[usados[::max(1, len(usados) // 60)]], axis=0).astype(np.int16)
+    ref_i = max(usados, key=lambda i: (np.abs(minis[i] - fundo).max(axis=2) < 30).mean())
+    _, ref = next(quadros(entrada, {ref_i}))
     h, w = ref.shape[:2]
-    orb = cv2.ORB_create(4000)
+    ref_mini = minis[ref_i].astype(np.int16)
+    reduz = min(1.0, 960 / w)
+    S = np.diag([reduz, reduz, 1.0])
+    Smini = np.diag([64 / w, 36 / h, 1.0])
+    orb = cv2.ORB_create(2500)
     # ignora o que é fixo na TELA (placar embaixo à esquerda, logos no canto)
-    mascara = np.full((h, w), 255, np.uint8)
-    mascara[int(0.74 * h):, :int(0.34 * w)] = 0
-    mascara[:int(0.14 * h), int(0.78 * w):] = 0
-    kr, dr = orb.detectAndCompute(cv2.cvtColor(ref, cv2.COLOR_BGR2GRAY), mascara)
+    mascara = np.full((round(h * reduz), round(w * reduz)), 255, np.uint8)
+    mh, mw = mascara.shape
+    mascara[int(0.74 * mh):, :int(0.34 * mw)] = 0
+    mascara[:int(0.14 * mh), int(0.78 * mw):] = 0
+
+    def pontos(q):
+        g = cv2.cvtColor(cv2.resize(q, (mw, mh), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
+        return orb.detectAndCompute(g, mascara)
+
+    kr, dr = pontos(ref)
     casar = cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=True)
 
     def alinhamento(q):
         """Matriz que leva o quadro até a referência, ou None se for outra cena."""
-        k, d = orb.detectAndCompute(cv2.cvtColor(q, cv2.COLOR_BGR2GRAY), mascara)
-        m = casar.match(d, dr) if d is not None else []
-        if len(m) < 40:
+        k, d = pontos(q)
+        par = casar.match(d, dr) if d is not None and dr is not None else []
+        if len(par) < 40:
             return None
-        a = np.float32([k[x.queryIdx].pt for x in m])
-        b = np.float32([kr[x.trainIdx].pt for x in m])
-        H, dentro = cv2.findHomography(a, b, cv2.RANSAC, 3)
+        a = np.float32([k[x.queryIdx].pt for x in par])
+        b = np.float32([kr[x.trainIdx].pt for x in par])
+        H, dentro = cv2.findHomography(a, b, cv2.RANSAC, 2)
         if H is None or dentro.sum() < 40:
             return None
-        # depois de alinhado, o quadro precisa mesmo parecer com a referência
-        S = np.diag([96 / w, 54 / h, 1.0])
-        M = S @ H @ np.linalg.inv(S)
-        mini = cv2.warpPerspective(pequeno(q).astype(np.uint8), M, (96, 54), borderMode=cv2.BORDER_REPLICATE)
-        parecido = (np.abs(mini - ref_mini).max(axis=2) < 30).mean()
-        return H if parecido >= 0.75 else None
+        H = np.linalg.inv(S) @ H @ S
+        mini = cv2.warpPerspective(pequeno(q), Smini @ H @ np.linalg.inv(Smini), (64, 36),
+                                   borderMode=cv2.BORDER_REPLICATE)
+        return H if (np.abs(mini - ref_mini).max(axis=2) < 30).mean() >= 0.75 else None
 
-    matrizes = [alinhamento(q) for q in quadros]
-    ini, fim = maior_sequencia([H is not None for H in matrizes])
-    if fim - ini < 10:
+    matrizes = {}
+    for n, (i, q) in enumerate(quadros(entrada, set(usados))):
+        matrizes[i] = alinhamento(q)
+        if n % 30 == 0:
+            print(f"progresso {n}/{len(usados)}", flush=True)
+    trechos = sequencias([matrizes[i] is not None for i in usados], max(10, int(fps_real)))
+    if not trechos:
         sys.exit("Não achei um trecho contínuo com a mesma câmera")
-    if fim - ini < len(quadros):
-        print(f"Usando os quadros {ini} a {fim - 1} de {len(quadros)} (o resto é outra câmera ou transição)")
-    out = cv2.VideoWriter(saida, cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
-    for q, H in zip(quadros[ini:fim], matrizes[ini:fim]):
-        out.write(cv2.warpPerspective(q, H, (w, h), borderMode=cv2.BORDER_REPLICATE))
+
+    escolhidos, cortes, H = [], [], np.eye(3)
+    for ini, fim in trechos:
+        cortes.append(len(escolhidos))
+        escolhidos += usados[ini:fim]
+    cantos = np.float32([[[0, 0], [w, 0], [w, h], [0, h]]])
+    out = cv2.VideoWriter(saida, cv2.VideoWriter_fourcc(*"mp4v"), fps_real, (w, h))
+    for i, q in quadros(entrada, set(escolhidos)):
+        H = matrizes[i] if matrizes[i] is not None else H
+        if np.abs(cv2.perspectiveTransform(cantos, H) - cantos).max() > 0.7:
+            q = cv2.warpPerspective(q, H, (w, h), borderMode=cv2.BORDER_REPLICATE)
+        out.write(q)
     out.release()
+    inteiro = not repetidos and len(trechos) == 1
     with open(os.path.splitext(saida)[0] + ".json", "w") as f:
-        json.dump({"inicio": ini / fps, "duracao": (fim - ini) / fps, "continuo": info["continuo"]}, f)
-    print(f"{fim - ini} quadros alinhados em {saida} ({fps:.0f} fps reais)")
+        json.dump({"continuo": inteiro, "inicio": usados[trechos[0][0]] / fps,
+                   "duracao": len(escolhidos) / fps_real, "cortes": cortes}, f)
+    if len(escolhidos) < len(usados):
+        print(f"Ficaram {len(escolhidos)} de {len(usados)} quadros, em {len(trechos)} trecho(s) "
+              "da câmera principal.")
+    print(f"{len(escolhidos)} quadros alinhados em {saida} ({fps_real:.0f} fps reais)")
 
 
 if __name__ == "__main__":

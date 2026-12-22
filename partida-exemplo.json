@@ -1,1 +1,26 @@
-{"nomes": {"PERTO": "Hugo CALDERANO", "LONGE": "LIN Shidong"}, "sets": {"PERTO": 1, "LONGE": 1}, "pontos": {"PERTO": 3, "LONGE": 3}, "saca": "PERTO", "curtos": {"PERTO": "CALDERANO", "LONGE": "LIN"}, "recorte": [90, 130, 1740, 950], "foto": 136}
+{
+ "nomes": {
+  "PERTO": "Hugo CALDERANO",
+  "LONGE": "LIN Shidong"
+ },
+ "sets": {
+  "PERTO": 3,
+  "LONGE": 1
+ },
+ "pontos": {
+  "PERTO": 3,
+  "LONGE": 1
+ },
+ "saca": "LONGE",
+ "curtos": {
+  "PERTO": "CALDERANO",
+  "LONGE": "LIN"
+ },
+ "recorte": [
+  90,
+  130,
+  1740,
+  950
+ ],
+ "foto": 136
+}

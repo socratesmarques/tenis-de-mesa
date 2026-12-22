@@ -113,11 +113,18 @@ def main():
         f += 1
 
     pontos = dict(P["pontos"])
+    sets, fim_de_set = dict(P["sets"]), False
     if a.vencedor:
-        pontos[a.vencedor.upper()] += 1
+        v = a.vencedor.upper()
+        pontos[v] += 1
+        outro = LADOS[1] if v == LADOS[0] else LADOS[0]
+        fim_de_set = pontos[v] >= 11 and pontos[v] - pontos[outro] >= 2
+        sets[v] += fim_de_set
     tela = Image.new("RGB", (W, H), FUNDO)
     d = ImageDraw.Draw(tela)
-    texto(d, (540, 620), "PLACAR" if a.vencedor else "PLACAR ANTES DO PONTO", 50, CINZA)
+    titulo = "FIM DE SET" if fim_de_set else "PLACAR" if a.vencedor else "PLACAR ANTES DO PONTO"
+    texto(d, (540, 620), titulo, 50, CINZA)
+    texto(d, (540, 1340), f"SETS  {sets[LADOS[0]]} x {sets[LADOS[1]]}", 56, CINZA)
     for lado, y in ((LADOS[0], 800), (LADOS[1], 1080)):
         texto(d, (540, y), nomes[lado], 62, COR[lado])
         texto(d, (540, y + 110), str(pontos[lado]), 130)

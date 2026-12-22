@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Raio-X do Rali</title>
+<style>
+  :root{--fundo:#0b0f1c;--cartao:#171e30;--linha:#2e3850;--texto:#f6f8fc;--fraco:#8e9ab2;--azul:#40aaff;--amarelo:#ffd12e}
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(900px 500px at 50% -100px,#1d2c55,var(--fundo));background-color:var(--fundo);color:var(--texto);font:16px/1.45 system-ui,"Segoe UI",Roboto,sans-serif;min-height:100vh}
+  main{max-width:520px;margin:0 auto;padding:28px 16px 48px}
+  h1{margin:0;font-size:28px;text-align:center}
+  p{color:var(--fraco);text-align:center;margin:8px 0 22px}
+  .cartao{background:var(--cartao);border:1px solid var(--linha);border-radius:18px;padding:18px;margin-bottom:14px}
+  #soltar{display:block;border:2px dashed var(--linha);border-radius:18px;padding:40px 16px;text-align:center;cursor:pointer;background:var(--cartao)}
+  #soltar:hover,#soltar.sobre,#soltar:focus-within{border-color:var(--azul)}
+  #soltar b{display:block;font-size:19px}
+  #soltar input{position:absolute;opacity:0;width:1px;height:1px}
+  details{margin-top:14px} summary{cursor:pointer;color:var(--fraco)}
+  .duas{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+  label.campo{font-size:13px;color:var(--fraco);display:block}
+  input[type=text],input[type=number],select{width:100%;margin-top:4px;background:var(--fundo);color:var(--texto);border:1px solid var(--linha);border-radius:10px;padding:10px;font:inherit}
+  button,.botao{display:block;width:100%;border:0;border-radius:14px;padding:14px;font:600 17px system-ui,sans-serif;background:var(--azul);color:#06101f;cursor:pointer;text-align:center;text-decoration:none;margin-top:12px}
+  button.fraco{background:transparent;color:var(--fraco);border:1px solid var(--linha)}
+  button:disabled{opacity:.45;cursor:default}
+  progress{width:100%;height:12px;accent-color:var(--amarelo)}
+  video{width:100%;border-radius:18px;background:#000;max-height:80vh}
+  canvas{width:100%;border-radius:12px;cursor:crosshair;touch-action:manipulation}
+  pre{white-space:pre-wrap;font-size:12px;color:var(--fraco);max-height:200px;overflow:auto}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <h1>Raio-X do Rali</h1>
+  <p>Envie o vídeo de um ponto. O resto é automático.</p>
+
+  <section id="inicio">
+    <label id="soltar"><b id="escolhido">Escolher ou soltar o vídeo</b><span style="color:var(--fraco)">MP4, MOV e outros</span>
+      <input id="arquivo" type="file" accept="video/*,.mkv,.avi"></label>
+    <details class="cartao">
+      <summary>Nomes e placar (opcional)</summary>
+      <div class="duas">
+        <label class="campo">Jogador 1 (perto ou esquerda)<input type="text" id="nome1" maxlength="40"></label>
+        <label class="campo">Jogador 2 (fundo ou direita)<input type="text" id="nome2" maxlength="40"></label>
+        <label class="campo">Pontos do 1 antes<input type="number" id="p1" min="0" max="99"></label>
+        <label class="campo">Pontos do 2 antes<input type="number" id="p2" min="0" max="99"></label>
+        <label class="campo">Sets do 1<input type="number" id="s1" min="0" max="9"></label>
+        <label class="campo">Sets do 2<input type="number" id="s2" min="0" max="9"></label>
+        <label class="campo">Quem sacou<select id="saca"><option value="">Não informar</option><option value="1">Jogador 1</option><option value="2">Jogador 2</option></select></label>
+        <label class="campo">Quem fez o ponto<select id="vencedor"><option value="">Não informar</option><option value="1">Jogador 1</option><option value="2">Jogador 2</option></select></label>
+      </div>
+    </details>
+    <button id="enviar" disabled>Gerar vídeo</button>
+  </section>
+
+  <section id="andamento" class="cartao" hidden>
+    <b id="etapa">Enviando</b>
+    <p id="detalhe" style="text-align:left;margin:6px 0">Pode levar alguns minutos.</p>
+    <progress id="barra"></progress>
+  </section>
+
+  <section id="mesa" class="cartao" hidden>
+    <b>Toque nos 4 cantos da mesa</b>
+    <p style="text-align:left;margin:6px 0 10px">Em qualquer ordem. Só o tampo.</p>
+    <canvas id="tela"></canvas>
+    <button id="confirmar" disabled>Usar estes cantos</button>
+    <button id="limpar" class="fraco">Marcar de novo</button>
+  </section>
+
+  <section id="pronto" hidden>
+    <video id="video" controls playsinline></video>
+    <a id="baixar" class="botao">Baixar o vídeo</a>
+    <button id="ajustar" class="fraco">A mesa saiu errada? Marcar na mão</button>
+    <button id="outro" class="fraco">Enviar outro vídeo</button>
+  </section>
+
+  <section id="erro" class="cartao" hidden>
+    <b>Não deu certo</b><pre id="log"></pre>
+    <button id="voltar">Tentar outro vídeo</button>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const codigo = new URLSearchParams(location.search).get("c") || "";
+const url = (rota, extra = {}) => rota + "?" + new URLSearchParams({...extra, c: codigo});
+let arquivo, id, cantos = [], imagem = new Image();
+
+function mostrar(...ids) {
+  for (const s of ["inicio", "andamento", "mesa", "pronto", "erro"]) $(s).hidden = !ids.includes(s);
+}
+function escolher(f) {
+  if (!f) return;
+  arquivo = f;
+  $("escolhido").textContent = f.name;
+  $("enviar").disabled = false;
+}
+$("arquivo").onchange = e => escolher(e.target.files[0]);
+for (const ev of ["dragover", "dragleave", "drop"]) $("soltar").addEventListener(ev, e => {
+  e.preventDefault();
+  $("soltar").classList.toggle("sobre", ev === "dragover");
+  if (ev === "drop") escolher(e.dataTransfer.files[0]);
+});
+
+$("enviar").onclick = () => {
+  const par = (a, b) => $(a).value !== "" || $(b).value !== "" ? `${$(a).value || 0}-${$(b).value || 0}` : "";
+  const dados = {nome: arquivo.name, nome1: $("nome1").value, nome2: $("nome2").value, pontos: par("p1", "p2"),
+                 sets: par("s1", "s2"), saca: $("saca").value, vencedor: $("vencedor").value};
+  mostrar("andamento");
+  $("etapa").textContent = "Enviando";
+  const x = new XMLHttpRequest();
+  x.open("POST", url("enviar", dados));
+  x.setRequestHeader("X-Rali", "1");
+  x.upload.onprogress = e => { $("barra").max = e.total; $("barra").value = e.loaded; };
+  x.onload = () => {
+    let r = {};
+    try { r = JSON.parse(x.responseText); } catch {}
+    if (x.status !== 200) return falhar(r.erro || "O envio falhou.");
+    id = r.id;
+    acompanhar();
+  };
+  x.onerror = () => falhar("Não consegui falar com o programa. Ele ainda está aberto?");
+  x.send(arquivo);
+};
+
+function falhar(texto) { $("log").textContent = texto; mostrar("erro"); }
+
+async function acompanhar() {
+  let t;
+  try { t = await (await fetch(url("estado", {id}))).json(); }
+  catch { return setTimeout(acompanhar, 3000); }
+  if (t.estado === "pronto") {
+    $("video").src = url("video", {id, v: Date.now()});
+    $("baixar").href = url("video", {id, baixar: 1});
+    return mostrar("pronto");
+  }
+  if (t.estado === "mesa") return marcar();
+  if (t.estado === "erro" || t.erro) return falhar((t.log || [t.erro]).join("\n"));
+  mostrar("andamento");
+  $("etapa").textContent = t.estado === "fila" ? "Na fila" : t.etapa;
+  const m = /(\d+)\/(\d+)/.exec(t.progresso || "");
+  if (m) { $("barra").max = +m[2]; $("barra").value = +m[1]; } else $("barra").removeAttribute("value");
+  setTimeout(acompanhar, 1200);
+}
+
+function desenhar() {
+  const c = $("tela"), g = c.getContext("2d");
+  g.drawImage(imagem, 0, 0);
+  g.fillStyle = g.strokeStyle = "#ffd12e";
+  g.lineWidth = c.width / 500;
+  for (const [x, y] of cantos) { g.beginPath(); g.arc(x, y, c.width / 150, 0, 7); g.fill(); }
+  $("confirmar").disabled = cantos.length !== 4;
+}
+function marcar() {
+  cantos = [];
+  imagem.onload = () => { $("tela").width = imagem.width; $("tela").height = imagem.height; desenhar(); };
+  imagem.src = url("quadro", {id, v: Date.now()});
+  mostrar("mesa");
+}
+$("tela").onclick = e => {
+  if (cantos.length === 4) return;
+  const r = $("tela").getBoundingClientRect(), k = $("tela").width / r.width;
+  cantos.push([Math.round((e.clientX - r.left) * k), Math.round((e.clientY - r.top) * k)]);
+  desenhar();
+};
+$("limpar").onclick = () => { cantos = []; desenhar(); };
+$("ajustar").onclick = marcar;
+$("confirmar").onclick = async () => {
+  mostrar("andamento");
+  const r = await fetch(url("mesa", {id, cantos: cantos.map(p => p.join(",")).join(" ")}),
+                        {method: "POST", headers: {"X-Rali": "1"}});
+  if (!r.ok) return falhar("Não consegui enviar os cantos.");
+  acompanhar();
+};
+$("outro").onclick = $("voltar").onclick = () => location.reload();
+</script>
+</body>
+</html>

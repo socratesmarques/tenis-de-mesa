@@ -1,79 +1,186 @@
-"""Um comando só: do vídeo do jogo ao vídeo vertical.
+"""Do vídeo do jogo ao vídeo vertical, sem perguntar nada.
 
-    python rastrear.py jogo.mp4 --fundo              (câmera atrás de um jogador)
-    python rastrear.py jogo.mp4                      (câmera de lado)
-    python rastrear.py jogo.mp4 --fundo --tv         (transmissão ou gravação de tela)
+    python rastrear.py jogo.mp4
 
-Tudo fica em saida/<nome do vídeo>/. Etapas já feitas são reaproveitadas."""
-import argparse, json, os, shutil, subprocess, sys
+Opcionais: --nome1 --nome2 (1 = perto da câmera ou esquerda), placar (--pontos 10-9
+--sets 1-1), --saca 1|2, --vencedor 1|2, --mesa "x,y x,y x,y x,y" (4 cantos).
+Tudo fica em saida/<nome do vídeo>/. Código de saída 3: não achei a mesa."""
+import argparse, hashlib, json, os, shutil, subprocess, sys, urllib.request
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
+PESOS = os.path.join(AQUI, "balltrack_best.pth")
+PESOS_URL = "https://huggingface.co/linfeng302/RacketVision-Models/resolve/main/checkpoints/balltrack_best.pth"
+PESOS_SHA = "00d707b9db7a49561c411e4765956e79bcd7c7e20c7a0a535073440b3e972342"
+SEM_MESA = 3
+
+
+def etapa(nome):
+    print(f"\n=== {nome}", flush=True)
 
 
 def rodar(pasta, script, *args):
-    print(f"\n=== {script}")
-    if subprocess.run([sys.executable, os.path.join(AQUI, script), *args], cwd=pasta).returncode:
-        sys.exit(f"Parou em {script}. Corrija o erro acima e rode o mesmo comando de novo.")
+    r = subprocess.run([sys.executable, os.path.join(AQUI, script), *args], cwd=pasta)
+    if r.returncode:
+        sys.exit(r.returncode if r.returncode == SEM_MESA else f"Parou em {script}.")
 
 
-def perguntar(lados):
-    """Cria o partida.json com respostas digitadas."""
-    def numero(t):
-        while True:
-            r = input(f"{t} [0]: ").strip() or "0"
-            if r.isdigit():
-                return int(r)
-    nomes = {l: input(f"Nome do jogador {l}: ").strip() or l for l in lados}
-    sets = {l: numero(f"Sets de {nomes[l]}") for l in lados}
-    pontos = {l: numero(f"Pontos de {nomes[l]} antes deste rali") for l in lados}
-    saca = input(f"Quem saca ({'/'.join(lados)}): ").strip().upper()
-    return {"nomes": nomes, "sets": sets, "pontos": pontos, "saca": saca if saca in lados else lados[0]}
+def ffmpeg():
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except ImportError:
+        return shutil.which("ffmpeg")
+
+
+def normalizar(video, saida):
+    """Qualquer formato vira H.264 de no máximo 1920 px e 60 fps, já na posição certa."""
+    exe = ffmpeg()
+    if not exe:
+        shutil.copy(video, saida)
+        return
+    filtro = "scale='if(gte(iw,ih),min(1920,iw),-2)':'if(gte(iw,ih),-2,min(1920,ih))',fps='min(60,source_fps)'"
+    r = subprocess.run([exe, "-v", "error", "-y", "-i", video, "-an", "-vf", filtro, "-c:v", "libx264",
+                        "-preset", "veryfast", "-crf", "17", "-pix_fmt", "yuv420p", saida])
+    if r.returncode:
+        sys.exit("Não consegui ler esse arquivo de vídeo.")
+
+
+def juntar_som(pasta, original):
+    """Só quando nenhum quadro foi removido no meio; senão o som sairia fora de sincronia."""
+    exe, info = ffmpeg(), os.path.join(pasta, "clip.json")
+    if not exe or not os.path.isfile(info):
+        return
+    with open(info) as f:
+        i = json.load(f)
+    if not i["continuo"]:
+        return
+    mudo, com = os.path.join(pasta, "vertical.mp4"), os.path.join(pasta, "com_som.mp4")
+    r = subprocess.run([exe, "-v", "error", "-y", "-i", mudo, "-ss", f"{i['inicio']:.3f}", "-t",
+                        f"{i['duracao']:.3f}", "-i", original, "-map", "0:v", "-map", "1:a?", "-c:v", "copy",
+                        "-c:a", "aac", "-movflags", "+faststart", com])
+    if r.returncode == 0:
+        os.replace(com, mudo)
+
+
+def baixar_pesos():
+    """Modelo que acha a bola (RacketVision, licença MIT), conferido pelo SHA-256."""
+    if os.path.isfile(PESOS):
+        return True
+    etapa("Baixando o modelo da bola (46 MB, só na primeira vez)")
+    parte, soma = PESOS + ".part", hashlib.sha256()
+    try:
+        with urllib.request.urlopen(PESOS_URL, timeout=60) as r, open(parte, "wb") as f:
+            while bloco := r.read(1 << 20):
+                soma.update(bloco)
+                f.write(bloco)
+        if soma.hexdigest() != PESOS_SHA:
+            raise OSError("o arquivo baixado não confere")
+        os.replace(parte, PESOS)
+        return True
+    except OSError as e:
+        print(f"Não baixei o modelo ({e}). Usando o método simples, bem menos preciso.")
+        return False
+    finally:
+        if os.path.exists(parte):
+            os.remove(parte)
+
+
+def curto(nome):
+    """Sobrenome: a palavra em MAIÚSCULAS, se houver (estilo transmissão), senão a última."""
+    partes = nome.split()
+    return next((p for p in partes if len(p) > 1 and p.isupper()), partes[-1])[:14]
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("video")
-    ap.add_argument("--fundo", action="store_true", help="câmera atrás de um jogador")
-    ap.add_argument("--tv", action="store_true", help="câmera se mexe ou há quadros repetidos")
-    ap.add_argument("--vencedor", choices=["perto", "longe", "esquerda", "direita"])
-    ap.add_argument("--cor", choices=["branca", "laranja"], default="branca", help="só sem o modelo de IA")
-    ap.add_argument("--pesos", default=os.path.join(AQUI, "balltrack_best.pth"))
-    ap.add_argument("--refazer", action="store_true", help="apaga o que já foi feito para este vídeo")
+    ap.add_argument("--pasta")
+    ap.add_argument("--nome1", default="")
+    ap.add_argument("--nome2", default="")
+    ap.add_argument("--pontos", help="antes do rali, ex.: 10-9")
+    ap.add_argument("--sets", help="ex.: 1-1")
+    ap.add_argument("--saca", type=int, choices=[1, 2])
+    ap.add_argument("--vencedor", type=int, choices=[1, 2])
+    ap.add_argument("--mesa", help='4 cantos em pixels de quadro.jpg: "x,y x,y x,y x,y"')
+    ap.add_argument("--refazer", action="store_true")
     a = ap.parse_args()
     video = os.path.abspath(a.video)
     if not os.path.isfile(video):
         sys.exit(f"Vídeo não encontrado: {a.video}")
-    pasta = os.path.join(AQUI, "saida", os.path.splitext(os.path.basename(video))[0])
+    pasta = os.path.abspath(a.pasta or os.path.join(AQUI, "saida", os.path.splitext(os.path.basename(video))[0]))
     if a.refazer:
         shutil.rmtree(pasta, ignore_errors=True)
     os.makedirs(pasta, exist_ok=True)
-    existe = lambda nome: os.path.isfile(os.path.join(pasta, nome))
+    cam = lambda nome: os.path.join(pasta, nome)
 
-    lados = ("PERTO", "LONGE") if a.fundo else ("ESQUERDA", "DIREITA")
-    if a.vencedor and a.vencedor.upper() not in lados:
-        ap.error(f"com esta câmera, --vencedor é {lados[0].lower()} ou {lados[1].lower()}")
-
-    rodar(pasta, "verificar.py", video)
-    clip = video
-    if a.tv:
-        clip = os.path.join(pasta, "clip.mp4")
-        if not existe("clip.mp4"):
-            rodar(pasta, "estabilizar.py", video, clip)
-    if not existe("mesa.json"):
-        rodar(pasta, "mesa.py", clip, *(["--fundo"] if a.fundo else []))
-    if not existe("partida.json"):
-        with open(os.path.join(pasta, "partida.json"), "w", encoding="utf-8") as f:
-            json.dump(perguntar(lados), f)
-    if not existe("jogadores.json"):
-        rodar(pasta, "jogadores.py", clip)
-    if not existe("bola.json"):
-        if os.path.isfile(a.pesos):
-            rodar(pasta, "tracknet.py", clip, "--pesos", os.path.abspath(a.pesos))
+    if not os.path.isfile(cam("clip.mp4")):
+        etapa("Preparando o vídeo")
+        normalizar(video, cam("entrada.mp4"))
+        r = subprocess.run([sys.executable, os.path.join(AQUI, "estabilizar.py"), "entrada.mp4", "parcial.mp4"], cwd=pasta)
+        if r.returncode == 0:
+            os.replace(cam("parcial.mp4"), cam("clip.mp4"))
+            os.replace(cam("parcial.json"), cam("clip.json"))
         else:
-            print("\nModelo de IA não encontrado: usando o método simples (bem menos preciso).")
-            rodar(pasta, "bola.py", clip, "--cor", a.cor, *(["--parado"] if a.tv else []))
-    rodar(pasta, "video.py", clip, *(["--vencedor", a.vencedor] if a.vencedor else []))
-    print(f"\nPronto: {os.path.join(pasta, 'vertical.mp4')}")
+            print("Não consegui estabilizar; usando o vídeo como veio.")
+            shutil.copy(cam("entrada.mp4"), cam("clip.mp4"))
+            import cv2
+            c = cv2.VideoCapture(cam("clip.mp4"))
+            dur = c.get(cv2.CAP_PROP_FRAME_COUNT) / (c.get(cv2.CAP_PROP_FPS) or 30)
+            with open(cam("clip.json"), "w") as f:     # quadros intactos: o som pode voltar
+                json.dump({"inicio": 0, "duracao": dur, "continuo": True}, f)
+
+    import cv2
+    if a.mesa:
+        from achar_mesa import montar
+        cantos = [[float(v) for v in p.split(",")] for p in a.mesa.split()]
+        if len(cantos) != 4:
+            sys.exit("--mesa precisa de 4 cantos.")
+        with open(cam("mesa.json"), "w") as f:
+            json.dump(montar(cantos), f)
+        if os.path.exists(cam("jogadores.json")):    # a posição da bola não depende da mesa
+            os.remove(cam("jogadores.json"))
+    cap = cv2.VideoCapture(cam("clip.mp4"))
+    cap.set(cv2.CAP_PROP_POS_FRAMES, int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) // 3)
+    ok, quadro = cap.read()
+    if ok:
+        cv2.imwrite(cam("quadro.jpg"), quadro)
+    if not os.path.isfile(cam("mesa.json")):
+        etapa("Procurando a mesa")
+        rodar(pasta, "achar_mesa.py", "clip.mp4")
+
+    with open(cam("mesa.json")) as f:
+        fundo = json.load(f).get("vista") == "fundo"
+    lados = ("PERTO", "LONGE") if fundo else ("ESQUERDA", "DIREITA")
+    padrao = ("Perto", "Fundo") if fundo else ("Esquerda", "Direita")
+    nomes = [n.strip() or p for n, p in zip((a.nome1, a.nome2), padrao)]
+    partida = {"nomes": dict(zip(lados, nomes)),
+               "curtos": {l: curto(n) for l, n in zip(lados, nomes)}}
+    if a.pontos:
+        try:
+            partida["pontos"] = dict(zip(lados, map(int, a.pontos.split("-"))))
+            partida["sets"] = dict(zip(lados, map(int, (a.sets or "0-0").split("-"))))
+            assert len(partida["pontos"]) == len(partida["sets"]) == 2
+        except (ValueError, AssertionError):
+            sys.exit("Placar no formato 10-9.")
+        if a.saca:
+            partida["saca"] = lados[a.saca - 1]
+    with open(cam("partida.json"), "w", encoding="utf-8") as f:
+        json.dump(partida, f, ensure_ascii=False)
+
+    if not os.path.isfile(cam("jogadores.json")):
+        etapa("Achando os jogadores")
+        rodar(pasta, "jogadores.py", "clip.mp4")
+    if not os.path.isfile(cam("bola.json")):
+        if baixar_pesos():
+            etapa("Seguindo a bola")
+            rodar(pasta, "tracknet.py", "clip.mp4", "--pesos", PESOS)
+        else:
+            etapa("Seguindo a bola")
+            rodar(pasta, "bola.py", "clip.mp4")
+    etapa("Montando o vídeo")
+    rodar(pasta, "video.py", "clip.mp4", *(["--vencedor", lados[a.vencedor - 1].lower()] if a.vencedor else []))
+    juntar_som(pasta, video)
+    print(f"\nPronto: {cam('vertical.mp4')}")
 
 
 if __name__ == "__main__":

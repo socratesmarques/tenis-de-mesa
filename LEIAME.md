@@ -1,21 +1,21 @@
 # Rastreador de tênis de mesa (parte 1)
 
-## Jeito mais fácil (janela)
+## Como usar
 
-    python interface.py
+1. Instale o Python 3.10 ou mais novo (python.org).
+2. Windows: dois cliques em **iniciar.bat**. Mac e Linux: `./iniciar.sh`.
+3. No navegador, envie o vídeo de um ponto. Pronto.
 
-Escolha o vídeo, preencha nomes e placar e clique em Processar.
-No Linux pode ser preciso instalar o pacote python3-tk.
+A primeira vez demora: instala as bibliotecas e baixa o modelo da bola (46 MB).
+A mesa, o tipo de câmera e os cortes são automáticos. Se a mesa não for achada, a página
+pede um toque nos 4 cantos. Nomes e placar são opcionais.
+Para usar pelo celular (mesmo Wi-Fi): `iniciar.bat --rede` ou `./iniciar.sh --rede`.
 
-## Pelo terminal (um comando)
+Pelo terminal: `python rastrear.py jogo.mp4` (veja `python rastrear.py --help`).
 
-    python rastrear.py jogo.mp4 --fundo        (câmera atrás de um jogador; sem --fundo, de lado)
-    python rastrear.py jogo.mp4 --fundo --tv   (transmissão ou gravação de tela)
+Limite atual: **um ponto por vídeo**.
 
-Na primeira vez abre a janela para clicar na mesa e pergunta nomes e placar.
-O resultado fica em saida/<nome do vídeo>/vertical.mp4. Para o placar final, acrescente
---vencedor perto|longe|esquerda|direita. Para começar do zero, --refazer.
-Para usar o modelo de IA, deixe balltrack_best.pth na pasta do projeto (veja abaixo).
+As seções abaixo explicam as etapas por dentro, para quem quiser rodar uma de cada vez.
 
 ## Antes de gravar
 Celular deitado, no tripé, de lado e alinhado com a rede, a 1,5-2 m de altura.

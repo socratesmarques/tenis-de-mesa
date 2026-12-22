@@ -1,0 +1,190 @@
+"""Acha a mesa sozinho: região de cor uniforme, com 4 cantos e linhas brancas na borda.
+Gera mesa.json. Uso: python achar_mesa.py clip.mp4"""
+import json, sys
+import cv2
+import numpy as np
+from mesa import calibrar, ordenar_fundo
+
+LARG = 1280          # a busca é feita nesta largura
+
+
+def fundo_limpo(video, n=25):
+    """Mediana de quadros espalhados: os jogadores somem e a mesa fica."""
+    cap = cv2.VideoCapture(video)
+    total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+    quadros = []
+    for i in np.linspace(0, max(total - 1, 0), n).astype(int):
+        cap.set(cv2.CAP_PROP_POS_FRAMES, int(i))
+        ok, q = cap.read()
+        if ok:
+            quadros.append(q)
+    if not quadros:
+        sys.exit(f"Não consegui ler {video}")
+    return np.median(np.stack(quadros), axis=0).astype(np.uint8)
+
+
+def linhas_brancas(img):
+    """Traços finos mais claros que a vizinhança e pouco coloridos."""
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    realce = cv2.morphologyEx(hsv[..., 2], cv2.MORPH_TOPHAT, np.ones((11, 11), np.uint8))
+    return ((realce > 30) & (hsv[..., 1] < 120) & (hsv[..., 2] > 110)).astype(np.uint8)
+
+
+def quatro_cantos(contorno):
+    casco = cv2.convexHull(contorno)
+    perim = cv2.arcLength(casco, True)
+    for f in (0.01, 0.015, 0.02, 0.03, 0.04, 0.05, 0.065, 0.08):
+        p = cv2.approxPolyDP(casco, f * perim, True)
+        if len(p) == 4:
+            return p[:, 0].astype(float)
+    return None
+
+
+def em_volta(q):
+    """Cantos em sentido horário na tela, começando no de cima à esquerda."""
+    c = q.mean(0)
+    q = q[np.argsort(np.arctan2(q[:, 1] - c[1], q[:, 0] - c[0]))]
+    return np.roll(q, -int(np.argmin(q.sum(1))), axis=0)
+
+
+def linha_na_borda(branco, a, b, centro, alcance=9):
+    """Para pontos ao longo do lado a-b, procura a linha branca mais externa."""
+    d = (b - a) / max(np.linalg.norm(b - a), 1)
+    fora = np.array([d[1], -d[0]])
+    if np.dot((a + b) / 2 - centro, fora) < 0:
+        fora = -fora
+    achados, total = [], 40
+    h, w = branco.shape
+    for t in np.linspace(0.06, 0.94, total):
+        base = a + (b - a) * t
+        for s in range(alcance, -alcance - 1, -1):
+            x, y = np.round(base + fora * s).astype(int)
+            if 0 <= x < w and 0 <= y < h and branco[y, x]:
+                achados.append(base + fora * s)
+                break
+    return np.array(achados), len(achados) / total
+
+
+def cruzar(r1, r2):
+    (vx, vy, x, y), (ux, uy, a, b) = r1, r2
+    t = ((a - x) * uy - (b - y) * ux) / (vx * uy - vy * ux)
+    return np.array([x + t * vx, y + t * vy])
+
+
+def avaliar(q, mascara, branco):
+    """Nota de 0 a 1 para um quadrilátero ser a mesa; devolve também os cantos ajustados."""
+    h, w = branco.shape
+    area = cv2.contourArea(np.float32(q)) / (w * h)
+    if not 0.008 < area < 0.45:
+        return 0, q
+    cheio = np.zeros_like(mascara)
+    cv2.fillPoly(cheio, [np.int32(q)], 1)
+    preenchido = (mascara & cheio).sum() / max(cheio.sum(), 1)
+    q = em_volta(q)
+    centro = q.mean(0)
+    cobertura, retas = [], []
+    for i in range(4):
+        a, b = q[i], q[(i + 1) % 4]
+        pts, c = linha_na_borda(branco, a, b, centro)
+        cobertura.append(c)
+        if len(pts) >= 8:
+            retas.append(cv2.fitLine(np.float32(pts), cv2.DIST_HUBER, 0, 0.01, 0.01).ravel())
+        else:
+            d = (b - a) / np.linalg.norm(b - a)
+            retas.append(np.array([d[0], d[1], a[0], a[1]]))
+    ajustado = np.array([cruzar(retas[i - 1], retas[i]) for i in range(4)])
+    if np.abs(ajustado - q).max() > 25:
+        ajustado = q
+    # linha central: liga o meio de dois lados opostos
+    meios = [(ajustado[i] + ajustado[(i + 1) % 4]) / 2 for i in range(4)]
+    central = 0
+    for i in (0, 1):
+        pts, c = linha_na_borda(branco, meios[i], meios[i + 2], meios[i] + 1, alcance=6)
+        central = max(central, c)
+    bordas = np.sort(cobertura)
+    posicao = 1 - min(1.0, np.linalg.norm((centro - [w / 2, h * 0.55]) / [w, h]) * 1.6)
+    nota = (0.45 * (bordas[1:].mean()) + 0.2 * central + 0.2 * max(0, (preenchido - 0.6) / 0.4)
+            + 0.15 * posicao) * min(1.0, 0.5 + area * 12)
+    return nota, ajustado
+
+
+def procurar(img):
+    """Devolve (nota, cantos) em pixels de img."""
+    h, w = img.shape[:2]
+    esc = LARG / w
+    peq = cv2.resize(img, (LARG, round(h * esc)), interpolation=cv2.INTER_AREA)
+    h, w = peq.shape[:2]
+    branco = linhas_brancas(peq)
+    lab = cv2.cvtColor(cv2.bilateralFilter(peq, 7, 40, 7), cv2.COLOR_BGR2LAB).astype(np.float32)
+    lab[..., 0] *= 0.5            # a luz varia mais que a cor
+    melhor, vistos = (0, None), []
+    for sy in np.linspace(0.3, 0.85, 12):
+        for sx in np.linspace(0.2, 0.8, 17):
+            x, y = int(sx * w), int(sy * h)
+            if branco[y, x]:
+                continue
+            cor = np.median(lab[y - 3:y + 4, x - 3:x + 4].reshape(-1, 3), axis=0)
+            if any(np.linalg.norm(cor - c) < 6 and m[y, x] for c, m in vistos):
+                continue
+            for tol in (10, 17, 26):
+                parecido = (np.linalg.norm(lab - cor, axis=2) < tol).astype(np.uint8)
+                for k in (9, 17):   # junta as metades separadas pela linha central e pela rede
+                    m = cv2.morphologyEx(parecido, cv2.MORPH_CLOSE, np.ones((k, k), np.uint8))
+                    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+                    _, rotulos = cv2.connectedComponents(m, connectivity=4)
+                    r = rotulos[y, x]
+                    if r == 0:
+                        continue
+                    comp = (rotulos == r).astype(np.uint8)
+                    if comp.sum() > 0.45 * w * h:
+                        continue
+                    vistos.append((cor, comp))
+                    cont, _ = cv2.findContours(comp, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+                    q = quatro_cantos(cont[0])
+                    if q is None:
+                        continue
+                    nota, ajustado = avaliar(q, comp, branco)
+                    if nota > melhor[0]:
+                        melhor = (nota, ajustado)
+    nota, q = melhor
+    return nota, None if q is None else q / esc
+
+
+def montar(cantos):
+    """Dos 4 cantos da imagem, decide o tipo de câmera e monta o mesa.json."""
+    q = em_volta(np.float64(cantos))      # cima-esq, cima-dir, baixo-dir, baixo-esq
+    ce, cd, bd, be = q
+    largura = (np.linalg.norm(cd - ce) + np.linalg.norm(bd - be)) / 2
+    altura = abs((be[1] + bd[1]) / 2 - (ce[1] + cd[1]) / 2)
+    fundo = largura / max(altura, 1) < 2.6
+
+    def meio(a, b, c, d):
+        """Ponto da borda a-b no meio real da mesa (perspectiva, não a média)."""
+        H = cv2.getPerspectiveTransform(np.float32([[0, 0], [1, 0], [1, 1], [0, 1]]), np.float32([a, b, c, d]))
+        return cv2.perspectiveTransform(np.float32([[[0.5, 0], [0.5, 1]]]), H)[0]
+
+    if fundo:
+        # comprimento vai para o fundo: a "rede" fica a meio caminho entre perto e longe
+        esq, dir_ = meio(be, ce, cd, bd)
+        dados = calibrar(ordenar_fundo([list(be), list(bd), list(cd), list(ce), esq.tolist(), dir_.tolist()]))
+        dados["vista"] = "fundo"
+    else:
+        perto, longe = meio(be, bd, cd, ce)
+        dados = calibrar([list(be), list(bd), list(cd), list(ce), perto.tolist(), longe.tolist()])
+    return dados
+
+
+def main(video):
+    img = fundo_limpo(video)
+    nota, cantos = procurar(img)
+    cv2.imwrite("mesa_fundo.jpg", img)
+    if cantos is None or nota < 0.55:
+        sys.exit(3)     # quem chamou decide: pedir os 4 cantos à pessoa
+    dados = montar(cantos)
+    dados["confianca"] = round(float(nota), 3)
+    json.dump(dados, open("mesa.json", "w"))
+    print(f"Mesa encontrada (confiança {nota:.0%}).")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1] if len(sys.argv) > 1 else "clip.mp4")

@@ -1,6 +1,6 @@
 """Bola com o modelo treinado TrackNetV3 do projeto RacketVision (licença MIT,
 github.com/OrcustD/RacketVision). Pesos: balltrack_best.pth, do repositório
-linfeng302/RacketVision-Models no Hugging Face. Gera bola.json e bola_teste.mp4.
+linfeng302/RacketVision-Models no Hugging Face. Gera bola.json.
 Uso: python tracknet.py clip.mp4"""
 import argparse, json, os
 import cv2
@@ -109,6 +109,8 @@ def main():
 
     pos, conf = {}, {}
     for i in range(len(peq)):
+        if i % 10 == 0:
+            print(f"progresso {i}/{len(peq)}", flush=True)
         entrada = [tensor(fundo)] + [tensor(peq[max(0, j)]) for j in range(i - N + 1, i + 1)]
         with torch.inference_mode():
             calor = modelo(torch.from_numpy(np.concatenate(entrada))[None].to(dispositivo))[0, -1]
@@ -122,15 +124,6 @@ def main():
     qq = quiques(pos, json.load(open("mesa.json"))["H"]) if os.path.exists("mesa.json") else []
     json.dump({"fps": fps, "posicoes": pos, "confianca": conf, "quiques": qq}, open("bola.json", "w"))
     print(f"Bola em {len(pos)} de {len(quadros)} quadros; {len(qq)} quiques em {[x['quadro'] for x in qq]}.")
-
-    saida = cv2.VideoWriter("bola_teste.mp4", cv2.VideoWriter_fourcc(*"mp4v"), fps / 4, (w, h))
-    for i, q in enumerate(quadros):
-        for g in range(i - 8, i + 1):
-            if g in pos:
-                cv2.circle(q, tuple(map(int, pos[g])), 4 if g < i else 16, (0, 255, 255), 2)
-        cv2.putText(q, str(i), (20, 40), 0, 1, (255, 255, 255), 2)
-        saida.write(q)
-    saida.release()
 
 
 if __name__ == "__main__":

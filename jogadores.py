@@ -1,5 +1,5 @@
 """Acha os dois jogadores (ESQUERDA/DIREITA). Salva jogadores.json."""
-import json, sys
+import json, os, sys
 import cv2
 import numpy as np
 
@@ -39,7 +39,7 @@ def escolher_fundo(caixas, pontos_mesa):
 def main(video):
     from ultralytics import YOLO
     mesa = json.load(open("mesa.json"))
-    modelo = YOLO("yolo11n-seg.pt")
+    modelo = YOLO(os.path.join(os.path.dirname(os.path.abspath(__file__)), "yolo11n-seg.pt"))
     cap = cv2.VideoCapture(video)
     saida, n = {}, 0
     while True:

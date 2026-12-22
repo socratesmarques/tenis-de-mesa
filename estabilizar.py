@@ -1,24 +1,31 @@
 """Escolhe o trecho da câmera principal e alinha os quadros (câmera de TV que se mexe)."""
-import sys
+import json, os, sys
 import cv2
 import numpy as np
+
+
+info = {"continuo": True}
 
 
 def sem_repetidos(entrada):
     """Gravação de tela repete quadros; devolve só os novos e o fps real."""
     cap = cv2.VideoCapture(entrada)
-    fps, novos, total, ant = cap.get(cv2.CAP_PROP_FPS), [], 0, None
+    fps, novos, todos, total, ant = cap.get(cv2.CAP_PROP_FPS), [], [], 0, None
     while True:
         ok, q = cap.read()
         if not ok:
             break
         total += 1
+        todos.append(q)
         g = cv2.cvtColor(q, cv2.COLOR_BGR2GRAY)
         h, w = g.shape
         meio = g[h // 7:h * 7 // 10, w // 4:w * 3 // 4]
         if ant is None or np.count_nonzero(cv2.absdiff(meio, ant) > 25) > meio.size * 0.003:
             novos.append(q)
             ant = meio
+    if total and len(novos) > 0.85 * total:   # câmera de verdade: não mexe nos quadros
+        return todos, fps
+    info["continuo"] = False
     return novos, fps * len(novos) / max(total, 1)
 
 
@@ -88,6 +95,8 @@ def main(entrada, saida):
     for q, H in zip(quadros[ini:fim], matrizes[ini:fim]):
         out.write(cv2.warpPerspective(q, H, (w, h), borderMode=cv2.BORDER_REPLICATE))
     out.release()
+    with open(os.path.splitext(saida)[0] + ".json", "w") as f:
+        json.dump({"inicio": ini / fps, "duracao": (fim - ini) / fps, "continuo": info["continuo"]}, f)
     print(f"{fim - ini} quadros alinhados em {saida} ({fps:.0f} fps reais)")
 
 

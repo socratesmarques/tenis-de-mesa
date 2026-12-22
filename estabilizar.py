@@ -128,7 +128,8 @@ def main(entrada, saida):
     inteiro = not repetidos and len(trechos) == 1
     with open(os.path.splitext(saida)[0] + ".json", "w") as f:
         json.dump({"continuo": inteiro, "inicio": usados[trechos[0][0]] / fps,
-                   "duracao": len(escolhidos) / fps_real, "cortes": cortes}, f)
+                   "duracao": len(escolhidos) / fps_real, "cortes": cortes,
+                   "tempos": [round(i / fps, 3) for i in escolhidos]}, f)     # instante original de cada quadro
     if len(escolhidos) < len(usados):
         print(f"Ficaram {len(escolhidos)} de {len(usados)} quadros, em {len(trechos)} trecho(s) "
               "da câmera principal.")

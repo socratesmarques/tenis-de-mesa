@@ -63,6 +63,7 @@
     <b id="etapa">Enviando</b>
     <p id="detalhe" style="text-align:left;margin:6px 0">Pode levar alguns minutos.</p>
     <progress id="barra"></progress>
+    <button id="cancelar" class="fraco">Cancelar</button>
   </section>
 
   <section id="mesa" class="cartao" hidden>
@@ -82,12 +83,21 @@
       <div id="lista"></div>
       <button id="refazer">Gerar de novo com essas escolhas</button>
     </div>
+    <details id="corrigir" class="cartao" style="margin-top:14px">
+      <summary>Ele errou os pontos? Marque na mão</summary>
+      <video id="fonte" controls playsinline preload="metadata" style="margin-top:10px"></video>
+      <div class="duas"><button id="comeco" class="fraco">Começo do ponto</button><button id="final" class="fraco" disabled>Fim do ponto</button></div>
+      <div id="marcados"></div>
+      <button id="aplicar">Usar estes pontos</button>
+      <button id="automatico" class="fraco">Voltar ao automático</button>
+    </details>
     <button id="ajustar" class="fraco">A mesa saiu errada? Marcar na mão</button>
     <button id="outro" class="fraco">Enviar outro vídeo</button>
   </section>
 
   <section id="erro" class="cartao" hidden>
-    <b>Não deu certo</b><pre id="log"></pre>
+    <b id="titulo-erro">Não deu certo</b><pre id="log"></pre>
+    <button id="continuar" hidden>Continuar de onde parou</button>
     <button id="voltar">Tentar outro vídeo</button>
   </section>
 </main>
@@ -134,7 +144,9 @@ $("enviar").onclick = () => {
   x.send(arquivo);
 };
 
-function falhar(texto) { $("log").textContent = texto; mostrar("erro"); }
+function falhar(texto, titulo = "Não deu certo", continua = false) {
+  $("log").textContent = texto; $("titulo-erro").textContent = titulo; $("continuar").hidden = !continua; mostrar("erro");
+}
 
 async function acompanhar() {
   let t;
@@ -144,12 +156,15 @@ async function acompanhar() {
     $("video").src = url("video", {id, v: Date.now()});
     $("baixar").href = url("video", {id, baixar: 1});
     listar(t.resumo);
+    preparar(t.resumo);
     return mostrar("pronto");
   }
   if (t.estado === "mesa") return marcar();
+  if (t.estado === "cancelado") return falhar("", "Processamento cancelado", true);
   if (t.estado === "erro" || t.erro) return falhar((t.log || [t.erro]).join("\n"));
   mostrar("andamento");
   $("etapa").textContent = t.estado === "fila" ? "Na fila" : t.etapa;
+  $("detalhe").textContent = restante(t);
   const m = /(\d+)\/(\d+)/.exec(t.progresso || "");
   if (m) { $("barra").max = +m[2]; $("barra").value = +m[1]; } else $("barra").removeAttribute("value");
   setTimeout(acompanhar, 1200);
@@ -179,17 +194,70 @@ function listar(r) {
       el("small", {}, `${p.golpes} golpes · ${p.duracao} s`), quem));
   }));
 }
-$("refazer").onclick = async () => {
+$("refazer").onclick = () => {
   const marcas = [...document.querySelectorAll(".entra")];
   if (!marcas.some(m => m.checked)) return alert("Deixe pelo menos um ponto no vídeo.");
   const fora = marcas.map((m, i) => m.checked ? 0 : i + 1).filter(Boolean).join(",");
   const vencedores = [...document.querySelectorAll(".quem")].map(s => s.value).join(",");
-  $("video").pause();
-  mostrar("andamento");
-  const r = await fetch(url("refazer", {id, fora, vencedores}), {method: "POST", headers: {"X-Rali": "1"}});
-  if (!r.ok) return falhar("Não consegui gerar de novo.");
-  acompanhar();
+  refazer({fora, vencedores});
 };
+let ritmo = {};
+function restante(t) {
+  const m = /(\d+)\/(\d+)/.exec(t.progresso || "");
+  if (!m) return "Pode levar alguns minutos.";
+  const feito = +m[1], chave = id + t.etapa, agora = Date.now();
+  if (ritmo.chave !== chave || feito < ritmo.feito) ritmo = {chave, feito, quando: agora};
+  if (feito === ritmo.feito) return "Calculando o tempo...";
+  const s = (agora - ritmo.quando) / (feito - ritmo.feito) * (m[2] - feito) / 1000;
+  return "Faltam cerca de " + (s < 90 ? Math.ceil(s) + " s" : Math.ceil(s / 60) + " min") + " nesta etapa.";
+}
+
+const relogio = s => Math.floor(s / 60) + ":" + (s % 60).toFixed(1).padStart(4, "0");
+let marcados = [], comeco = null;
+function preparar(r) {
+  $("corrigir").hidden = !r || !r.ralis[0] || r.ralis[0].de === undefined;
+  if ($("corrigir").hidden) return;
+  marcados = r.ralis.map(p => [p.de, p.ate]);
+  comeco = null; $("final").disabled = true;
+  $("automatico").hidden = !r.manual;
+  $("fonte").src = url("fonte", {id, v: Date.now()});
+  pintar();
+}
+function pintar() {
+  $("marcados").replaceChildren(...marcados.map(([de, ate], i) => {
+    const ver = el("button", {className: "fraco"}, `Ponto ${i + 1}: ${relogio(de)} a ${relogio(ate)}`);
+    ver.onclick = () => { $("fonte").currentTime = de; $("fonte").play(); };
+    const tirar = el("button", {className: "fraco", ariaLabel: "Remover o ponto " + (i + 1)}, "✕");
+    tirar.onclick = () => { marcados.splice(i, 1); pintar(); };
+    const linha = el("div", {}, ver, tirar);
+    linha.style.cssText = "display:grid;grid-template-columns:1fr 56px;gap:8px";
+    return linha;
+  }));
+  $("aplicar").disabled = !marcados.length;
+}
+$("comeco").onclick = () => { comeco = $("fonte").currentTime; $("final").disabled = false; $("comeco").textContent = "Começo em " + relogio(comeco); };
+$("final").onclick = () => {
+  const fim = $("fonte").currentTime;
+  if (fim <= comeco + 0.5) return alert("Avance o vídeo até o fim do ponto.");
+  // o que se sobrepõe ao novo ponto é substituído por ele
+  marcados = marcados.filter(([de, ate]) => ate <= comeco || de >= fim).concat([[comeco, fim]]).sort((a, b) => a[0] - b[0]);
+  comeco = null; $("final").disabled = true; $("comeco").textContent = "Começo do ponto";
+  pintar();
+};
+async function pedir(rota, extra) {
+  return fetch(url(rota, {id, ...extra}), {method: "POST", headers: {"X-Rali": "1"}});
+}
+async function refazer(extra) {
+  $("video").pause(); $("fonte").pause();
+  mostrar("andamento");
+  if (!(await pedir("refazer", extra)).ok) return falhar("Não consegui gerar de novo.");
+  acompanhar();
+}
+$("aplicar").onclick = () => refazer({trechos: marcados.map(p => p.map(v => v.toFixed(2)).join("-")).join(",")});
+$("automatico").onclick = () => refazer({trechos: ""});
+$("cancelar").onclick = () => pedir("cancelar");
+$("continuar").onclick = () => refazer({});
+
 async function historico() {
   const itens = await (await fetch(url("historico"))).json();
   $("historico").hidden = !itens.length;
@@ -197,7 +265,15 @@ async function historico() {
     const b = el("button", {className: "fraco"},
       `${t.nome} · ${new Date(t.quando * 1000).toLocaleString("pt-BR")}`);
     b.onclick = () => { id = t.id; mostrar("andamento"); acompanhar(); };
-    return b;
+    const x = el("button", {className: "fraco", ariaLabel: "Apagar " + t.nome}, "✕");
+    x.onclick = async () => {
+      if (!confirm("Apagar este vídeo e o resultado? Não dá para desfazer.")) return;
+      await fetch(url("apagar", {id: t.id}), {method: "POST", headers: {"X-Rali": "1"}});
+      historico();
+    };
+    const linha = el("div", {}, b, x);
+    linha.style.cssText = "display:grid;grid-template-columns:1fr 56px;gap:8px";
+    return linha;
   }));
 }
 historico().catch(() => {});

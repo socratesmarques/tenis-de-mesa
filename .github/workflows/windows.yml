@@ -1,0 +1,29 @@
+name: windows
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  testar:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Abrir pelo iniciar.bat e testar de ponta a ponta
+        shell: pwsh
+        run: |
+          Start-Process cmd -ArgumentList '/c','iniciar.bat --sem-abrir < NUL > servidor.log 2>&1'
+          $ok = $false
+          foreach ($i in 1..180) {
+            try { Invoke-WebRequest http://127.0.0.1:8000/ -UseBasicParsing | Out-Null; $ok = $true; break } catch { Start-Sleep 5 }
+          }
+          if (-not $ok) { Get-Content servidor.log; exit 1 }
+          .venv\Scripts\python teste_servidor.py
+          if ($LASTEXITCODE -ne 0) { Get-Content servidor.log; exit 1 }

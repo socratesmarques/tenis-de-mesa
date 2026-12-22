@@ -7,6 +7,7 @@
 3. No navegador, envie o vídeo: um ponto só ou uma partida inteira.
 4. Se vierem vários pontos, a página mostra cada um. Desmarque os que não quer, diga quem fez
    cada ponto (o placar anda sozinho) e clique em **Gerar de novo**.
+5. Se ele juntar, perder ou inventar pontos, abra **Marque na mão** e marque começo e fim de cada um.
 
 A primeira vez demora: instala as bibliotecas e baixa o modelo da bola (46 MB).
 A mesa, o tipo de câmera e os cortes são automáticos. Se a mesa não for achada, a página
@@ -19,7 +20,7 @@ Com placa NVIDIA, o iniciar.bat instala o PyTorch com CUDA e o processamento fic
 Sem placa, conte cerca de 1,5 segundo por quadro: serve para pontos soltos, não para partidas.
 
 Limites: os pontos são separados quando a bola some por mais de 1 s ou a câmera muda, então pode
-juntar ou perder algum; quem fez o ponto não é adivinhado; vídeo com vários pontos sai sem som.
+juntar, perder ou inventar algum (dá para corrigir na mão); quem fez o ponto não é adivinhado.
 
 As seções abaixo explicam as etapas por dentro, para quem quiser rodar uma de cada vez.
 

@@ -5,7 +5,7 @@
 Opcionais: --nome1 --nome2 (1 = perto da câmera ou esquerda), placar (--pontos 10-9
 --sets 1-1), --saca 1|2, --vencedor 1|2, --mesa "x,y x,y x,y x,y" (4 cantos).
 Tudo fica em saida/<nome do vídeo>/. Código de saída 3: não achei a mesa."""
-import argparse, hashlib, json, os, shutil, subprocess, sys, urllib.request
+import argparse, hashlib, json, os, shutil, subprocess, sys, urllib.request, wave
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 PESOS = os.path.join(AQUI, "balltrack_best.pth")
@@ -46,22 +46,52 @@ def normalizar(video, saida):
 
 
 def juntar_som(pasta, original):
-    """Só quando nenhum quadro foi removido no meio; senão o som sairia fora de sincronia."""
+    """Corta o som original junto com o vídeo, ponto por ponto; o resumo final fica em silêncio."""
     exe, info = ffmpeg(), os.path.join(pasta, "clip.json")
     if not exe or not os.path.isfile(info):
         return
     with open(info) as f:
         i = json.load(f)
     with open(os.path.join(pasta, "resumo.json"), encoding="utf-8") as f:
-        inteiro = json.load(f)["inteiro"]
-    if not (i["continuo"] and inteiro):
+        r = json.load(f)
+    inteiro, cortado = os.path.join(pasta, "som.wav"), os.path.join(pasta, "som_cortado.wav")
+    subprocess.run([exe, "-v", "quiet", "-y", "-i", original, "-vn", "-af", "aresample=48000:async=1:first_pts=0",
+                    "-ac", "2", "-c:a", "pcm_s16le", inteiro])
+    if not os.path.isfile(inteiro):             # vídeo sem som
         return
-    mudo, com = os.path.join(pasta, "vertical.mp4"), os.path.join(pasta, "com_som.mp4")
-    r = subprocess.run([exe, "-v", "error", "-y", "-i", mudo, "-ss", f"{i['inicio']:.3f}", "-t",
-                        f"{i['duracao']:.3f}", "-i", original, "-map", "0:v", "-map", "1:a?", "-c:v", "copy",
-                        "-c:a", "aac", "-movflags", "+faststart", com])
-    if r.returncode == 0:
-        os.replace(com, mudo)
+    try:
+        with wave.open(inteiro) as e, wave.open(cortado, "wb") as s:
+            taxa = e.getframerate()
+            s.setparams(e.getparams())
+            for ini, fim in r["trechos"]:
+                tempos = i.get("tempos")
+                de = tempos[ini] if tempos else i["inicio"] + ini / r["fps"]
+                n = round((fim - ini + 1) / r["fps"] * taxa)
+                e.setpos(min(round(de * taxa), e.getnframes()))
+                pedaco = e.readframes(n)
+                s.writeframes(pedaco + bytes(n * 4 - len(pedaco)))      # estéreo de 16 bits
+        mudo, com = os.path.join(pasta, "vertical.mp4"), os.path.join(pasta, "com_som.mp4")
+        ok = subprocess.run([exe, "-v", "error", "-y", "-i", mudo, "-i", cortado, "-map", "0:v", "-map", "1:a",
+                             "-c:v", "copy", "-af", "apad", "-shortest", "-c:a", "aac",
+                             "-movflags", "+faststart", com]).returncode == 0
+        if ok:
+            os.replace(com, mudo)
+    finally:
+        for arquivo in (inteiro, cortado):
+            if os.path.exists(arquivo):
+                os.remove(arquivo)
+
+
+def previa_fonte(pasta):
+    """Cópia leve do clipe, que o navegador toca, para marcar os pontos à mão."""
+    exe, final = ffmpeg(), os.path.join(pasta, "fonte.mp4")
+    if not exe or os.path.isfile(final):
+        return
+    parte = os.path.join(pasta, "fonte_parte.mp4")
+    if subprocess.run([exe, "-v", "error", "-y", "-i", os.path.join(pasta, "clip.mp4"), "-vf", "scale=640:-2",
+                       "-c:v", "libx264", "-preset", "veryfast", "-crf", "28", "-pix_fmt", "yuv420p",
+                       "-movflags", "+faststart", parte]).returncode == 0:
+        os.replace(parte, final)
 
 
 def baixar_pesos():
@@ -105,6 +135,7 @@ def main():
     ap.add_argument("--vencedor", type=int, choices=[1, 2])
     ap.add_argument("--vencedores", help="vários pontos: quem fez cada um, ex.: 1,2,0 (0 = não sei)")
     ap.add_argument("--fora", help="pontos que não entram no vídeo, ex.: 2,5")
+    ap.add_argument("--trechos", help='pontos marcados à mão, em segundos: "3.5-9,20-31"')
     ap.add_argument("--mesa", help='4 cantos em pixels de quadro.jpg: "x,y x,y x,y x,y"')
     ap.add_argument("--refazer", action="store_true")
     a = ap.parse_args()
@@ -186,8 +217,11 @@ def main():
     extras = [f"--vencedores={quem}"] if quem else []
     if a.fora:
         extras.append(f"--fora={a.fora}")
+    if a.trechos:
+        extras.append(f"--trechos={a.trechos}")
     rodar(pasta, "video.py", "clip.mp4", *extras)
     juntar_som(pasta, video)
+    previa_fonte(pasta)
     print(f"\nPronto: {cam('vertical.mp4')}")
 
 

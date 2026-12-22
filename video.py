@@ -4,7 +4,7 @@ import argparse, json, os, subprocess
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
-from eventos import ralis as separar_ralis
+from eventos import detectar, ralis as separar_ralis
 
 W, H = 1080, 1920
 BRANCO, CINZA, CARTAO, LINHA = (246, 248, 252), (142, 154, 178), (24, 30, 46), (46, 56, 80)
@@ -139,11 +139,29 @@ def trechos_dos_ralis(ralis, fps, total, cortes):
     return faixas
 
 
+def ralis_marcados(texto_, pos, mesa, fps, total):
+    """Pontos marcados à mão na página: "início-fim,início-fim" em segundos do clipe."""
+    ralis = []
+    for parte in texto_.split(","):
+        try:
+            de, ate = (float(v) for v in parte.split("-"))
+        except ValueError:
+            continue
+        ini, fim = max(0, round(de * fps)), min(total - 1, round(ate * fps))
+        if ralis:
+            ini = max(ini, ralis[-1]["fim"] + 1)
+        if fim > ini:
+            batidas, quiques = detectar({f: p for f, p in pos.items() if ini <= f <= fim}, mesa)
+            ralis.append({"ini": ini, "fim": fim, "batidas": batidas, "quiques": quiques})
+    return ralis
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("video", nargs="?", default="clip.mp4")
     ap.add_argument("--vencedores", default="", help="quem fez cada ponto, ex.: 1,2,0 (0 = não sei)")
     ap.add_argument("--fora", default="", help="pontos que não entram no vídeo, ex.: 2,5")
+    ap.add_argument("--trechos", default="", help='pontos marcados à mão, em segundos: "3.5-9,20-31"')
     a = ap.parse_args()
     P = json.load(open("partida.json", encoding="utf-8"))
     pos = {int(k): v for k, v in json.load(open("bola.json"))["posicoes"].items()}
@@ -182,12 +200,16 @@ def main():
     if os.path.isfile("clip.json"):
         with open("clip.json") as fh:
             cortes = json.load(fh).get("cortes", [])
-    ralis = separar_ralis(pos, mesa, fps, cortes)
-    if len(ralis) == 1 and (P.get("batidas") or P.get("quiques")):     # correção manual
+    marcados = ralis_marcados(a.trechos, pos, mesa, fps, total)
+    ralis = marcados or separar_ralis(pos, mesa, fps, cortes)
+    if not marcados and len(ralis) == 1 and (P.get("batidas") or P.get("quiques")):     # correção manual
         ralis[0]["batidas"] = P.get("batidas") or ralis[0]["batidas"]
         ralis[0]["quiques"] = P.get("quiques") or ralis[0]["quiques"]
     varios = len(ralis) > 1
-    faixas = trechos_dos_ralis(ralis, fps, total, cortes) if varios else [(0, total - 1, 0)]
+    if marcados:                               # vale exatamente o que a pessoa marcou
+        faixas = [(r["ini"], r["fim"], n) for n, r in enumerate(ralis)]
+    else:
+        faixas = trechos_dos_ralis(ralis, fps, total, cortes) if varios else [(0, total - 1, 0)]
     fora = {int(v) - 1 for v in a.fora.split(",") if v.isdigit()}
     if len(fora & set(range(len(ralis)))) == len(ralis):
         fora = set()
@@ -352,10 +374,10 @@ def main():
         saida.write(fim)
     saida.release()
     with open("resumo.json", "w", encoding="utf-8") as fh:
-        resumo = [{"inicio": inicios.get(n), "entra": n not in fora, "golpes": len(r["batidas"]),
+        resumo = [{"de": round(r["ini"] / fps, 2), "ate": round(r["fim"] / fps, 2), "inicio": inicios.get(n), "entra": n not in fora, "golpes": len(r["batidas"]),
                    "quiques": len(r["quiques"]), "duracao": round((r["fim"] - r["ini"]) / fps, 1)}
                   for n, r in enumerate(ralis)]
-        json.dump({"ralis": resumo, "nomes": [nomes[l] for l in LADOS], "vencedores": vencedores,
+        json.dump({"trechos": [[ini, fim] for ini, fim, _ in faixas], "fps": fps, "manual": bool(marcados), "ralis": resumo, "nomes": [nomes[l] for l in LADOS], "vencedores": vencedores,
                    "inteiro": escritos == f}, fh, ensure_ascii=False)
     print(f"vertical.mp4 pronto ({len(dentro)} ponto(s), {escritos} quadros + resumo).")
 

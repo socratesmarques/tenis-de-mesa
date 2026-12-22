@@ -2,7 +2,7 @@
 
     python app.py            abre no próprio computador
     python app.py --rede     libera também para o celular no mesmo Wi-Fi"""
-import argparse, json, os, queue, re, secrets, socket, subprocess, sys, threading, time, uuid, webbrowser
+import argparse, json, os, queue, re, secrets, shutil, signal, socket, subprocess, sys, threading, time, uuid, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -31,7 +31,7 @@ def opcoes(q):
 
 def guardar(t):
     """O histórico sobrevive a fechar o programa."""
-    dados = {k: t.get(k) for k in ("nome", "quando", "args", "video", "estado", "vencedores", "fora", "mesa")}
+    dados = {k: t.get(k) for k in ("nome", "quando", "args", "video", "estado", "vencedores", "fora", "trechos", "mesa")}
     dados["video"] = os.path.basename(t["video"])
     with open(os.path.join(t["pasta"], "job.json"), "w", encoding="utf-8") as f:
         json.dump(dados, f, ensure_ascii=False)
@@ -62,19 +62,33 @@ def resumo_de(t):
         return None
 
 
+def parar(p):
+    """Encerra o processamento e os programas que ele abriu."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
+    else:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+
 def processar():
     """Um vídeo de cada vez."""
     while True:
-        t = trabalhos[fila.get()]
+        t = trabalhos.get(fila.get())
+        if not t or t["estado"] != "fila":          # cancelado ou apagado enquanto esperava
+            continue
         t.update(estado="rodando", etapa="Começando", progresso="", log=[])
         extra = [f"--mesa={t.pop('mesa')}"] if t.get("mesa") else []
-        for campo in ("vencedores", "fora"):
+        for campo in ("vencedores", "fora", "trechos"):
             if t.get(campo):
                 extra.append(f"--{campo}={t[campo]}")
         cmd = [sys.executable, os.path.join(AQUI, "rastrear.py"), t["video"], f"--pasta={t['pasta']}", *t["args"], *extra]
         ambiente = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=ambiente,
-                             encoding="utf-8", errors="replace")
+                             encoding="utf-8", errors="replace", start_new_session=True)
+        t["processo"] = p
         for linha in p.stdout:
             linha = linha.rstrip()
             if linha.startswith("=== "):
@@ -84,7 +98,11 @@ def processar():
             elif linha:
                 t["log"] = (t["log"] + [linha])[-30:]
         codigo = p.wait()
-        t["estado"] = "pronto" if codigo == 0 else "mesa" if codigo == 3 else "erro"
+        t.pop("processo", None)
+        if t.pop("cancelar", False):
+            t["estado"] = "cancelado"
+        else:
+            t["estado"] = "pronto" if codigo == 0 else "mesa" if codigo == 3 else "erro"
         guardar(t)
 
 
@@ -128,7 +146,8 @@ class Pagina(BaseHTTPRequestHandler):
             if t["estado"] == "pronto":
                 dados["resumo"] = resumo_de(t)
             return self.responder(200, dados)
-        arquivo = {"/quadro": ("quadro.jpg", "image/jpeg"), "/video": ("vertical.mp4", "video/mp4")}.get(url.path)
+        arquivo = {"/quadro": ("quadro.jpg", "image/jpeg"), "/video": ("vertical.mp4", "video/mp4"),
+                   "/fonte": ("fonte.mp4", "video/mp4")}.get(url.path)
         if url.path == "/ponto" and re.fullmatch(r"\d{1,4}", q.get("n", "")):
             arquivo = (f"rali_{int(q['n'])}.jpg", "image/jpeg")
         caminho = arquivo and os.path.join(t["pasta"], arquivo[0])
@@ -171,7 +190,7 @@ class Pagina(BaseHTTPRequestHandler):
 
     def do_POST(self):
         url = urlparse(self.path)
-        q = {k: v[0] for k, v in parse_qs(url.query).items()}
+        q = {k: v[0] for k, v in parse_qs(url.query, keep_blank_values=True).items()}
         # o cabeçalho próprio impede que outra página envie pedidos por conta própria
         if not self.permitido(q) or self.headers.get("X-Rali") != "1":
             return self.responder(403, {"erro": "Acesso negado."})
@@ -205,11 +224,30 @@ class Pagina(BaseHTTPRequestHandler):
             t.update(mesa=cantos, estado="fila")
             fila.put(q["id"])
             return self.responder(200, {"id": q["id"]})
-        if url.path == "/refazer" and t and t["estado"] in ("pronto", "erro"):
+        if url.path == "/cancelar" and t and t["estado"] in ("fila", "rodando"):
+            if t.get("processo"):
+                t["cancelar"] = True
+                parar(t["processo"])
+            else:
+                t["estado"] = "cancelado"
+                guardar(t)
+            return self.responder(200, {"id": q["id"]})
+        if url.path == "/apagar" and t and t["estado"] not in ("fila", "rodando"):
+            shutil.rmtree(t["pasta"], ignore_errors=True)      # a pasta deste vídeo, em saida/
+            trabalhos.pop(q["id"], None)
+            return self.responder(200, {})
+        if url.path == "/refazer" and t and t["estado"] in ("pronto", "erro", "cancelado"):
             vencedores, fora = q.get("vencedores", ""), q.get("fora", "")
             if not all(re.fullmatch(r"(\d{1,4}(,\d{1,4})*)?", v) for v in (vencedores, fora)):
                 return self.responder(400, {"erro": "Escolhas inválidas."})
-            t.update(vencedores=vencedores, fora=fora, estado="fila")
+            trechos = q.get("trechos")
+            if trechos is not None:
+                if not re.fullmatch(r"(\d{1,6}(\.\d{1,3})?-\d{1,6}(\.\d{1,3})?(,|$)){0,500}", trechos):
+                    return self.responder(400, {"erro": "Pontos inválidos."})
+                t["trechos"] = trechos
+            if "vencedores" in q or "fora" in q or trechos is not None:
+                t.update(vencedores=vencedores, fora=fora)
+            t["estado"] = "fila"
             guardar(t)
             fila.put(q["id"])
             return self.responder(200, {"id": q["id"]})

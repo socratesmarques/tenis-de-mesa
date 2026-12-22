@@ -1,5 +1,6 @@
 """Acha batidas e quiques a partir da trajetória (bola.json + mesa.json).
-Ideia: batida = a bola inverte o sentido ao longo da mesa; quique = entre duas batidas,
+Ideia: batida = a bola inverte o sentido ao longo da mesa (o topo do lançamento do
+saque não conta, e o rali acaba quando a bola some); quique = entre duas batidas,
 o "solavanco" para cima mais forte, sobre a metade de quem vai receber.
 Uso: python eventos.py"""
 import json
@@ -53,6 +54,32 @@ def solavanco(fr, y, i, n=4):
     return float(va - vd)
 
 
+def topo_do_voo(fr, y, f, escala, n=8):
+    """A bola só subiu e desceu (arco limpo, como no lançamento do saque): ninguém bateu."""
+    perto = np.abs(fr - f) <= n
+    if perto.sum() < 12:
+        return False
+    t = fr[perto] - f
+    c = np.polyfit(t, y[perto], 2)
+    erro = np.sqrt(np.mean((np.polyval(c, t) - y[perto]) ** 2))
+    apice = -c[1] / (2 * c[0]) if c[0] > 0 else None
+    return apice is not None and abs(apice) <= n / 2 and erro < escala * 0.015
+
+
+def filtrar(fr, y, batidas, escala, fundo):
+    """Tira o lançamento do saque e encerra o rali quando a bola some."""
+    boas, fim, lancamento = [], None, False
+    for f, lado in batidas:
+        if np.abs(fr - f).min() > 3:      # "batida" sem nenhuma bola vista por perto: o ponto acabou
+            fim = f
+            break
+        if fundo and lado == "LONGE" and topo_do_voo(fr, y, f, escala):
+            lancamento = lancamento or not boas
+            continue
+        boas.append([f, lado])
+    return boas, fim, lancamento
+
+
 def detectar(pos, mesa):
     """pos: {quadro: (x, y)}. Retorna (batidas [[quadro, lado]], quiques [quadro])."""
     if len(pos) < 8:
@@ -69,6 +96,7 @@ def detectar(pos, mesa):
     nomes = {1: "PERTO", -1: "LONGE"} if fundo else {1: "DIREITA", -1: "ESQUERDA"}
     viradas = inversoes(fr, v, minimo)
     batidas = [[instante(fr, v, i), nomes[s]] for i, s in viradas]
+    batidas, acabou, lancamento = filtrar(fr, xy[:, 1], batidas, escala, fundo)
 
     H = np.float32(mesa["H"])
     metros = cv2.perspectiveTransform(np.float32(xy)[None], H)[0]
@@ -78,7 +106,9 @@ def detectar(pos, mesa):
         ini, quem = cortes[k]
         fim, proximo = cortes[k + 1]
         ini = int(fr[0]) - 3 if ini is None else ini
-        fim = int(fr[-1]) + 3 if fim is None else fim
+        fim = (int(fr[-1]) + 3 if acabou is None else acabou) if fim is None else fim
+        if quem is None and lancamento:
+            continue      # antes do saque a bola não quica na mesa
         # metade que recebe: a de quem bate em seguida, ou a oposta de quem bateu
         if proximo:
             alvo_longe = proximo in ("LONGE", "DIREITA")

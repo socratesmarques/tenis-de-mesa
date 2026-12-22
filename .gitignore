@@ -1,0 +1,12 @@
+__pycache__/
+.venv/
+*.mp4
+*.pth
+*.pt
+*.npz
+bola.json
+jogadores.json
+mesa.json
+eventos.json
+partida.json
+previa.png

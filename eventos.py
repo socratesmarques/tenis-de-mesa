@@ -1,0 +1,115 @@
+"""Acha batidas e quiques a partir da trajetória (bola.json + mesa.json).
+Ideia: batida = a bola inverte o sentido ao longo da mesa; quique = entre duas batidas,
+o "solavanco" para cima mais forte, sobre a metade de quem vai receber.
+Uso: python eventos.py"""
+import json
+import cv2
+import numpy as np
+
+COMP, LARG = 2.74, 1.525
+
+
+def inversoes(fr, v, minimo):
+    """Extremos alternados (zigue-zague): só conta virada maior que `minimo` pixels."""
+    achados, sentido, ext = [], 0, 0
+    lo = hi = 0
+    for i in range(1, len(v)):
+        if sentido == 0:
+            lo, hi = (i if v[i] < v[lo] else lo), (i if v[i] > v[hi] else hi)
+            if v[hi] - v[lo] > minimo:
+                sentido = 1 if hi > lo else -1
+                primeiro, ext = (lo, hi) if sentido == 1 else (hi, lo)
+                if primeiro > 0:
+                    achados.append((primeiro, -sentido))   # +1 = máximo, -1 = mínimo
+        elif (v[i] - v[ext]) * sentido > 0:
+            ext = i
+        elif (v[ext] - v[i]) * sentido > minimo:
+            achados.append((ext, sentido))
+            sentido, ext = -sentido, i
+    return achados
+
+
+def instante(fr, v, i):
+    """Se a virada caiu num buraco da trajetória, cruza as retas de antes e depois."""
+    for a, b in ((i, i + 1), (i - 1, i), (i + 1, i + 2), (i - 2, i - 1)):
+        if 0 <= a and b < len(fr) and fr[b] - fr[a] > 2 and a >= 2 and b + 2 < len(fr):
+            p = np.polyfit(fr[a - 2:a + 1], v[a - 2:a + 1], 1)
+            q = np.polyfit(fr[b:b + 3], v[b:b + 3], 1)
+            if p[0] * q[0] < 0:
+                t = (q[1] - p[1]) / (p[0] - q[0])
+                if fr[a] <= t <= fr[b]:
+                    return int(round(t))
+    return int(fr[i])
+
+
+def solavanco(fr, y, i, n=4):
+    """Quanto a velocidade vertical mudou para cima no quadro fr[i] (positivo = quicou)."""
+    antes = [j for j in range(max(0, i - n), i + 1) if fr[i] - fr[j] <= n + 1]
+    depois = [j for j in range(i, min(len(fr), i + n + 1)) if fr[j] - fr[i] <= n + 1]
+    if len(antes) < 3 or len(depois) < 3:
+        return 0.0
+    va = np.polyfit(fr[antes], y[antes], 1)[0]
+    vd = np.polyfit(fr[depois], y[depois], 1)[0]
+    return float(va - vd)
+
+
+def detectar(pos, mesa):
+    """pos: {quadro: (x, y)}. Retorna (batidas [[quadro, lado]], quiques [quadro])."""
+    if len(pos) < 8:
+        return [], []
+    fr = np.array(sorted(pos))
+    xy = np.array([pos[f] for f in fr], float)
+    pts = np.array(mesa["pontos"][:4], float)
+    fundo = mesa.get("vista") == "fundo"
+    eixo = 1 if fundo else 0          # eixo da tela que acompanha o comprimento da mesa
+    ext = np.ptp(pts[:, eixo])
+    escala = np.ptp(pts[:, 0])
+    minimo = ext * (0.45 if fundo else 0.12)
+    v = xy[:, eixo]
+    nomes = {1: "PERTO", -1: "LONGE"} if fundo else {1: "DIREITA", -1: "ESQUERDA"}
+    viradas = inversoes(fr, v, minimo)
+    batidas = [[instante(fr, v, i), nomes[s]] for i, s in viradas]
+
+    H = np.float32(mesa["H"])
+    metros = cv2.perspectiveTransform(np.float32(xy)[None], H)[0]
+    cortes = [(None, None)] + [(b[0], b[1]) for b in batidas] + [(None, None)]
+    quiques = []
+    for k in range(len(cortes) - 1):
+        ini, quem = cortes[k]
+        fim, proximo = cortes[k + 1]
+        ini = int(fr[0]) - 3 if ini is None else ini
+        fim = int(fr[-1]) + 3 if fim is None else fim
+        # metade que recebe: a de quem bate em seguida, ou a oposta de quem bateu
+        if proximo:
+            alvo_longe = proximo in ("LONGE", "DIREITA")
+        elif quem:
+            alvo_longe = quem in ("PERTO", "ESQUERDA")
+        else:
+            continue
+        melhor = (escala * 0.012, None)    # solavanco mínimo, em pixels por quadro
+        for i, f in enumerate(fr):
+            if not ini + 2 <= f <= fim - 2:
+                continue
+            comp, larg = metros[i]
+            if not (-0.15 <= comp <= COMP + 0.15 and -0.15 <= larg <= LARG + 0.15):
+                continue
+            if (comp > COMP / 2) != alvo_longe:
+                continue
+            s = solavanco(fr, xy[:, 1], i)
+            if s > melhor[0]:
+                melhor = (s, int(f))
+        if melhor[1] is not None:
+            quiques.append(melhor[1])
+    return batidas, quiques
+
+
+def carregar():
+    bola = json.load(open("bola.json"))
+    return {int(k): v for k, v in bola["posicoes"].items()}, json.load(open("mesa.json"))
+
+
+if __name__ == "__main__":
+    b, q = detectar(*carregar())
+    json.dump({"batidas": b, "quiques": q}, open("eventos.json", "w"))
+    print("batidas:", b)
+    print("quiques:", q)

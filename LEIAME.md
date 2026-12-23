@@ -1,43 +1,67 @@
-# Rastreador de tênis de mesa (parte 1)
+# Raio-X do Rali
+
+Registre suas partidas, envie o vídeo e veja o jogo com placar, trajetória da bola e onde ela quicou.
 
 ## Como usar
 
 1. Instale o Python 3.10 ou mais novo (python.org).
 2. Windows: dois cliques em **iniciar.bat**. Mac e Linux: `./iniciar.sh`.
-3. No navegador, escolha o formato e solte o vídeo (um ponto só ou uma partida inteira). Ele começa sozinho.
-4. Se vierem vários pontos, a página mostra cada um. Desmarque os que não quer, diga quem fez
-   cada ponto (o placar anda sozinho) e clique em **Gerar de novo**.
-5. Se ele juntar, perder ou inventar pontos, abra **Marque na mão** e marque começo e fim de cada um.
-
-6. Nomes, placar e quem saca também dão para corrigir depois de pronto, no mesmo lugar. Com quem saca
-   o primeiro ponto e quem fez cada um, a bolinha do saque troca de jogador sozinha.
-7. **Estatísticas** mostra pontos, golpes e onde caíram as bolas de cada jogador, com planilha para baixar.
-   Cada ponto também pode ser baixado sozinho.
+3. Crie a primeira conta. Ela é a dona do sistema: só ela faz convites, e as outras contas só entram com um.
+4. **Nova partida**: adversário, data e, se quiser, local e placar. Já vale para o histórico, a evolução e o confronto direto.
+5. Na partida, solte o vídeo na mesa. Se a internet cair ou a página fechar, escolha o mesmo arquivo de novo: o envio
+   continua de onde parou.
+6. Em menos de um minuto o programa mostra onde achou a mesa. Arraste os cantos se precisar, confira se a linha laranja
+   está embaixo da rede, toque em quem é você e diga quais sets o vídeo mostra.
+7. A análise anda sozinha, menos a parte da bola, que usa a placa de vídeo de quem está com a página aberta. Se fechar,
+   abra de novo: ela continua de onde parou.
 
 A primeira vez demora: instala as bibliotecas e baixa o modelo da bola (46 MB).
-A mesa, o tipo de câmera e os cortes são automáticos. Se a mesa não for achada, a página
-pede um toque nos 4 cantos. Nomes e placar são opcionais.
-Para usar pelo celular (mesmo Wi-Fi): `iniciar.bat --rede` ou `./iniciar.sh --rede`.
-
-Pelo terminal: `python rastrear.py jogo.mp4` (veja `python rastrear.py --help`).
+Para usar pelo celular (mesmo Wi-Fi): `iniciar.bat --rede` ou `./iniciar.sh --rede`. Sem https o celular não libera a
+placa de vídeo, então abra a página do vídeo no computador para a parte da bola.
 
 Quem segue a bola é a placa de vídeo, de qualquer marca, usada pelo próprio navegador (Chrome ou Edge atualizados):
-não precisa instalar nada para ela. Deixe a página aberta nessa etapa. O resto usa só o processador.
-Sem placa, ou pelo celular no `--rede`, o processador segue a bola: 1 a 2,5 segundos por quadro num computador comum.
+não precisa instalar nada para ela. Sem placa, o processador do servidor pode seguir a bola, mas leva de 1 a 2,5 segundos
+por quadro; em vídeo longo o programa pergunta antes.
 
-Formatos: vertical 9:16, horizontal 16:9, tela cheia 16:9 (placar por cima do jogo) e quadrado. Dá para trocar depois
-de pronto sem analisar o vídeo de novo. No terminal: `--formato horizontal`.
+O que ainda é estimativa: a contagem de golpes e quiques e a separação dos pontos. Com outras mesas ao fundo, a bola
+pode ser confundida. Quem fez o ponto ainda não é sugerido.
 
-Limites: os pontos são separados quando a bola some por mais de 1 s ou a câmera muda, então pode
-juntar, perder ou inventar algum (dá para corrigir na mão); quem fez o ponto não é adivinhado.
+### Onde ficam as suas coisas
+Tudo em `dados/`, que não vai para o repositório: o banco (`rali.sqlite3`), os vídeos, as fotos, as cópias de segurança e
+os e-mails. Neste computador nenhum e-mail é enviado: a mensagem de recuperar a senha vira um arquivo em `dados/emails`.
+
+- Cópia de segurança do banco: uma por dia de uso, ficam as 14 últimas em `dados/copias`. Para fazer uma agora:
+  `python manage.py copia`. Os vídeos não entram na cópia.
+- Para voltar uma cópia: feche o programa, apague `rali.sqlite3-wal` e `rali.sqlite3-shm` e ponha a cópia no lugar de `rali.sqlite3`.
+
+### O programa antigo, sem contas
+`python app.py` abre a página única de antes, com a correção de pontos à mão, o placar dentro do vídeo e o vídeo de cada
+ponto. Ela guarda tudo em `saida/` e não conversa com as contas. Ainda serve como referência enquanto a correção de
+pontos não chega ao sistema novo.
+
+`python app.py --servidor` é o modo aberto dela: sem login, cada navegador vê só os próprios vídeos, apagados em 24 horas.
+
+### Por dentro
+- `manage.py abrir` prepara o banco e abre dois processos: o site e o trabalhador (`manage.py trabalhador`), que analisa
+  um vídeo por vez. Se o computador desligar no meio, a análise continua de onde parou.
+- `raiox/` tem a configuração e `jogo/` tem as telas, os modelos e os testes. A análise continua nos arquivos da raiz.
+- **Cada pessoa só acessa o que é dela:** toda busca começa por `dono=request.user` e o que é de outra dá 404.
+  `jogo/tests/test_acesso.py` percorre todas as rotas; uma rota nova que não entre nele faz o teste falhar.
+
+### Testes
+    python manage.py test jogo          (regras, contas e acesso: segundos)
+    python teste_mesa.py                (câmera e rede)
+    python teste_placar.py
+    python teste_sistema.py             (ponta a ponta no sistema novo, com dados temporários)
+    python teste_servidor.py            (ponta a ponta no app.py, que precisa estar aberto)
 
 ## Publicar num site
-`python app.py --servidor` abre o programa para várias pessoas. O servidor **não precisa de placa de vídeo**: cada
-visitante segue a bola no próprio navegador, e o processador do servidor faz o resto, um vídeo por vez.
+Ainda não está pronto para o público: faltam o banco do servidor, o envio de e-mail, a cópia fora da máquina e a revisão
+do texto de privacidade. O servidor **não precisa de placa de vídeo**.
 
-- Coloque atrás de um endereço **https** (Caddy ou nginx, por exemplo). Sem https o navegador não libera a placa.
-- Cada pessoa vê só os vídeos que enviou. Quem tiver o endereço interno de um vídeo consegue abri-lo.
-- Os vídeos são apagados 24 horas depois do envio (`--horas`), e o limite é 500 MB por vídeo (`--limite-mb`).
+- Os valores do site vêm de variáveis de ambiente: `RALI_ENDERECO` (https), `RALI_CHAVE`, `RALI_DADOS`, `RALI_LIMITE_GB` e
+  `RALI_EMAIL_SERVIDOR`, `_USUARIO`, `_SENHA` e `_REMETENTE`.
+- Sem https o navegador não libera a placa.
 - No Linux, instale antes o PyTorch só de processador, bem menor:
   `pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu`
 - **Licença:** os jogadores são achados com o Ultralytics YOLO, que é AGPL-3.0. Num site aberto, ela pede que você

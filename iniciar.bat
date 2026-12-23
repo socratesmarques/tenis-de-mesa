@@ -11,5 +11,5 @@ if not exist .venv\Scripts\python.exe (
 )
 rem A placa de video, de qualquer marca, e usada pelo navegador: nao precisa instalar nada para ela.
 .venv\Scripts\python -m pip install -q -r requirements.txt || (pause & exit /b 1)
-.venv\Scripts\python app.py %*
+.venv\Scripts\python manage.py abrir %*
 pause

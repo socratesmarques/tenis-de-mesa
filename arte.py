@@ -495,49 +495,31 @@ def numero(tela, x, y, alto, valor, legenda, cor, pulo=0.0, forca=1.0):
     texto(tela, (x, y + alto * 0.90), legenda, max(24, round(alto * 0.22)), CLARO, ancora="lm", forte=False, forca=forca)
 
 
-def barras(tela, regiao, golpes, desde, maximo, cabem=12):
-    """Uma barra por golpe, da altura da velocidade da bola e na cor de quem bateu; sem medida, fica só um ponto. `golpes`: [(km/h ou None, cor)]."""
+def velocimetro(tela, regiao, kmh, maior, teto, cor, firme=1.0):
+    """A velocidade da bola agora: o arco enche e esvazia com ela e o número acompanha. `maior`: a maior deste ponto até aqui, um risco no
+    arco; `teto`: o fim da escala; `firme`: de 0 a 1, quanto a medida é boa. Sem medida o número fica apagado."""
     x, y, larg, alto = regiao
-    passo, chao = larg / cabem, y + alto
-    linha(tela, [(x, chao + 1), (x + larg, chao + 1)], BRANCO, 2, 0.35)
-    novos = golpes[-cabem:]
-    for i, (kmh, cor) in enumerate(novos):
-        ultimo = i == len(novos) - 1
-        x1, l = round(x + i * passo + passo * 0.16), max(4, round(passo * 0.68))
-        if kmh is None:
-            circulo(tela, x1 + l / 2, chao - l * 0.4, max(3.0, l * 0.24), cor, 1.0 if ultimo else 0.6)
-            continue
-        h = max(6, round(alto * (0.12 + 0.88 * min(1, kmh / maximo)) * (freando(desde / 0.22) if ultimo else 1)))
-        tinta(tela, x1, chao - h, placa(l, h, min(l, h) // 4), cor, 1.0 if ultimo else 0.5)
+    raio = min(larg / 2, alto / 1.34) * 0.94
+    grosso, cx, cy = max(8, round(raio * 0.13)), x + larg / 2, y + raio + (alto - raio * 1.34) / 2
+    raio -= grosso / 2
+    angulo = lambda v: math.radians(ARCO[0] + (ARCO[1] - ARCO[0]) * min(1.0, max(0.0, v / teto)))
+    ponto = lambda v, r: (cx + r * math.cos(angulo(v)), cy + r * math.sin(angulo(v)))
+    arco = lambda ate: [ponto(v, raio) for v in np.linspace(0, ate, max(2, int(60 * ate / teto) + 2))]
+    linha(tela, arco(teto), BRANCO, grosso, 0.17)
+    if kmh > 0.5:
+        linha(tela, arco(kmh), cor, grosso, 0.35 + 0.65 * firme)
+        clarao(tela, *ponto(kmh, raio), grosso * 1.9, cor, 0.55 * firme)
+    if raio > 105:                                         # num velocímetro pequeno os números da escala só atrapalham
+        passo = 20 if teto <= 100 else 40
+        for v in range(0, int(teto) + 1, passo):
+            texto(tela, ponto(v, raio - grosso * 1.55), str(v), max(20, round(raio * 0.15)), CLARO, forte=False, forca=0.8)
+    if maior > 0.5:
+        linha(tela, [ponto(maior, raio - grosso * 0.5), ponto(maior, raio + grosso * 0.85)], BRANCO, max(3, round(grosso * 0.24)))
+    texto(tela, (cx, cy - raio * 0.09), str(round(kmh)), round(raio * 0.42) * 2, BRANCO, forca=0.4 + 0.6 * firme)
+    texto(tela, (cx, cy + raio * 0.36), "km/h estimados", max(20, round(raio * 0.17)), CLARO, forte=False)
 
 
-@lru_cache(64)
-def sombra_do_texto(t, tam, ancora):
-    m, dx, dy = letreiro(t, tam, True, ancora)
-    f = round(tam * 0.4)
-    return cv2.convertScaleAbs(cv2.GaussianBlur(cv2.copyMakeBorder(m, f, f, f, f, cv2.BORDER_CONSTANT, value=0), (0, 0), tam * 0.12), alpha=2.2), dx - f, dy - f
-
-
-def texto_no_video(tela, xy, t, tam, cor, forca=1.0, ancora="mm"):
-    """Letra solta em cima da imagem, com uma sombra em volta para ler em qualquer fundo."""
-    m, dx, dy = sombra_do_texto(t, int(tam), ancora)
-    tinta(tela, xy[0] + dx, xy[1] + dy, m, (4, 7, 16), 0.75 * forca)
-    texto(tela, xy, t, int(tam), cor, ancora=ancora, forca=forca)
-
-
-def velocidade_na_bola(tela, x, y, kmh, cor, desde, dura, tam, lugar):
-    """A velocidade saindo de onde a raquete encontrou a bola: aparece com um salto, sobe um pouco e some."""
-    if not 0 <= desde < dura:
-        return
-    vx, vy, vl, va = lugar
-    forca = min(1.0, desde / 0.06) * (1 - macio((desde - dura + 0.25) / 0.25))
-    maior = round(tam * (1 + 0.35 * (1 - freando(desde / 0.18))) / 2) * 2
-    n, pequena = str(kmh), round(tam * 0.46)
-    meia = (largura(n, tam) + largura("km/h", pequena) + tam * 0.16) / 2
-    x = float(np.clip(x, vx + meia + 12, vx + vl - meia - 12))
-    y = float(np.clip(y - tam * (1.25 + 0.35 * freando(desde / dura)), vy + tam, vy + va - tam))
-    texto_no_video(tela, (x - meia, y), n, maior, cor, forca, "lm")
-    texto_no_video(tela, (x + meia, y + tam * 0.16), "km/h", pequena, BRANCO, forca, "rm")
+ARCO = (168, 372)                                      # de onde a onde o arco vai, em graus: um pouco mais que meia volta
 
 
 def fita(tela, regiao, pontos, atual, quanto):

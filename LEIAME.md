@@ -30,9 +30,9 @@ mais custam pontos, o vídeo de cada um deles, qual saque seu rende mais e um tr
 12. **Raquete**: monte a sua em 3D, veja como ela joga e ache trocas. A tela de explorar
     abre no estilo que você pôs no perfil. **Guardar como a minha raquete** deixa a montagem na sua conta; só você vê.
 13. **O vídeo do jogo**: abertura com os nomes e só os pontos (sem o tempo parado), com a câmera perto dos jogadores, a mesa em 3D e a
-    velocidade da bola em cada golpe. Os maiores ralis passam de novo em câmera lenta logo depois do ponto (um num vídeo curto, até três
+    um velocímetro que acompanha a bola o tempo todo. Os maiores ralis passam de novo em câmera lenta logo depois do ponto (um num vídeo curto, até três
     numa partida inteira), e no fim vem um resumo com os números dos dois e o mapa dos quiques. Tem efeitos sonoros junto com o som do jogo.
-    A velocidade é uma estimativa pela imagem: quando a medida não fica boa, o golpe sai sem número. O resumo também sai como imagem. O placar entra no vídeo depois que você
+    A velocidade é uma estimativa pela imagem: quando a medida não é boa, o número fica apagado. O resumo também sai como imagem. O placar entra no vídeo depois que você
     confere todos os pontos: com palpite no meio, ele sairia errado. Vai em 4 formatos: vertical, 16:9, tela cheia e quadrado.
     Nada é publicado: quem manda para alguém é você, e o nome do adversário vai junto.
 
@@ -62,6 +62,12 @@ câmera, 24, 30 e 60 quadros/s, com tremor, sumiços e bolas de outras mesas):
 Onde o saque cai, medido à parte: 30 saques simulados, cada um visto por 4 câmeras. Das 120 vistas, a imagem mostrou o lugar em 117 e a
 zona da mesa saiu certa em 103 (88%). O lado saiu certo em 116; o que mais se confunde é curto, médio e longo. Metade dos 14 erros foi
 por poucos centímetros, em bola na divisa entre duas zonas; na outra metade o quique foi visto de 10 a 95 cm longe do lugar.
+
+**Onde o saque começa.** A bola na mão e a bola jogada para o alto também parecem quicar, e às vezes passavam por saque. Agora a análise
+procura primeiro essa subida e descida e só começa o ponto na raquetada. Em 240 saques simulados, quem sacou saiu certo em quase todos, a
+raquetada saiu adiantada em nenhum (antes, em 1 de cada 10) e atrasada em 1 de cada 20. Ainda erra quando a bola some na subida e só
+aparece caindo. O saque não conta como golpe, nem no vídeo nem no site. Vídeo analisado antes disso é separado de novo quando a pessoa
+gera o vídeo outra vez, sem perder o que ela conferiu.
 
 **Saque.** Só fala em "melhor saque" com 12 saques ou mais e quando a diferença para os outros não cabe no acaso. Saque com menos de 3
 vezes fica fora da lista.
@@ -146,9 +152,11 @@ ponto. Ela guarda tudo em `saida/` e não conversa com as contas.
 - `video.py` monta o vídeo e `arte.py` desenha a mesa, o placar, a abertura e o resumo, com as mesmas cores e o mesmo calor
   de `jogo/static/jogo/mesao.js`: mudou num, mude no outro. `som.py` põe o som do jogo nos pontos e os efeitos, todos feitos por conta
   (nenhum arquivo de fora), nos instantes que o `video.py` anotou.
-- `velocidade.py` mede a bola na saída da raquete pelo voo até o quique, com a margem de erro de cada medida. Acima de 18% de margem não
-  há número; de 10% a 18%, ele sai arredondado de 5 em 5. Em partidas simuladas, 8 em cada 10 golpes têm número, com erro típico de 3%, e 9
-  em cada 10 números erram menos de 10%. **Ainda não foi comparada com um radar em jogo de verdade.**
+- `velocidade.py` mede a bola em cada quadro, pelos voos entre a raquete e a mesa: cada quique marca um lugar certo, e a gravidade e o
+  ar dizem o resto. O velocímetro sobe na raquetada, cai no quique e desce com o freio do ar. Sem medida boa ele vai de um voo ao outro
+  com o número apagado, e zera quando a bola se perde. A última bola, que não cai na mesa, não tem medida. Em partidas simuladas, perto de 8
+  em cada 10 quadros têm medida firme, com erro típico de meio km/h, e 9 em cada 10 deles erram menos de 5 km/h. **Ainda não foi comparada
+  com um radar em jogo de verdade.** O resumo e a planilha usam a velocidade na saída da raquete, só dos golpes com margem de até 18%.
 - Na montagem, cada quadro é desenhado sem depender do anterior, então um processo por núcleo monta um pedaço e no fim eles são colados
   sem gravar de novo. O resultado é o mesmo, bit a bit, de quem monta tudo de uma vez.
 - O mapa de calor tem 3 desenhos da mesma conta: bolas, bolinhas e manchas. Quem escolhe é a pessoa, na tela do mapa; a escolha

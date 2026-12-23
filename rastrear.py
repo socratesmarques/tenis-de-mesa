@@ -212,7 +212,8 @@ def separar_de_novo(cam):
             if os.path.exists(cam("pontos.json")):
                 os.remove(cam("pontos.json"))
             return False
-    return not os.path.isfile(cam("pontos.json")) or os.path.getmtime(cam("pontos.json")) < max(map(os.path.getmtime, (cam("bola.json"), cam("mesa.json"))))
+    from pontos import desatualizados
+    return not os.path.isfile(cam("pontos.json")) or desatualizados(cam("pontos.json")) or os.path.getmtime(cam("pontos.json")) < max(map(os.path.getmtime, (cam("bola.json"), cam("mesa.json"))))
 
 
 def achar_o_resto(a, pasta, cam):

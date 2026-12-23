@@ -5,7 +5,7 @@ import numpy as np
 from trajeto import COMP, LARG, Camera
 
 DT = 0.001
-CAMERAS = {"diagonal": ((-3.6, -1.6, 1.0), 0.85), "fundo": ((-4.5, 0.4, 1.5), 0.9), "alta": ((-6.5, 0.76, 3.2), 1.3), "lado": ((1.2, -4.5, 1.1), 0.9)}
+CAMERAS = {"diagonal": ((-3.6, -1.6, 1.0), 0.85), "fundo": ((-4.5, 0.4, 1.5), 0.9), "alta": ((-6.5, 0.76, 3.2), 1.3), "lado": ((1.2, -4.5, 1.1), 0.9), "tv": ((-30.0, 0.7, 11.0), 3.9)}
 
 
 def camera(nome, largura=1280, altura=720):
@@ -53,8 +53,9 @@ def quicar(v, sorte):
     return v * [sorte.uniform(0.75, 1.0), 0.9, -sorte.uniform(0.84, 0.92)]
 
 
-def um_ponto(sorte, saca):
-    """Devolve (caminho a cada milésimo, eventos em segundos, quem perde, como)."""
+def um_ponto(sorte, saca, alto=None):
+    """`alto`: (menor, maior) velocidade com que a bola é jogada para cima no saque, em m/s, já saindo de uma mão que se mexe; None: joga
+    baixo e do nada. Devolve (caminho a cada milésimo, eventos em segundos, quem perde, como)."""
     lado, caminho, golpes, quiques = saca, [], [], []
     agora = lambda: len(caminho) * DT
     ponta = lambda l: -0.25 if l == 0 else COMP + 0.25
@@ -63,7 +64,13 @@ def um_ponto(sorte, saca):
     y = sorte.uniform(0.2, LARG - 0.2)
     p = np.float64([ponta(lado), y, 0.2])
     caminho += [p] * round(sorte.uniform(0.3, 0.8) / DT)
-    c, _ = voar(p, [0, 0, sorte.uniform(2, 3.2)], 0, lambda p, v: v[2] < 0 and p[2] < 0.2)
+    solta = sorte.uniform(*(alto or (2, 3.2)))
+    if alto:                                       # a mão desce um pouco e sobe acelerando até soltar a bola
+        n = int(sorte.integers(150, 260))
+        s = np.arange(-n, 0) * DT
+        sobe, lado_da_mao = solta * s + solta * s * s / (2 * n * DT), sorte.uniform(-0.25, 0.25) * s / (n * DT)
+        caminho = [p + [lado_da_mao[0], 0, sobe[0]]] * len(caminho) + [p + [x, 0, z] for x, z in zip(lado_da_mao, sobe)]
+    c, _ = voar(p, [0, 0, solta], 0, lambda p, v: v[2] < 0 and p[2] < 0.2)
     caminho += c
     golpes.append((agora(), lado))
     # saque: quica no próprio lado, passa a rede e quica no outro
@@ -117,7 +124,7 @@ def um_ponto(sorte, saca):
     return caminho + c, golpes, quiques, lado, "nao_alcancou"
 
 
-def partida(semente, vista="diagonal", pontos=20, fps=30, tremor=1.2, some=0.06, vizinhos=True):
+def partida(semente, vista="diagonal", pontos=20, fps=30, tremor=1.2, some=0.06, vizinhos=True, alto=None):
     """Devolve (câmera achada pelos cantos, manchas por quadro, pontos de verdade, total de quadros)."""
     sorte = np.random.default_rng(semente)
     cam, cantos = camera(vista)
@@ -134,7 +141,7 @@ def partida(semente, vista="diagonal", pontos=20, fps=30, tremor=1.2, some=0.06,
                 c, v = voar(dentro, [0, 0, -1.5], 0, lambda p, v: p[2] < 0.02)
                 caminho += c + voar(c[-1], [0, 0, 2.0], 0, lambda p, v: v[2] < 0 and p[2] < 0.15)[0]
         caminho += [parado] * round(sorte.uniform(0.4, 1.0) / DT)
-        c, golpes, quiques, perde, como = um_ponto(sorte, saca)
+        c, golpes, quiques, perde, como = um_ponto(sorte, saca, alto) if alto else um_ponto(sorte, saca)
         base = len(caminho) * DT
         verdade.append({"saca": saca, "perdeu": perde, "como": como, "golpes": [[(t + base) * fps, l] for t, l in golpes],
                         "quiques": [[(t + base) * fps, l, x, y] for t, l, x, y in quiques]})

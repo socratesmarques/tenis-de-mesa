@@ -153,12 +153,25 @@ def olhar(video):
         print("\n".join(linhas), flush=True)
 
 
+def separar_com_a_conta_nova(video):
+    """Se a conta que separa os pontos melhorou desde a última análise, separa de novo antes de montar. Assim o que a pessoa já conferiu
+    passa para os pontos novos e vai junto para o vídeo."""
+    from pontos import desatualizados                      # só aqui: carrega o OpenCV, que o site não usa
+    if video.mesa_nova or not all(map(video.tem, ("clip.mp4", "pontos.json", "bola.json", "mesa.json"))) or not desatualizados(video.pasta / "pontos.json"):
+        return
+    if json.loads((video.pasta / "bola.json").read_text()).get("candidatas"):
+        Video.objects.filter(pk=video.pk).update(etapa="Separando os pontos")
+        if rodar(video, [sys.executable, str(settings.AQUI / "pontos.py")])[0] == 0:
+            contagem.guardar(video)
+
+
 def analisar(video):
     if shutil.disk_usage(settings.VIDEOS).free < settings.FOLGA_DISCO:         # o disco cheio derrubaria o computador inteiro
         Video.objects.filter(pk=video.pk).update(situacao="erro", aviso=(
             f"Faltam {settings.FOLGA_DISCO >> 30} GB livres no computador para analisar com segurança. Libere espaço e continue."))
         return
     Video.objects.filter(pk=video.pk).update(situacao="rodando", etapa="Começando", feito=0, total=0)
+    separar_com_a_conta_nova(video)
     codigo, linhas, tempos = rodar(video, comando(video))
     video = Video.objects.filter(pk=video.pk).first()
     if video is None:                              # apagado no meio

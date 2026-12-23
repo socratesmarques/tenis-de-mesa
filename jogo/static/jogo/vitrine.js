@@ -65,7 +65,7 @@ async function ligar(caixa) {
       c.strokeStyle = `rgb(${OURO})`; c.lineWidth = 3; c.beginPath(); c.arc(bola[1], bola[2], 11, 0, 7); c.stroke();
     }
     rali.quiques.forEach((q, n) => bolinhas[n].classList.toggle("marcou", t >= q.t));
-    const golpes = rali.golpes.filter(g => g <= t).length;
+    const golpes = rali.golpes.slice(rali.saque === false ? 0 : 1).filter(g => g <= t).length;      // o saque não conta como golpe
     conta.textContent = golpes;
     palavra.textContent = golpes === 1 ? "golpe" : "golpes";
   }

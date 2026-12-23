@@ -174,7 +174,7 @@ def cartao(p):
     """O que aparece na lista de vídeos."""
     nome = p.video.partida.adversario.nome_atual
     return {"id": p.pk, "clipe": do_ponto("clipe_do_ponto", p.pk), "capa": do_ponto("capa_do_ponto", p.pk), "nome": nome, "frase": frase(p, nome),
-            "conferido": p.conferido, "certeza": certeza(p), "set": p.do_set, "golpes": len(p.golpes), "conferir": endereco("conferir_pontos", p.video_id) + f"?ponto={p.pk}",
+            "conferido": p.conferido, "certeza": certeza(p), "set": p.do_set, "golpes": len(p.golpes) - (p.saca is not None), "conferir": endereco("conferir_pontos", p.video_id) + f"?ponto={p.pk}",
             "data": f"{p.video.partida.data:%d/%m/%Y}"}
 
 

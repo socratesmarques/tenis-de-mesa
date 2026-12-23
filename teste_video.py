@@ -169,7 +169,7 @@ class Tela(unittest.TestCase):
                             caso = formato, proporcao, pes, de_tras, com_placar
                             L = video.arrumar(*caso)
                             letra = lambda x, y, a, larg: (x, y, larg, a)
-                            caixas = {"placar": L["placar"], "mesa": L["mesa"], "barras": L["barras"], "golpes": letra(*L["golpes"], L["golpes"][2] * 0.8), "velocidade": letra(*L["velocidade"], L["velocidade"][2])}
+                            caixas = {"placar": L["placar"], "mesa": L["mesa"], "velocimetro": L["velocimetro"], "golpes": letra(*L["golpes"], L["golpes"][2] * 1.1)}
                             for nome, (x, y, l, a) in {**caixas, "video": L["video"]}.items():
                                 self.assertTrue(x >= 0 and y >= 0 and x + l <= W and y + a <= H and l > 40 and a >= 60, (caso, nome, (x, y, l, a)))
                             nomes = list(caixas)
@@ -203,7 +203,8 @@ class Tela(unittest.TestCase):
 
     def test_quantos_replays(self):
         rali = lambda golpes: {"batidas": [[n, "PERTO"] for n in range(golpes)]}
-        self.assertEqual(video.escolher_replays([rali(3)], set(), [0]), [])
+        self.assertEqual(video.escolher_replays([rali(2)], set(), [0]), [])
+        self.assertEqual(video.escolher_replays([{**rali(3), "com_saque": True}], set(), [0]), [])                  # o saque não conta
         self.assertEqual(video.escolher_replays([rali(5), rali(9), rali(9)], set(), [0, 30, 50]), [2])
         self.assertEqual(video.escolher_replays([rali(5), rali(9), rali(9)], {2}, [0, 30, 50]), [1])
         self.assertEqual(len(video.escolher_replays([rali(5)] * 12, set(), [0] * 12)), 2)

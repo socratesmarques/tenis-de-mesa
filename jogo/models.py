@@ -140,6 +140,12 @@ class Partida(models.Model):
         ordering = ["-data", "-criada"]
 
     @property
+    def da_capa(self):
+        """O vídeo que representa a partida na lista: um pronto, se houver."""
+        videos = sorted(self.videos.all(), key=lambda v: (v.situacao != "pronto", v.pk))
+        return videos[0] if videos else None
+
+    @property
     def placar(self):
         """(meus sets, sets dele), pelos sets informados."""
         sets = list(self.sets.all())
@@ -210,6 +216,10 @@ class Video(models.Model):
     @property
     def original(self):
         return self.pasta / f"original{self.extensao}"
+
+    @property
+    def tem_imagem(self):
+        return self.tem("olhar_jogo.jpg")
 
     def tem(self, arquivo):
         return (self.pasta / arquivo).is_file()

@@ -1,0 +1,1 @@
+{% if a.perfil and a.perfil.foto %}<img class="rosto {{ tamanho }}" src="{% url 'foto' a.perfil.conta_id %}" alt="">{% else %}<span class="rosto {{ tamanho }}" aria-hidden="true">{{ a.nome_atual|first|upper }}</span>{% endif %}

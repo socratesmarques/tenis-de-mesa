@@ -12,7 +12,7 @@ function zonaDe({u, v}) { return `${DA_REDE_AO_FUNDO[Math.min(2, Math.floor(v * 
 
 // O calor: a mesa coberta de bolas, maiores e mais claras onde caíram mais pontos. O video.py desenha igual.
 const COLUNAS = 17, FILAS = 30, ALCANCE = .15, CHEIO = 5;        // com menos de 5 bolas juntas o calor não chega ao máximo: uma só não é ponto quente
-const CORES = [[0, 134, 74, 58], [.22, 198, 92, 32], [.55, 255, 150, 40], [1, 255, 228, 176]];
+const CORES = [[0, 92, 78, 58], [.22, 156, 112, 32], [.55, 255, 176, 0], [1, 255, 242, 210]];
 function corDoCalor(t) {
   const k = Math.max(1, CORES.findIndex(c => c[0] >= t)), a = CORES[k - 1], b = CORES[k], m = (t - a[0]) / (b[0] - a[0]);
   return `rgb(${[1, 2, 3].map(i => Math.round(a[i] + (b[i] - a[i]) * m))})`;
@@ -59,14 +59,14 @@ function pintarCalor(tela, bolas, {metade = null, foco = null, crescer = false} 
   quadro(comeco);
 }
 // as bolas uma a uma: cheia é a que a pessoa conferiu, só o contorno é palpite
-function pintarBolas(c, L, A, bolas, raio, cor = "#fff") {
+function pintarBolas(c, L, A, bolas, raio, cor = "#f6f4f1") {
   for (const b of bolas) {
     const [x, y] = noTampo(b.lugar, b.meu);
     c.beginPath();
     c.arc(x * L, y * A, raio, 0, 7);
     c.lineWidth = raio * .42;
-    c.strokeStyle = "#fff";
-    c.fillStyle = b.conferido ? cor : "#0f3f72";
+    c.strokeStyle = "#f6f4f1";
+    c.fillStyle = b.conferido ? cor : "#111b34";
     c.fill();
     c.stroke();
   }

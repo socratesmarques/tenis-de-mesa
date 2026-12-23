@@ -62,10 +62,10 @@ function ampliar(i) {
   const c = $("lupa"), g = c.getContext("2d"), [x, y] = cantos[i], lado = janela[2] / 9;
   c.hidden = false;
   c.classList.toggle("direita", x < janela[0] + janela[2] / 2);
-  g.fillStyle = "#571614"; g.fillRect(0, 0, 132, 132);
+  g.fillStyle = "#111b34"; g.fillRect(0, 0, 132, 132);
   const e = foto.naturalWidth / L;                             // os momentos vêm menores que a foto principal
   g.drawImage(foto, (x - lado / 2) * e, (y - lado / 2) * e, lado * e, lado * e, 0, 0, 132, 132);
-  g.fillStyle = "#ff9628"; g.fillRect(65, 46, 2, 40); g.fillRect(46, 65, 40, 2);
+  g.fillStyle = "#ffb000"; g.fillRect(65, 46, 2, 40); g.fillRect(46, 65, 40, 2);
 }
 
 // passar pelos momentos do vídeo, com as linhas da mesa por cima

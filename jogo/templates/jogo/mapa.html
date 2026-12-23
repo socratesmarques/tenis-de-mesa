@@ -31,7 +31,7 @@
 </div>
 {{ dados|json_script:"dados" }}{{ mao|json_script:"mao" }}
 {% else %}
-<section class="frente"><div class="fala"><h1>Onde você perde pontos?</h1>
+<section class="frente noite"><div class="fala"><h1>Onde você perde pontos?</h1>
   <p class="chamada">O mapa nasce dos seus vídeos. Cada ponto perdido acende o lugar da mesa em que a bola caiu.</p>
   <a class="botao" href="{% url 'partidas' %}">Escolher a partida do vídeo</a></div>
   <div class="palco" aria-hidden="true">{% include "jogo/mesao.html" with calor="calor" %}</div></section>

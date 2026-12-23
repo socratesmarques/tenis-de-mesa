@@ -6,7 +6,7 @@
   <p class="chamada">{{ partida.data|date:"j \d\e F \d\e Y"|lower }}{% if partida.local %}, {{ partida.local }}{% endif %}. Melhor de {{ partida.get_melhor_de_display }}.</p></div></div>
 {% if partida.sets.all %}{% include "jogo/placar.html" with p=partida %}{% else %}<p class="recado">Sem placar. <a href="{% url 'editar_partida' partida.pk %}">Colocar o placar</a></p>{% endif %}
 
-{% if perdi %}<section class="{% if calor.lugares %}frente {% endif %}da-partida">
+{% if perdi %}<section class="{% if calor.lugares %}frente noite {% endif %}da-partida">
   <div class="fala"><h2>{{ perdi.manchete.titulo }}</h2><p class="chamada">{{ perdi.manchete.texto }}</p>
   {% if perdi.conclui and perdi.situacoes %}{% include "jogo/situacoes.html" with lado=perdi %}{% endif %}
   {% if perdi.total %}<a class="botao" href="{% url 'mapa' %}?partida={{ partida.pk }}">Abrir o mapa desta partida</a>{% elif fitas %}<a class="botao" href="{% url 'conferir_pontos' fitas.0.0.pk %}">Conferir os pontos</a>{% endif %}</div>
@@ -18,9 +18,9 @@
 <h2 class="secao">Vídeos desta partida</h2>
 {% for v in partida.videos.all %}
 <div class="fita {{ v.situacao }}">
-  {% if v.situacao != 'enviando' %}<a href="{% url 'video' v.pk %}">{% if v.situacao != 'olhar' and v.situacao != 'erro' %}<img src="{% url 'arquivo_video' v.pk 'jogo' %}" alt="" loading="lazy">{% else %}<i class="quadro" aria-hidden="true"></i>{% endif %}
+  {% if v.situacao != 'enviando' %}<a href="{% url 'video' v.pk %}"><span class="capinha{% if not v.tem_imagem %} vazia{% endif %}">{% if v.tem_imagem %}<img src="{% url 'arquivo_video' v.pk 'jogo' %}" alt="" loading="lazy">{% endif %}{% if v.situacao == 'pronto' %}<i aria-hidden="true"></i>{% endif %}</span>
     <span><b>{{ v.get_situacao_display }}</b>{% if v.cantos %}{% if v.do_set == v.ate_set %}Set {{ v.do_set }}{% else %}Sets {{ v.do_set }} a {{ v.ate_set }}{% endif %}, {% endif %}{{ v.nome }}</span></a>
-  {% else %}<div class="parado"><i class="quadro" aria-hidden="true"></i><span><b>Envio parado em {% widthratio v.recebido v.tamanho 100 %}%</b>{{ v.nome }}. Escolha o mesmo arquivo de novo para continuar.</span></div>{% endif %}
+  {% else %}<div class="parado"><span class="capinha vazia" aria-hidden="true"></span><span><b>Envio parado em {% widthratio v.recebido v.tamanho 100 %}%</b>{{ v.nome }}. Escolha o mesmo arquivo de novo para continuar.</span></div>{% endif %}
   <a class="tirar" href="{% url 'apagar_video' v.pk %}">Apagar</a>
 </div>
 {% endfor %}

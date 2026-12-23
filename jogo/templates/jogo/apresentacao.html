@@ -1,36 +1,55 @@
 {% extends "jogo/base.html" %}{% load static %}
 {% block corpo %}capa{% endblock %}
 {% block conteudo %}
-<section class="frente abertura">
-  <div class="fala">
-    <h1>Saiba onde você perde pontos</h1>
-    <p class="chamada">Envie o vídeo da partida. O Raio-X do Rali acha cada ponto, mostra na mesa onde a bola caiu e guarda o vídeo de cada um.</p>
-    {% if primeira_conta %}
-    <a class="botao" href="{% url 'account_signup' %}">Criar a primeira conta</a>
-    <p class="nota">Ela será a dona deste sistema e poderá convidar outras pessoas.</p>
-    {% else %}
-    <a class="botao" href="{% url 'account_login' %}">Entrar</a>
-    <p class="nota">Contas novas só com convite, por enquanto. Recebeu um? Abra o link que veio nele.</p>
-    {% endif %}
+<section class="vitrine" data-rali="{% if com_video %}{% url 'vitrine' 'rali.json' %}?v={{ com_video }}{% else %}{% static 'jogo/rali.json' %}{% endif %}">
+  {% if com_video %}<video src="{% url 'vitrine' 'video.mp4' %}?v={{ com_video }}" poster="{% url 'vitrine' 'capa.jpg' %}?v={{ com_video }}" autoplay muted loop playsinline preload="auto" aria-hidden="true" tabindex="-1"></video>{% endif %}
+  <h1>Veja onde você perde pontos</h1>
+  <canvas aria-hidden="true"></canvas>
+  <div class="convite">
+    <p class="chamada">Envie o vídeo da partida. O sistema segue a bola, separa cada ponto e mostra na mesa o que está custando o seu jogo.</p>
+    <div class="botoes">
+    {% if primeira_conta %}<a class="botao" href="{% url 'account_signup' %}">Criar a primeira conta</a>{% else %}<a class="botao" href="{% url 'account_login' %}">Entrar</a>{% endif %}
+    <a class="botao claro" href="#como">Como funciona</a></div>
+    <p class="nota">{% if primeira_conta %}Ela será a dona deste sistema e poderá convidar outras pessoas.{% else %}Contas novas só com convite. Recebeu um? Abra o link que veio nele.{% endif %}</p>
   </div>
-  <figure class="palco">{% include "jogo/mesao.html" with calor="calor" %}
-    <figcaption>Exemplo: “Você perde mais em bola longa no seu backhand”. Quanto maior e mais clara a bola, mais pontos caíram ali.</figcaption></figure>
+  <figure class="ao-vivo">
+    <div class="mesinha" aria-hidden="true"></div>
+    <figcaption><b data-golpes>0</b> golpes neste rali. Cada número é um quique que o sistema achou {% if com_video %}neste vídeo{% else %}em um vídeo de verdade{% endif %}.</figcaption>
+  </figure>
+  <button type="button" class="pausa" aria-label="Pausar o vídeo de fundo" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="ir" d="M8 5v14l11-7z"/><path class="parar" d="M7 5h3.500v14H7zM13.500 5H17v14h-3.500z"/></svg></button>
+</section>
+
+<section class="exemplo" id="como">
+  <figure class="palco">{% include "jogo/mesao.html" with calor="calor" %}</figure>
+  <div class="fala">
+    <h2>A mesa mostra o que você não vê jogando</h2>
+    <p class="chamada">Cada ponto que você perde acende o lugar em que a bola caiu. Quanto maior e mais clara a bola, mais pontos foram embora por ali.</p>
+    <p class="fala-da-mesa">“Você perde mais em bola longa no seu backhand.”</p>
+    <p class="nota">Exemplo. No seu mapa, cada zona abre os vídeos dos pontos que caíram nela.</p>
+  </div>
 </section>
 {{ exemplo|json_script:"calor" }}
+
 <section class="mostra">
-  <div><h2>Cada ponto, um quadrado</h2><p>Acima da rede os seus, abaixo os do adversário. Um toque abre o vídeo daquele ponto.</p>
-    <p class="chaves"><span class="conferido">Conferido por você</span><span class="palpite">Palpite</span></p></div>
+  <div><h2>Um quadrado para cada ponto</h2><p>Acima da rede os seus, abaixo os do adversário. Um toque abre o vídeo daquele ponto.</p>
+    <p class="chaves"><span class="conferido">Conferido por você</span><span class="palpite">Palpite do sistema</span></p></div>
   <div class="pontinhos" style="--n:18" aria-hidden="true">{% for c in "mmoMOomMMoOmMoMMOM" %}<a class="{% if c == 'm' or c == 'M' %}de-mim{% else %}de-outro{% endif %}{% if c == 'M' or c == 'O' %} conferido{% endif %}"><i></i></a>{% endfor %}</div>
   <p class="honesto">O que a imagem mostra é palpite até você confirmar. Com poucos pontos, o sistema diz que ainda não dá para concluir.</p>
 </section>
+
 <section class="passos">
   <h2>Do vídeo ao mapa</h2>
   <ol>
     <li><b>Registre a partida</b><span>Adversário, data e placar. Já vale para o histórico, mesmo sem vídeo.</span></li>
     <li><b>Envie o vídeo</b><span>Câmera parada, com a mesa inteira. Pode ser a partida toda.</span></li>
-    <li><b>Confira a mesa e diga quem é você</b><span>Um toque na imagem. Depois é só esperar.</span></li>
+    <li><b>Mostre quem é você</b><span>Confira a mesa e toque em você na imagem. Depois é só esperar.</span></li>
   </ol>
 </section>
-<p class="nota"><a href="{% url 'privacidade' %}">Como seus dados são usados</a></p>
+
+<section class="fecho">
+  <h2>Sua próxima partida já pode entrar</h2>
+  {% if primeira_conta %}<a class="botao" href="{% url 'account_signup' %}">Criar a primeira conta</a>{% else %}<a class="botao" href="{% url 'account_login' %}">Entrar</a>{% endif %}
+  <p class="nota">Tudo o que você envia é privado. <a href="{% url 'privacidade' %}">Como seus dados são usados</a></p>
+</section>
 {% endblock %}
-{% block programas %}<script src="{% static 'jogo/mesao.js' %}" defer></script>{% endblock %}
+{% block programas %}<script src="{% static 'jogo/mesao.js' %}" defer></script><script src="{% static 'jogo/vitrine.js' %}" defer></script>{% endblock %}

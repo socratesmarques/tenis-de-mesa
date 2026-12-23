@@ -1,0 +1,6 @@
+{% extends "account/email/base_message.txt" %}
+{% block content %}{% autoescape off %}Alguém tentou criar uma conta com {{ email }}, mas ela já existe. Se foi você, entre com sua senha ou peça uma nova:
+
+{{ password_reset_url }}
+
+Se não foi, ignore esta mensagem.{% endautoescape %}{% endblock %}

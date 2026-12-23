@@ -98,6 +98,36 @@ class Entrada(Caso):
         self.assertTrue(Conta.objects.get().check_password("outra-senha-boa-7"))
         self.assertContains(self.client.get(link, follow=True), "Este link não vale mais")
 
+    def test_trocar_o_email_so_vale_depois_de_abrir_o_link(self):
+        self.client.post(reverse("account_signup"), {**NOVA, "email": "ana@teste.com"})
+        self.client.post(reverse("account_reauthenticate"), {"password": SENHA})
+        r = self.client.post(reverse("account_email"), {"email": "nova@teste.com", "action_add": ""}, follow=True)
+        self.assertContains(r, "Falta confirmar")
+        self.assertEqual(Conta.objects.get().email, "ana@teste.com")
+        carta = mail.outbox[-1]
+        self.assertEqual(carta.to, ["nova@teste.com"])
+        link = re.search(r"https?://testserver(\S+)", carta.body)[1]
+        self.assertContains(self.client.get(link), "nova@teste.com")
+        self.client.post(link)
+        self.assertEqual(Conta.objects.get().email, "nova@teste.com")
+
+    def test_desistir_da_troca_de_email_mantem_o_de_antes(self):
+        self.client.post(reverse("account_signup"), {**NOVA, "email": "ana@teste.com"})
+        self.client.post(reverse("account_reauthenticate"), {"password": SENHA})
+        for acao, email in (("action_add", "nova@teste.com"), ("action_remove", "nova@teste.com")):
+            self.client.post(reverse("account_email"), {"email": email, acao: ""})
+            self.assertEqual(Conta.objects.get().email, "ana@teste.com")
+
+    def test_as_mensagens_sao_nossas(self):
+        self.conta("ana@teste.com", "Ana")
+        for email in ("ana@teste.com", "ninguem@teste.com"):
+            self.client.post(reverse("account_reset_password"), {"email": email})
+        for carta in mail.outbox:
+            self.assertIn("Raio-X do Rali", carta.subject)
+            self.assertNotIn("testserver!", carta.body)
+        r = self.client.post(reverse("account_login"), {"login": "ana@teste.com", "password": "errada-mesmo"})
+        self.assertContains(r, "E-mail ou senha não conferem.")
+
     def test_todas_as_telas_de_conta_abrem(self):
         for nome in ("account_login", "account_reset_password", "account_reset_password_done", "account_reset_password_from_key_done"):
             self.assertEqual(self.client.get(reverse(nome)).status_code, 200, nome)

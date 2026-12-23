@@ -1,0 +1,10 @@
+{% extends "allauth/layouts/base.html" %}
+{% block head_title %}Trocar o e-mail{% endblock %}
+{% block content %}<h1>Trocar o e-mail</h1>
+{% if new_emailaddress %}<p class="chamada">Falta confirmar <b>{{ new_emailaddress.email }}</b>. {% if email_em_arquivo %}Este computador não envia e-mail: a mensagem com o link ficou na pasta <b>dados/emails</b>.{% else %}Abra o link que mandamos para lá.{% endif %} Até isso, você entra com o e-mail de antes.</p>
+<form method="post" action="{% url 'account_email' %}">{% csrf_token %}<input type="hidden" name="email" value="{{ new_emailaddress.email }}">
+<button name="action_send">Mandar o link de novo</button>{% if current_emailaddress %}<button class="fraco" name="action_remove">Desistir da troca</button>{% endif %}</form>
+{% else %}<p class="chamada">Hoje você entra com <b>{{ user.email }}</b>. A troca só vale depois que você abrir o link que vai para o e-mail novo.</p>
+<form method="post" action="{% url 'account_email' %}">{% csrf_token %}{{ form.non_field_errors }}{% include "jogo/campo.html" with c=form.email rotulo="E-mail novo" sem_ajuda=1 %}
+<button name="action_add">Trocar o e-mail</button></form>{% endif %}
+<a class="botao fraco" href="{% url 'perfil' %}">Voltar</a>{% endblock %}

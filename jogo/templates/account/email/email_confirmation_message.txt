@@ -1,0 +1,6 @@
+{% extends "account/email/base_message.txt" %}
+{% block content %}{% autoescape off %}Este e-mail foi informado numa conta do Raio-X do Rali. Se foi você, confirme:
+
+{{ activate_url }}
+
+Se não foi, ignore esta mensagem.{% endautoescape %}{% endblock %}

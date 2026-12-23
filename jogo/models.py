@@ -10,7 +10,7 @@ from django.utils import timezone
 
 MAOS = [("D", "Destro"), ("C", "Canhoto")]
 ESTILOS = [("ataque", "Ataque"), ("defesa", "Defesa"), ("all-round", "All-round")]
-VERSAO_PRIVACIDADE = "2026-12-22"      # muda quando o texto da página de privacidade mudar
+VERSAO_PRIVACIDADE = "2026-12-22.2"    # muda quando o texto da página de privacidade mudar
 
 
 class ContaManager(BaseUserManager):

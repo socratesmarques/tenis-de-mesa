@@ -22,7 +22,7 @@ def apresentacao(request):
 
 
 def privacidade(request):
-    return render(request, "jogo/privacidade.html", {"copias": copia.GUARDAR})
+    return render(request, "jogo/privacidade.html", {"copias": copia.GUARDAR, "dias": settings.DIAS_DO_ORIGINAL})
 
 
 # convites

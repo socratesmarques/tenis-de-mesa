@@ -63,6 +63,12 @@ Onde o saque cai, medido à parte: 30 saques simulados, cada um visto por 4 câm
 zona da mesa saiu certa em 103 (88%). O lado saiu certo em 116; o que mais se confunde é curto, médio e longo. Metade dos 14 erros foi
 por poucos centímetros, em bola na divisa entre duas zonas; na outra metade o quique foi visto de 10 a 95 cm longe do lugar.
 
+**Onde o saque começa.** A bola na mão e a bola jogada para o alto também parecem quicar, e às vezes passavam por saque. Agora a análise
+procura primeiro essa subida e descida e só começa o ponto na raquetada. Em 240 saques simulados, quem sacou saiu certo em quase todos, a
+raquetada saiu adiantada em nenhum (antes, em 1 de cada 10) e atrasada em 1 de cada 20. Ainda erra quando a bola some na subida e só
+aparece caindo. O saque não conta como golpe, nem no vídeo nem no site. Vídeo analisado antes disso é separado de novo quando a pessoa
+gera o vídeo outra vez, sem perder o que ela conferiu.
+
 **Saque.** Só fala em "melhor saque" com 12 saques ou mais e quando a diferença para os outros não cabe no acaso. Saque com menos de 3
 vezes fica fora da lista.
 

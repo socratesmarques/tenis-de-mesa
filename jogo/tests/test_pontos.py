@@ -1,6 +1,7 @@
 """Do que a análise achou ao que a pessoa vê: set, lado, palpite, correção e prazo do vídeo original."""
 import json
 from datetime import timedelta
+from unittest import mock
 
 from django.utils import timezone
 
@@ -145,6 +146,38 @@ class PrazoDoOriginal(ComPontos):
         Video.objects.filter(pk=self.filme.pk).update(criado=timezone.now() - timedelta(days=90))
         recortes.apagar_originais()
         self.assertTrue(self.filme.original.exists())
+
+
+class ContaNova(ComPontos):
+    def separar(self, versao, candidatas=True):
+        """Um vídeo analisado com a conta `versao`, com um ponto conferido, vai ser montado de novo."""
+        a = self.analisar([achado(0)])[0]
+        Ponto.objects.filter(pk=a.pk).update(ganhei=True)
+        pasta = self.filme.pasta
+        velho = json.loads((pasta / "pontos.json").read_text())
+        (pasta / "pontos.json").write_text(json.dumps({**velho, "versao": versao}))
+        (pasta / "bola.json").write_text(json.dumps({"candidatas": {"1": []} if candidatas else {}}))
+        (pasta / "mesa.json").write_text("{}")
+        (pasta / "clip.mp4").write_bytes(b"x")
+        novo = achado(0)
+        novo["ini"] += 15                                    # a raquetada do saque era meio segundo depois
+        novo["batidas"][0][0] += 15
+
+        def rodar(video, cmd):
+            (pasta / "pontos.json").write_text(json.dumps({"fps": 30, "posicoes": {}, "pontos": [novo]}))
+            return 0, [], {}
+
+        with mock.patch.object(trabalho, "rodar", side_effect=rodar) as vezes:
+            trabalho.separar_com_a_conta_nova(Video.objects.get(pk=self.filme.pk))
+        return a.pk, vezes.call_count, self.filme.pontos.get()
+
+    def test_video_antigo_e_separado_de_novo_sem_perder_o_que_foi_conferido(self):
+        antes, vezes, p = self.separar(1)
+        self.assertEqual((vezes, p.pk, p.ganhei, p.ini, p.golpes[0][0]), (1, antes, True, 2.5, 2.5))
+
+    def test_video_em_dia_ou_sem_a_bola_guardada_fica_como_esta(self):
+        self.assertEqual(self.separar(99)[1], 0)
+        self.assertEqual(self.separar(1, candidatas=False)[1], 0)
 
 
 class PlacarDoVideo(ComPontos):

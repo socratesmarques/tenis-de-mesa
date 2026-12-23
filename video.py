@@ -1,4 +1,5 @@
 """Vídeo pronto para publicar, em quatro formatos (veja TAMANHOS). Lê bola.json, jogadores.json, mesa.json e partida.json.
+O som é posto depois, pelo som.py: aqui só se anota em que instante entra cada efeito e cada pedaço do som do jogo.
 Uso: python video.py clip.mp4 [--formato horizontal] [--vencedores 1,2]"""
 import argparse, csv, glob, json, os, subprocess, sys, threading
 import math
@@ -8,11 +9,13 @@ import numpy as np
 import arte
 from arte import BOLA, COMP, EU, LARG, OUTRO, TINTA
 import ao_vivo
+import velocidade
 from eventos import detectar, ralis as separar_ralis
 from trajeto import Camera
 
 TAMANHOS = {"vertical": (1080, 1920), "horizontal": (1920, 1080), "transmissao": (1920, 1080), "quadrado": (1080, 1080)}
 SEGUNDOS_DO_REPLAY, SEGUNDOS_DO_RESUMO, GOLPES_PARA_REPLAY = 2.8, 6, 4
+ALVO = {"vertical": 0.74, "horizontal": 4 / 3, "transmissao": 16 / 9, "quadrado": 1.22}      # largura sobre altura que a imagem do jogo procura ter
 
 
 def enquadrar_16_9(recorte, largura, altura):
@@ -33,8 +36,8 @@ def caber(regiao, proporcao):
     return round(x + (l - nl) / 2), round(y + (a - na) / 2), round(nl), round(na)
 
 
-def enquadrar(jogadores, mesa, largura, altura):
-    """Recorte automático: mesa e jogadores, com folga (tira bordas, barras e placares)."""
+def caixa_do_jogo(jogadores, mesa):
+    """O retângulo em que cabem a mesa e os dois jogadores, sem os poucos quadros em que alguém correu para longe."""
     xs = [p[0] for p in mesa["pontos"]]
     ys = [p[1] for p in mesa["pontos"]]
     caixas = np.array([p["caixa"] for q in jogadores.values() for p in q.values()], float)
@@ -42,6 +45,12 @@ def enquadrar(jogadores, mesa, largura, altura):
     if len(caixas):
         x1, y1 = min(x1, np.percentile(caixas[:, 0], 3)), min(y1, np.percentile(caixas[:, 1], 3))
         x2, y2 = max(x2, np.percentile(caixas[:, 2], 97)), max(y2, np.percentile(caixas[:, 3], 97))
+    return x1, y1, x2, y2
+
+
+def enquadrar(jogadores, mesa, largura, altura):
+    """Recorte com bastante folga, para rever cada ponto no site (tira bordas, barras e placares)."""
+    x1, y1, x2, y2 = caixa_do_jogo(jogadores, mesa)
     cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
     lr, ar = (x2 - x1) * 1.3, (y2 - y1) * 1.25
     if largura >= altura:                    # horizontal: proporção entre 4:3 e 16:9
@@ -52,6 +61,60 @@ def enquadrar(jogadores, mesa, largura, altura):
     return x0, y0, int(lr), int(ar)
 
 
+def enquadrar_de_perto(jogadores, mesa, largura, altura, alvo):
+    """Recorte do vídeo pronto: o jogo o maior possível, com lugar para o nome em cima da cabeça. A proporção é a `alvo` se a imagem
+    tiver de onde tirar; senão, a mais próxima que não corta ninguém."""
+    x1, y1, x2, y2 = caixa_do_jogo(jogadores, mesa)
+    precisa, alto = (x2 - x1) * 1.12, (y2 - y1) * 1.16
+    ar = min(altura, max(alto, precisa / alvo))
+    lr = min(largura, max(precisa, ar * alvo))
+    cx, cy = (x1 + x2) / 2, (y1 + y2) / 2 - (y2 - y1) * 0.04
+    return int(np.clip(cx - lr / 2, 0, largura - lr)), int(np.clip(cy - ar / 2, 0, altura - ar)), int(lr), int(ar)
+
+
+def arrumar(formato, proporcao, pes, vista_de_tras, com_placar):
+    """Onde fica cada coisa na tela: (x, y, largura, altura); nos números, (x, y, altura). `proporcao`: a do recorte do jogo; `pes`: em
+    que parte da altura dele ficam os pés de quem está mais perto, que nada pode tapar. O painel sobe até ali, por cima do chão."""
+    W, H = TAMANHOS[formato]
+    par = lambda v: int(v) // 2 * 2
+    if formato == "horizontal":                            # a imagem à esquerda, da altura da tela, e o painel do lado
+        vl = min(1500, H * proporcao)
+        va = par(min(H, vl / proporcao))
+        vl = par(vl)
+        x = vl + 34
+        larg = min(560, W - 44 - x)
+        return {"video": (0, (H - va) // 2, vl, va), "some": None, "placar": (x + 6, 60, larg - 12, 190 if com_placar else 150), "golpes": (x, 300, 150),
+                "velocidade": (x + round(larg * 0.42), 300, 150), "barras": (x, 500, larg, 110), "mesa": (x - 12, 650, larg + 24, 390)}
+    if formato == "transmissao":
+        hp = 168 if com_placar else 92
+        y = H - 56 - hp - 40 - 126
+        return {"video": (0, 0, W, H), "some": None, "placar": (64, H - 56 - hp, 560, hp), "chapa": (64, y - 18, 560, 158), "golpes": (88, y, 126), "velocidade": (212, y, 126),
+                "barras": (416, y + 8, 186, 104), "mesa": (W - 56 - 450, H - 40 - 300, 450, 300)}
+    maior, sobe, painel = (1460, 260, 650) if formato == "vertical" else (900, 150, 292 if com_placar else 252)
+    va = min(maior, W / proporcao)
+    vl, va = par(min(W, va * proporcao)), par(va)
+    y = round(min(max(pes * va + 16, va - sobe), va - 10, H - painel))
+    onde = {"video": ((W - vl) // 2, 0, vl, va), "some": (max(0, y - 120), min(va, y + 40))}
+    if formato == "quadrado":
+        hp = 140 if com_placar else 88
+        alto = min(126, H - 44 - hp - 26 - y)
+        return {**onde, "placar": (50, H - 44 - hp, 548, hp), "golpes": (44, y, alto), "velocidade": (44 + round(alto * 1.45), y, alto),
+                "barras": (44 + round(alto * 3.3), y + 10, 560 - round(alto * 3.3), alto - 22), "mesa": (640, y, 400, H - 36 - y)}
+    hp = 184 if com_placar else 104
+    onde["placar"], y = (70, y, W - 140, hp), y + hp + 44
+    if vista_de_tras and H - y < 700:                      # a mesa vista de trás é quase quadrada: cabe ao lado dos números
+        return {**onde, "golpes": (64, y, 150), "velocidade": (250, y, 150), "barras": (64, y + 196, 400, min(200, H - 80 - y - 196)), "mesa": (490, y - 10, 550, H - 60 - y)}
+    return {**onde, "golpes": (64, y, 160), "velocidade": (270, y, 160), "barras": (510, y + 12, W - 510 - 64, 138), "mesa": (50, y + 200, W - 100, H - 70 - y - 200)}
+
+
+def escolher_replays(ralis, fora, mais_rapidas):
+    """Os ralis que passam de novo em câmera lenta: os de mais golpes e, entre iguais, o da bola mais rápida. Um só num vídeo curto,
+    até três numa partida inteira. O maior de todos vem primeiro."""
+    servem = sorted((n for n, r in enumerate(ralis) if n not in fora and len(r["batidas"]) >= GOLPES_PARA_REPLAY), key=lambda n: (-len(ralis[n]["batidas"]), -mais_rapidas[n], n))
+    quantos = len(ralis) - len(fora)
+    return servem[:1 if quantos < 8 else 2 if quantos < 20 else 3]
+
+
 COR, CONTRASTE = 1.12, 1.07
 REALCE = np.column_stack([CONTRASTE * (COR * np.eye(3)[::-1] + (1 - COR) * np.float64([[0.114, 0.587, 0.299]])), np.full(3, 112 * (1 - CONTRASTE))]).astype(np.float32)
 
@@ -59,6 +122,21 @@ REALCE = np.column_stack([CONTRASTE * (COR * np.eye(3)[::-1] + (1 - COR) * np.fl
 def cores_do_video(quadro, onde=None):
     """A imagem do celular com um pouco mais de cor e de contraste. Já sai em RGB, escrita em `onde` se for dado."""
     return cv2.transform(quadro, REALCE, onde)
+
+
+def ampliar(quadro, x, y, esc, larg, alto):
+    """O pedaço da imagem que começa em (x, y), `esc` vezes maior. O começo pode cair no meio de um pixel: procura, um pouco antes, um
+    pixel inteiro que depois de ampliado caia no lugar certo. Assim a câmera anda lisa, com a nitidez da conta boa e 6 vezes mais rápido."""
+    def comeco(v):
+        i = min(range(int(v), max(-1, int(v) - 24), -1), key=lambda i: abs((v - i) * esc - round((v - i) * esc)))
+        return i, round((v - i) * esc)
+
+    (a, ox), (b, oy) = comeco(x), comeco(y)
+    pedaco = quadro[b:b + math.ceil((alto + oy) / esc) + 2, a:a + math.ceil((larg + ox) / esc) + 2]
+    maior = cv2.resize(pedaco, None, fx=esc, fy=esc, interpolation=cv2.INTER_AREA if esc < 1 else cv2.INTER_CUBIC)[oy:oy + alto, ox:ox + larg]
+    if maior.shape[:2] != (alto, larg):
+        maior = cv2.copyMakeBorder(maior, 0, alto - maior.shape[0], 0, larg - maior.shape[1], cv2.BORDER_REPLICATE)
+    return maior
 
 
 def andar_da_imagem(a, b):
@@ -242,7 +320,7 @@ def planilha(caminho, numeros, nomes, ralis, fora, vencedores, saques, fps):
     with open(caminho, "w", encoding="utf-8-sig", newline="") as fh:
         w = csv.writer(fh, delimiter=";")
         w.writerow(["Jogador", "Pontos", "Golpes", "Bolas curtas", "Bolas médias", "Bolas longas",
-                    "Pontos sacando", "Ganhos no saque"])
+                    "Pontos sacando", "Ganhos no saque", "Bola mais rápida (km/h, estimativa)"])
         for lado, e in numeros.items():
             w.writerow([nomes[lado], *e.values()])
         w.writerow([])
@@ -363,26 +441,18 @@ def main():
     fps = cap.get(cv2.CAP_PROP_FPS) or 30
     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
     largura, altura = int(cap.get(3)), int(cap.get(4))
-    x0, y0, lr, ar = P.get("recorte") or enquadrar(jog, mesa, largura, altura)
-
-    # onde fica cada coisa: (x, y, largura, altura)
+    para_rever = P.get("recorte") or enquadrar(jog, mesa, largura, altura)
     if formato != "vertical":
+        para_rever = enquadrar_16_9(para_rever, largura, altura)
+    x0, y0, lr, ar = P.get("recorte") or enquadrar_de_perto(jog, mesa, largura, altura, ALVO[formato])
+    if formato == "transmissao":
         x0, y0, lr, ar = enquadrar_16_9((x0, y0, lr, ar), largura, altura)
-    area = {"vertical": (0, 330, W, min(880, round(W * ar / lr))), "horizontal": (0, 0, 1376, 774), "quadrado": (0, 0, W, 608), "transmissao": (0, 0, W, H)}[formato]
-    vx, topo, vl, va = area if formato == "transmissao" else caber(area, lr / ar)
-    vl, va = vl // 2 * 2, va // 2 * 2
-    # (placar, número de golpes: x, y e altura, raio-x, mesa)
-    y = area[1] + area[3]
-    l_placar, l_golpes, l_raio, l_mesa = {
-        "vertical": ((58, 74, 964, 196), (58, y + 40, 190), (310, y + 36, W - 310, 196), (50, y + 262, W - 100, H - y - 262 - 70)),
-        "horizontal": ((1424, 56, 448, 190), (64, 826, 200), (330, 816, 1046, 216), (1408, 330, 480, 660)),
-        "quadrado": ((52, 660, 476, 176), (52, 880, 150), (222, 876, 306, 150), (572, 650, 470, 380)),
-        "transmissao": ((64, H - 56 - 168, 560, 168), (700, H - 56 - 150, 150), (880, H - 56 - 150, 480, 150), (W - 56 - 450, H - 40 - 300, 450, 300))}[formato]
 
-    cortes = []
+    cortes, tempos = [], []
     if os.path.isfile("clip.json"):
         with open("clip.json") as fh:
-            cortes = json.load(fh).get("cortes", [])
+            clipe = json.load(fh)
+            cortes, tempos = clipe.get("cortes", []), clipe.get("tempos") or []        # quando cada quadro foi filmado
     achados, onde = [], {}
     if os.path.isfile("pontos.json"):          # a bola já escolhida e os pontos separados pela regra do jogo
         pos, achados, onde, donos = pontos_achados(LADOS)
@@ -450,10 +520,6 @@ def main():
         s[quem] += acabou
         return p, s, acabou
 
-    def linhas(n, depois):
-        p, s, _ = estado(n, depois)
-        return [(nomes[l], COR[l], s[l], p[l], saques[n] == l) for l in ORDEM]
-
     # o calor vai se formando na mesinha: em cada ponto ela já mostra os quiques dos anteriores
     calores, juntos = {}, []
     for n, r in enumerate(ralis):
@@ -470,6 +536,30 @@ def main():
     volta = np.linalg.inv(Hm)
     nomes_no_ar = rotulos(jog, LADOS, total)
 
+    def medir_velocidades():
+        """Os km/h de cada golpe de cada ponto; None onde não deu para medir bem. A montagem em pedaços lê o que já foi medido."""
+        if a.pedaco and os.path.isfile("velocidades.json"):
+            with open("velocidades.json") as fh:
+                return json.load(fh)
+        nada = [[None] * len(r["batidas"]) for r in ralis]
+        if achados and not marcados:
+            try:
+                camera = Camera(mesa["pontos"], largura, altura)
+                segundo = (lambda f: np.interp(f, np.arange(len(tempos)), tempos)) if len(tempos) >= total > 1 else (lambda f: np.float64(f) / fps)
+                nada = [[m and m["kmh"] for m in velocidade.dos_golpes(camera, pos, segundo, fps, [(f, ponta_de(n, l)) for f, l in r["batidas"]], [(q, *onde[q]) for q in r["quiques"] if q in onde])]
+                        for n, r in enumerate(ralis)]
+            except (cv2.error, TypeError, ValueError, np.linalg.LinAlgError):
+                pass
+        if not a.pedaco:
+            with open("velocidades.json.part", "w") as fh:
+                json.dump(nada, fh)
+            os.replace("velocidades.json.part", "velocidades.json")
+        return nada
+
+    kmh = medir_velocidades()
+    mais_rapidas = [max([v for v in vs if v], default=0) for vs in kmh]
+    mais_rapida = max([v for n, v in enumerate(mais_rapidas) if n not in fora], default=0)
+
     def camera_da_mesinha():
         """A mesa desenhada fica no ângulo em que a câmera do vídeo vê a de verdade, só um pouco mais do alto. Em pé, no formato
         deitado: ali ela é vista de trás de mim."""
@@ -481,69 +571,71 @@ def main():
 
     giro, subida = camera_da_mesinha()
     de_tras = formato == "horizontal"
+    pes = (caixa_do_jogo(jog, mesa)[3] - y0) / ar
+    L = arrumar(formato, lr / ar, pes, de_tras or abs(math.cos(math.radians(giro))) > 0.75, tem_placar)
+    (vx, topo, vl, va), l_mesa, l_placar = L["video"], L["mesa"], L["placar"]
     mesinhas = [arte.Mesa(l_mesa, 180 * (1 - ponta) if de_tras else giro, 52 if de_tras else subida) for ponta in (0, 1)]
     mesinha = lambda n: mesinhas[girada(n)]
-    if formato == "transmissao":
-        base = np.zeros((H, W, 3), np.uint8)
-    else:                                          # a luz do vídeo se espalha pelo fundo
-        um = cv2.VideoCapture(a.video)
-        um.set(cv2.CAP_PROP_POS_FRAMES, total // 3)
-        ok, q = um.read()
-        base = arte.ambiente(cores_do_video(q[y0:y0 + ar, x0:x0 + lr] if ok else np.zeros((9, 16, 3), np.uint8)), W, H, (vx, topo, vl, va))
-    escuro = np.repeat(np.repeat(np.linspace(255, 87, 420).astype(np.uint8)[:, None], W, axis=1)[..., None], 3, axis=2)      # embaixo da imagem cheia, para ler o placar
+    um = cv2.VideoCapture(a.video)
+    um.set(cv2.CAP_PROP_POS_FRAMES, (ralis[faixas[0][2]]["ini"] + ralis[faixas[0][2]]["fim"]) // 2)
+    ok, q = um.read()
+    retrato = cores_do_video(q[y0:y0 + ar, x0:x0 + lr] if ok else np.zeros((9, 16, 3), np.uint8))
+    cenario = arte.cenario(retrato, W, H)
+    base = arte.ambiente(retrato, W, H, (vx, topo, vl, va)) if formato != "transmissao" else np.zeros((H, W, 3), np.uint8)       # a luz do vídeo se espalha pelo fundo
+    escuro = np.repeat(np.repeat(np.linspace(255, 70, 500).astype(np.uint8)[:, None], W, axis=1)[..., None], 3, axis=2)      # embaixo da imagem cheia, para ler o placar
 
     @lru_cache(4)                                  # numa partida inteira são mais de cem: guarda só os que estão em uso
     def fundo(n):
-        """O que não muda durante o ponto: o placar de antes dele e a mesinha com o calor até ali."""
+        """A mesinha com o calor até ali, que não muda durante o ponto: (x, y, imagem de 4 canais)."""
         largo = max(160, round(mesinha(n).metro() * LARG * 1.5))
         tampo = arte.riscar_tampo(largo)
         arte.pintar_calor(tampo, (0, 0, largo, tampo.shape[0]), calores[n], cor=arte.MESA_MARCADA)
-        if formato == "transmissao":               # a mesinha vai por cima da imagem: desenhada no preto e no branco, sobra o que é dela
-            preto, branco = (np.full((H, W, 3), v, np.uint8) for v in (0, 255))
-            for tela in (preto, branco):
-                arte.por_mesa(tela, mesinha(n), tampo, eu ^ trocado[n])
-            cobre = 255 - cv2.subtract(branco, preto).min(axis=2)
-            return np.dstack([preto, cobre])[H - 420:, W - 620:]
-        tela = base.copy()
-        arte.placar_na_mesa(tela, l_placar, linhas(n, False), tem_placar)
-        arte.por_mesa(tela, mesinha(n), tampo, eu ^ trocado[n])
-        if de_tras:
-            cantos = mesinha(n).tampo(eu ^ trocado[n])
-            meio = float(cantos[:, 0].mean())
-            for lado, y in ((ORDEM[1], cantos[0, 1] - 48), (ORDEM[0], cantos[2, 1] + 46)):
-                arte.texto(tela, (meio, y), curtos[lado], 34, COR[lado], maximo=l_mesa[2])
-        return tela
+        preto, branco = (np.full((H, W, 3), v, np.uint8) for v in (0, 255))        # desenhada no preto e no branco, sobra o que é dela
+        for papel in (preto, branco):
+            arte.por_mesa(papel, mesinha(n), tampo, eu ^ trocado[n])
+        x, y = max(0, l_mesa[0] - 80), max(0, l_mesa[1] - 60)
+        return x, y, np.ascontiguousarray(np.dstack([preto, 255 - cv2.subtract(branco, preto).min(axis=2)])[y:, x:])
 
-    def zoom(k):
-        """No replay a câmera chega perto da mesa. `k`: de 0 a 1, em que parte dele está."""
+    @lru_cache(8)
+    def linhas(n, depois):
+        p, s, _ = estado(n, depois)
+        return [(nomes[l], COR[l], s[l], p[l], saques[n] == l) for l in ORDEM]
+
+    def enquadre(quanto, k):
+        """O pedaço da imagem que aparece. No jogo a câmera chega devagar, `quanto` de 0 a 1; no replay ela vai até perto da bola, `k` de 0 a 1."""
         if k is None:
-            return x0, y0, lr, ar
-        z, cx, cy = 1 + 0.34 * arte.macio(k * 1.25), *perto_de
-        l, h = lr / z, ar / z
-        m = arte.macio(k * 1.25)
-        return (float(np.clip(x0 + lr / 2 + (cx - x0 - lr / 2) * m - l / 2, x0, x0 + lr - l)), float(np.clip(y0 + ar / 2 + (cy - y0 - ar / 2) * m - h / 2, y0, y0 + ar - h)), l, h)
+            z, m = 1 + 0.05 * arte.macio(quanto), 0.0
+        else:
+            m = arte.macio(k * 1.25)
+            z = 1.05 + 0.25 * m
+        l, h, (cx, cy) = lr / z, ar / z, perto_de(quanto) if k is not None else (0, 0)
+        meio_x, meio_y, livre = x0 + lr / 2, y0 + ar / 2, (L["some"][0] / va if L["some"] else 1.0)       # no replay, o meio é o da parte que o painel não cobre
+        return float(np.clip(meio_x + (cx - meio_x) * m - l / 2, x0, x0 + lr - l)), float(np.clip(meio_y + (cy - meio_y) * m - h * (0.5 + (livre / 2 - 0.5) * m), y0, y0 + ar - h)), l
 
-    tela, rec = np.zeros((H, W, 3), np.uint8), np.zeros((va, vl, 3), np.uint8)       # sempre as mesmas: pedir memória nova a cada quadro custa caro
+    @lru_cache(4)
+    def perto_de(n):
+        """O meio do caminho da bola no trecho do ponto que passa de novo."""
+        return np.median([pos[g] for g in range(replay_de(n), ralis[n]["fim"] + 1) if g in pos] or [(x0 + lr / 2, y0 + ar / 2)], axis=0)
 
-    def desenhar(item):
+    replay_de = lambda n: max(ralis[n]["ini"], ralis[n]["fim"] - round(SEGUNDOS_DO_REPLAY * fps))
+    tela = np.zeros((H, W, 3), np.uint8)           # sempre a mesma: pedir memória nova a cada quadro custa caro
+    trecho = {n: (ini, min(fim, total - 1)) for ini, fim, n in faixas}
+    em_ordem = [n for _, _, n in faixas]
+    ganhou = lambda n: LADOS[vencedores[n] - 1] if vencedores[n] else None
+    lugar = vx, topo, vl, va
+
+    def desenhar(f, q, atual, parte=0.0, k=None):
         """Um quadro do vídeo pronto, que vale até o próximo ser desenhado. `parte`: entre um quadro e o seguinte, no replay;
         `k`: em que parte do replay está, de 0 a 1."""
-        f, q, atual, parte, k = item
         rali, caminho, t, replay = ralis[atual], caminhos[atual], f + parte, k is not None
-        x1, y1, l1, a1 = zoom(k)
+        ini, fim = trecho[atual]
+        x1, y1, l1 = enquadre(atual if replay else (f - ini) / max(1, fim - ini), k)
         esc = vl / l1
-        if replay:
-            cv2.warpAffine(q, np.float32([[esc, 0, -x1 * esc], [0, esc, -y1 * esc]]), (vl, va), rec, flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
-        else:
-            cv2.resize(q[y0:y0 + ar, x0:x0 + lr], (vl, va), rec, interpolation=cv2.INTER_AREA if esc < 1 else cv2.INTER_CUBIC)
-        lugar = vx, topo, vl, va
         if formato != "transmissao":
-            np.copyto(tela, fundo(atual))
-        cores_do_video(rec, tela[topo:topo + va, vx:vx + vl])
-        if formato == "transmissao":
-            cv2.multiply(tela[H - 420:], escuro, tela[H - 420:], scale=1 / 255)
+            np.copyto(tela, base)
+        cores_do_video(ampliar(q, x1, y1, esc, vl, va), tela[topo:topo + va, vx:vx + vl])
         na_tela = lambda p: np.asarray(p, float).reshape(-1, 2) * esc + (vx - x1 * esc, topo - y1 * esc)
-        grosso = max(5.0, va / 95) * (1.15 if replay else 1)
+        grosso = max(5.0, va / 120) * (1.15 if replay else 1)
 
         # deitado na mesa de verdade: onde a bola quicou
         for m in rali["quiques"]:
@@ -555,9 +647,9 @@ def main():
                 if passou < 0.6:
                     arte.linha(tela, roda(0.05 + 0.24 * arte.freando(passou / 0.6)), arte.BRANCO, max(2, round(grosso * 0.4 * (1 - passou))), 1 - passou / 0.6, True)
 
-        # a bola e o rastro dela, na cor de quem bateu; no replay o caminho inteiro fica aceso, como numa foto de longa exposição
+        # a bola e o rastro dela, na cor de quem bateu; no replay o caminho fica aceso por mais tempo, como numa foto de longa exposição
         if rali["ini"] - 0.25 * fps <= t <= rali["fim"] + 0.3 * fps:
-            de = replay_de if replay else f - round(0.42 * fps)
+            de = max(replay_de(atual), f - round(1.3 * fps)) if replay else f - round(0.42 * fps)
             quadros = [g for g in range(de, f + 1) if g in pos]
             pontos = [pos[g] for g in quadros]
             if parte and quadros and quadros[-1] == f and f + 1 in pos:
@@ -579,30 +671,55 @@ def main():
                     arte.circulo(tela, bx, by, r, BOLA, grossura=max(2, round(grosso * 0.36)))
                     arte.circulo(tela, bx, by, grosso * 0.5, arte.BRANCO)
 
+        # quem é quem: o nome no começo do ponto e depois só uma seta na cor de cada um, até a bola parar (aí eles saem andando)
+        no_comeco, jogando = 0.0 if replay else 1 - arte.macio(((f - ini) / fps - 1.9) / 0.3), 1 - arte.macio((t - rali["fim"]) / fps / 0.3)
         for ponta, v in nomes_no_ar.items():
             cx, cabeca, presente = v[min(f, total - 1)] * (1 - parte) + v[min(f + 1, total - 1)] * parte if parte else v[min(f, total - 1)]
-            if presente > 0.05:
-                quem, tam = LADOS[LADOS.index(ponta) ^ trocado[atual]], max(26, round(va / 26))
-                (tx, ty), meia = na_tela((cx, cabeca))[0], arte.largura(curtos[quem], tam) / 2 + tam
+            if presente > 0.05 and jogando:
+                quem, tam = LADOS[LADOS.index(ponta) ^ trocado[atual]], max(26, round(va / 32))
+                (tx, ty), meia, forca = na_tela((cx, cabeca))[0], arte.largura(curtos[quem], tam) / 2 + tam, min(1.0, float(presente) * 1.3) * jogando
                 if vx - meia < tx < vx + vl + meia:      # com a cabeça fora da imagem, o nome espera na beirada
-                    arte.etiqueta(tela, float(np.clip(tx, vx + meia, vx + vl - meia)), max(topo + tam * 2.4, ty - tam * 0.25), curtos[quem], COR[quem], tam, min(1.0, float(presente) * 1.3), bico=ty > topo + tam * 2)
+                    y = max(topo + tam * 2.4, ty - tam * 0.25)
+                    arte.seta(tela, tx, y, COR[quem], tam, forca * (1 - no_comeco))
+                    arte.etiqueta(tela, float(np.clip(tx, vx + meia, vx + vl - meia)), y, curtos[quem], COR[quem], tam, forca * no_comeco, bico=ty > topo + tam * 2)
+
+        # a imagem se desfaz no painel, que vem por cima dela
         if formato == "transmissao":
-            arte.colar(tela, W - 620, H - 420, fundo(atual))
+            cv2.multiply(tela[H - 500:], escuro, tela[H - 500:], scale=1 / 255)
+        elif L["some"]:
+            arte.derreter(tela, base, *L["some"])
+        x, y, camada = fundo(atual)
+        arte.colar(tela, x, y, camada)
 
-        depois = f >= rali["fim"] or replay
-        if depois or formato == "transmissao":
-            virada = None if replay or not depois or not vencedores[atual] else (ORDEM.index(LADOS[vencedores[atual] - 1]), (f - rali["fim"]) / fps)
-            arte.placar_na_mesa(tela, l_placar, linhas(len(ralis) - 1 if replay else atual, depois), tem_placar, virada)
-        frase = (("Replay do maior rali" if varios else "Replay") if replay else f"Set {rali['set']}, ponto {sum(rali['placar']) + 1}" if rali.get("placar")
-                 else f"Ponto {atual + 1} de {len(ralis)}" if varios else "")
-        if frase:
-            arte.aviso(tela, *((vx + 28, topo + 28) if formato != "transmissao" else (64, 48)), frase, *((BOLA, TINTA) if replay else ()))
-
-        # os números, o raio-x e a mesa, que andam com o vídeo
-        agora = min(t, rali["fim"])
+        if "chapa" in L:
+            arte.chapa(tela, L["chapa"])
         dados = [b for b in rali["batidas"] if b[0] <= t]
-        arte.contador(tela, *l_golpes, len(dados), (t - dados[-1][0]) / fps if dados else 9, COR[dados[-1][1]] if dados else arte.BRANCO, max(0.0, agora - rali["ini"]) / fps)
-        arte.raio_x(tela, l_raio, caminho, t, cores[atual], eu ^ trocado[atual], segundos=5.0 if l_raio[2] > 600 else 2.6)
+        desde, ultimo = ((t - dados[-1][0]) / fps, COR[dados[-1][1]]) if dados else (9.0, arte.BRANCO)
+        depois = f >= rali["fim"] or replay
+        virada = (ORDEM.index(ganhou(atual)), (f - rali["fim"]) / fps) if depois and not replay and ganhou(atual) else None
+        arte.placar_na_mesa(tela, l_placar, linhas(atual, depois), tem_placar, virada)
+        arte.numero(tela, *L["golpes"], str(len(dados)), "golpe" if len(dados) == 1 else "golpes", ultimo, arte.salto(desde))
+        if mais_rapida:                            # sem nenhuma medida boa no vídeo inteiro, nem se fala em velocidade
+            v = kmh[atual][len(dados) - 1] if dados else None
+            if v:
+                arte.numero(tela, *L["velocidade"], str(v), "km/h estimados", ultimo, arte.salto(desde), min(1.0, desde / 0.08))
+                f_batida = dados[-1][0]
+                saiu = next((pos[f_batida + d] for d in (0, 1, -1, 2, -2, 3, 4) if f_batida + d in pos), None)
+                if saiu is not None:
+                    segue = [b[0] for b in rali["batidas"] if b[0] > t][:1]
+                    dura = min(1.1, (segue[0] - f_batida) / fps - 0.04 if segue else 1.1)
+                    arte.velocidade_na_bola(tela, *na_tela(saiu)[0], v, ultimo, desde, dura, max(44, round(va / 17)), lugar)
+            arte.barras(tela, L["barras"], [(v, COR[b[1]]) for v, b in zip(kmh[atual], dados)], desde, max(40, mais_rapida))
+
+        if varios:
+            arte.fita(tela, (vx + 28, topo + 22, vl - 56, 8), [COR[ganhou(n)] if ganhou(n) else None for n in em_ordem], em_ordem.index(atual), 1.0 if replay else (f - ini) / max(1, fim - ini))
+        frase = (("Replay do maior rali" if varios and atual == replays[0] else "Replay") if replay else f"Set {rali['set']}, ponto {sum(rali['placar']) + 1}" if rali.get("placar")
+                 else f"Ponto {em_ordem.index(atual) + 1} de {len(em_ordem)}" if varios else "")
+        if frase:
+            arte.aviso(tela, vx + 28, topo + (46 if varios else 28), frase, *((BOLA, TINTA) if replay else ()))
+        if virada:
+            arte.faixa_do_ponto(tela, vx + vl / 2, topo + va * 0.5, f"Ponto de {curtos[ganhou(atual)]}", COR[ganhou(atual)], round(va / 14), virada[1], vl * 0.8)
+
         mesa_, caidos = mesinha(atual), [m for m in rali["quiques"] if m <= t and m in onde]
         for n, m in enumerate(caidos):
             x, y = no_meio(m)
@@ -614,88 +731,109 @@ def main():
         arte.bola_na_mesa(tela, mesa_, caminho, t, cores[atual])
         return tela
 
-    # o rali com mais golpes passa de novo no fim, em câmera lenta
-    n_melhor = max((n for n in range(len(ralis)) if n not in fora), key=lambda n: (len(ralis[n]["batidas"]), -n))
-    melhor = ralis[n_melhor]
-    tem_replay = len(melhor["batidas"]) >= GOLPES_PARA_REPLAY
-    replay_de = max(melhor["ini"], melhor["fim"] - round(SEGUNDOS_DO_REPLAY * fps))
-    perto_de = np.median([pos[g] for g in range(replay_de, melhor["fim"] + 1) if g in pos] or [(x0 + lr / 2, y0 + ar / 2)], axis=0)
-
     _, _, fim_de_set = estado(len(ralis) - 1, True)
     golpes = sum(len(r["batidas"]) for r in dentro)
     if varios:
         titulo = "Fim de set" if fim_de_set else "Resumo do jogo"
-        numeros = (("pontos", len(dentro)), ("golpes", golpes), ("maior rali", max(len(r["batidas"]) for r in dentro)))
+        destaques = (("pontos", len(dentro)), ("golpes", golpes), ("golpes no maior rali", max(len(r["batidas"]) for r in dentro)))
     else:
         titulo = f"Ponto de {curtos[LADOS[vencedores[0] - 1]]}" if vencedores[0] else "Resumo do ponto"
-        numeros = (("golpes", golpes), ("quiques", len(todos_quiques)), ("segundos", max(0, ralis[0]["fim"] - ralis[0]["ini"]) / fps))
+        destaques = (("golpes", golpes), ("quiques", len(todos_quiques)), ("segundos", max(0, ralis[0]["fim"] - ralis[0]["ini"]) / fps))
+    numeros = estatisticas(ralis, fora, vencedores, saques, fundura, onde, LADOS)
+    for lado, e in numeros.items():
+        e["mais_rapida"] = max([v for n, r in enumerate(ralis) if n not in fora for v, b in zip(kmh[n], r["batidas"]) if v and b[1] == lado], default=0)
+    no_fundo = lambda e: 100 * e["longas"] / max(1, e["curtas"] + e["medias"] + e["longas"])
+    contra = [(rotulo, *(quanto(numeros[l]) for l in ORDEM)) for rotulo, quanto in (
+        ("golpes", lambda e: e["golpes"]), ("bola mais rápida, em km/h estimados", lambda e: e["mais_rapida"]), ("bolas que caíram no fundo da mesa, em %", no_fundo))]
+    contra = [x for x in contra if x[1] and x[2] or x[0] == "golpes"]
     final = [linha[:4] + (False,) for linha in linhas(len(ralis) - 1, True)]
-    calor = arte.medir_calor([comigo_embaixo(q) for q in todos_quiques])
     bolas = None if varios else [(*comigo_embaixo(q), autor(do_rali[q], q)) for q in todos_quiques]
-    pintar = lambda s: arte.resumo(s, W, H, formato, titulo, final, tem_placar, numeros, calor, bolas, P.get("legenda", ""))
+    de_resumo = round(max(SEGUNDOS_DO_RESUMO, arte.quando_cai(len(bolas or [])) + 1.5) * fps)
+    pintar = lambda s: arte.resumo(s, W, H, formato, titulo, final, tem_placar, destaques, contra, [comigo_embaixo(q) for q in todos_quiques], bolas, P.get("legenda", ""), cenario, de_resumo / fps)
+
     # o roteiro: um item por quadro do vídeo pronto, na ordem. Cada um se desenha sem depender dos outros,
     # então vários processos montam ao mesmo tempo, um pedaço cada
     de_abertura, cortina, passagem = round(arte.SEGUNDOS_DA_ABERTURA * fps), max(4, round(0.42 * fps)), max(4, round(0.36 * fps))
-    roteiro, inicios, escritos = [("abertura", k) for k in range(de_abertura)], {}, 0
-    for i, (ini, fim, n) in enumerate(faixas):
-        inicios[n] = round((de_abertura + escritos) / fps, 2)                    # onde o ponto começa no vídeo
-        quais = range(ini, min(fim, total - 1) + 1)
-        roteiro += [("jogo", f, n, f - ini + 1, i) for f in quais]
-        escritos += len(quais)
-    passos, replay_em = [], None
-    if tem_replay and melhor["fim"] > replay_de:
-        # entre um quadro e o seguinte: metade da velocidade e, no fim do ponto, um quarto
-        passos = [4 if melhor["fim"] - f <= 0.45 * fps else 2 for f in range(replay_de, min(melhor["fim"], total - 1))]
-        replay_em = round(len(roteiro) / fps, 2)
-        roteiro += [("replay", replay_de + i, j, n, sum(passos[:i]) + j) for i, n in enumerate(passos) for j in range(n)]
-    mexendo = round((1.8 + (0.11 * len(bolas) if bolas else 0)) * fps)
-    roteiro += [("resumo", k) for k in range(max(mexendo + 1, round(SEGUNDOS_DO_RESUMO * fps)))]
+    replays, blocos = escolher_replays(ralis, fora, mais_rapidas), []            # bloco: (replay ou jogo, ponto, [(quadro, parte dele)])
+    for ini, fim, n in faixas:
+        blocos.append(("jogo", n, [(f, 0.0) for f in range(ini, min(fim, total - 1) + 1)]))
+        if n in replays:                           # logo depois do ponto, entre um quadro e o seguinte: metade da velocidade e, no fim, um quarto
+            lances = [(f, j / passos) for f in range(replay_de(n), min(ralis[n]["fim"], total - 1)) for passos in [4 if ralis[n]["fim"] - f <= 0.45 * fps else 2] for j in range(passos)]
+            blocos += [("replay", n, lances)] if lances else []
+    roteiro, comecos = [("abertura", k) for k in range(de_abertura)], []
+    for b, (_, _, lances) in enumerate(blocos):
+        comecos.append(len(roteiro))
+        roteiro += [("bloco", b, i) for i in range(len(lances))]
+    comeco_do_resumo = len(roteiro)
+    roteiro += [("resumo", k) for k in range(de_resumo)]
     chamados, cor_deles = [curtos[l] if len(nomes[l]) > 14 else nomes[l] for l in ORDEM], [COR[l] for l in ORDEM]
-    so_o_video, leitor = np.s_[topo:topo + va, vx:vx + vl], Leitor(a.video)
-
-    def do_jogo(f, n):
-        return desenhar((f, leitor.ler(f), n, 0, None))
+    leitor, meio = Leitor(a.video), np.zeros((altura, largura, 3), np.uint8)
 
     @lru_cache(1)
     def ida(f):
-        """Dois quadros seguidos do replay e o que andou entre eles."""
-        q, seguinte = leitor.ler(f), leitor.ler(f + 1)
+        """O que aparece de dois quadros seguidos do replay e o que andou entre eles."""
+        q, seguinte = (leitor.ler(g)[y0:y0 + ar, x0:x0 + lr] for g in (f, f + 1))
         return q, seguinte, andar_da_imagem(q, seguinte)
 
-    def do_replay(f, j, n, k):
+    def do_bloco(b, i):
+        """O quadro `i` de um ponto ou de um replay, sem as passagens."""
+        tipo, n, lances = blocos[b]
+        f, parte = lances[i]
+        if tipo == "jogo":
+            return desenhar(f, leitor.ler(f), n)
         q, seguinte, fluxo = ida(f)
-        return desenhar((f, entre_dois(q, seguinte, j / n, fluxo) if j else q, n_melhor, j / n, k / sum(passos)))
+        meio[y0:y0 + ar, x0:x0 + lr] = entre_dois(q, seguinte, parte, fluxo) if parte else q
+        return desenhar(f, meio, n, parte, i / len(lances))
 
     @lru_cache(1)
-    def despedida(tipo, i=0):
-        """O último quadro de antes de uma passagem: do ponto anterior, do último ponto ou do replay."""
-        if tipo == "replay":
-            return do_replay(*next(x for x in reversed(roteiro) if x[0] == "replay")[1:]).copy()
-        _, fim, n = faixas[i]
-        return do_jogo(min(fim, total - 1), n).copy()
-
-    @lru_cache(1)
-    def parado():
-        return pintar(99)
+    def despedida(b):
+        """O último quadro de antes de uma passagem."""
+        return do_bloco(b, len(blocos[b][2]) - 1).copy()
 
     def quadro_pronto(item):
-        tipo, k = item[:2]
+        tipo, k, *i = item
         if tipo == "abertura":
-            return arte.abertura(k / (de_abertura - 1), W, H, chamados, cor_deles, P.get("legenda", ""))
+            return arte.abertura(k / (de_abertura - 1), W, H, chamados, cor_deles, P.get("legenda", ""), cenario)
         if tipo == "resumo":
-            tela = pintar(k / fps) if k < mexendo else parado()
-            return arte.passar_a_rede(despedida(*(("replay",) if passos else ("jogo", len(faixas) - 1))), tela, (k + 1) / passagem) if k + 1 < passagem else tela
-        desde = item[3] if tipo == "jogo" else item[4] + 1
-        if tipo == "jogo" and item[4] == 0:
-            tela = do_jogo(k, item[2])
-            return arte.abrir_cortina(tela, desde / cortina) if desde < cortina else tela
-        saindo = despedida("jogo", item[4] - 1 if tipo == "jogo" else len(faixas) - 1)[so_o_video] if desde < passagem else None
-        tela = do_jogo(k, item[2]) if tipo == "jogo" else do_replay(*item[1:])
+            tela = pintar(k / fps)
+            return arte.passar_a_rede(despedida(len(blocos) - 1), tela, (k + 1) / passagem) if k + 1 < passagem else tela
+        desde = i[0] + 1
+        saindo = despedida(k - 1) if k and desde < passagem else None
+        tela = do_bloco(k, i[0])
         if saindo is not None:                     # a rede varre a imagem de um ponto para o outro, sem gastar tempo do vídeo
-            tela[so_o_video] = arte.passar_a_rede(saindo, tela[so_o_video], desde / passagem)
-        return tela
+            tela = arte.passar_a_rede(saindo, tela, desde / passagem)
+        return arte.abrir_cortina(tela, desde / cortina) if k == 0 and desde < cortina else tela
 
-    pesos = [{"abertura": 2.0, "jogo": 1.0, "replay": 1.8}.get(x[0], 1.2 if x[1] < mexendo else 0.3) for x in roteiro]
+    def anotar_o_som():
+        """Em que segundo do vídeo pronto entra cada pedaço do som do jogo e cada efeito. `batidas` só toca se o vídeo original não tiver som."""
+        em = lambda quadro: round(quadro / fps, 3)
+        abre = arte.SEGUNDOS_DA_ABERTURA
+        efeitos, batidas, jogo = [[round(abre * arte.QUIQUE_1, 3), "quique", 1.0], [round(abre * arte.QUIQUE_2, 3), "quique", 1.0], [round(abre * arte.CHEGADA, 3), "abre", 1.0]], [], []
+        for (tipo, n, lances), comeco in zip(blocos, comecos):
+            r = ralis[n]
+            lances_dele = sorted([(f, "raquete") for f, _ in r["batidas"]] + [(q, "quique") for q in r["quiques"]])
+            quando = lambda f: em(comeco + next((i for i, (g, _) in enumerate(lances) if g >= f), len(lances) - 1))
+            vistos = [(f, som) for f, som in lances_dele if lances[0][0] <= f <= lances[-1][0]]
+            if tipo == "jogo":
+                jogo.append([em(comeco), lances[0][0], lances[-1][0]])
+                batidas += [[quando(f), som, 1.0] for f, som in vistos]
+                efeitos += [[quando(r["fim"]), "ponto", 1.0]] if ganhou(n) else []
+            else:
+                efeitos += [[em(comeco), "mergulho", 1.0]] + [[quando(f), som + "_lento", 1.0] for f, som in vistos]
+            if comeco != comecos[0]:
+                efeitos.append([em(comeco), "rede", 1.0])
+        s = em(comeco_do_resumo)
+        efeitos.append([s, "rede", 1.0])
+        cai = [arte.quando_cai(n) for n in range(len(bolas))] if bolas else [arte.CAINDO[0] + arte.CAINDO[1] * n / len(todos_quiques) for n in range(len(todos_quiques))]
+        antes = -1.0
+        for n, quando in enumerate(cai):
+            if quando - antes >= 0.09:             # mais juntas que isto elas viram um chiado
+                antes = quando
+                efeitos.append([round(s + quando, 3), "gota", round(n / max(1, len(cai) - 1), 3)])
+        efeitos.append([round(s + (cai[-1] if cai else 0.6) + 0.25, 3), "acorde", 1.0])
+        return {"dura": em(len(roteiro)), "jogo": jogo, "efeitos": sorted(efeitos), "batidas": batidas}
+
+    pesos = [{"abertura": 1.6, "resumo": 0.95}.get(x[0]) or {"jogo": 1.0, "replay": 1.7}[blocos[x[1]][0]] for x in roteiro]
     if a.pedaco:
         qual, quantos = map(int, a.pedaco.split("/"))
         cv2.setNumThreads(1)
@@ -704,7 +842,7 @@ def main():
         for i in range(de, ate):
             tela = quadro_pronto(roteiro[i])
             saida.write(tela)
-            if roteiro[i][0] == "jogo" and roteiro[i][3] >= max(cortina, passagem):      # parada no meio da abertura ou da troca, a imagem parece um defeito
+            if roteiro[i][0] == "bloco" and roteiro[i][2] >= max(cortina, passagem):      # parada no meio da abertura ou da troca, a imagem parece um defeito
                 ao_vivo.mostrar(tela, rgb=True)
             if (i - de) % 10 == 9:
                 print("feitos 10", flush=True)
@@ -712,20 +850,23 @@ def main():
     montar(sys.argv[1:], len(dividir(pesos, max(1, min(os.cpu_count() or 1, 8)))), len(roteiro), fps, lambda: map(quadro_pronto, roteiro), (W, H))
 
     f = (ralis[faixas[0][2]]["ini"] + ralis[faixas[0][2]]["fim"]) // 2
-    cv2.imwrite("previa.png", cv2.cvtColor(do_jogo(f, faixas[0][2]), cv2.COLOR_RGB2BGR))
-    cv2.imwrite("resumo.png", cv2.cvtColor(parado(), cv2.COLOR_RGB2BGR), [cv2.IMWRITE_PNG_COMPRESSION, 7])
+    cv2.imwrite("previa.png", cv2.cvtColor(desenhar(f, leitor.ler(f), faixas[0][2]), cv2.COLOR_RGB2BGR))
+    cv2.imwrite("resumo.png", cv2.cvtColor(pintar(99), cv2.COLOR_RGB2BGR), [cv2.IMWRITE_PNG_COMPRESSION, 7])
+    x0, y0, lr, ar = para_rever
     for f in sorted(meios):                        # miniatura de cada ponto, para a página
         cv2.imwrite(f"rali_{meios[f] + 1}.jpg", cv2.resize(leitor.ler(f)[y0:y0 + ar, x0:x0 + lr], (320, round(320 * ar / lr))))
-    numeros = estatisticas(ralis, fora, vencedores, saques, fundura, onde, LADOS)
     planilha("estatisticas.csv", numeros, nomes, ralis, fora, vencedores, saques, fps)
-    no_video = {n: round((min(fim, total - 1) - ini + 1) / fps, 2) for ini, fim, n in faixas}
+    inicios = {n: round(comeco / fps, 2) for (tipo, n, _), comeco in zip(blocos, comecos) if tipo == "jogo"}                # onde cada ponto começa no vídeo
+    no_video = {n: round((fim - ini + 1) / fps, 2) for n, (ini, fim) in trecho.items()}
+    escritos = sum(fim - ini + 1 for ini, fim in trecho.values())
     with open("resumo.json", "w", encoding="utf-8") as fh:
         resumo = [{"de": round(r["ini"] / fps, 2), "ate": round(r["fim"] / fps, 2), "inicio": inicios.get(n), "no_video": no_video.get(n), "entra": n not in fora, "golpes": len(r["batidas"]),
-                   "quiques": len(r["quiques"]), "duracao": round((r["fim"] - r["ini"]) / fps, 1)}
+                   "quiques": len(r["quiques"]), "duracao": round((r["fim"] - r["ini"]) / fps, 1), "velocidades": kmh[n]}
                   for n, r in enumerate(ralis)]
         json.dump({"trechos": [[ini, fim] for ini, fim, _ in faixas], "fps": fps, "recorte": [x0, y0, lr, ar], "manual": bool(marcados), "formato": formato, "ralis": resumo, "nomes": [nomes[l] for l in LADOS], "vencedores": vencedores,
                    "estatisticas": [{"nome": nomes[l], **numeros[l]} for l in ORDEM], "placar": bool(tem_placar),
-                   "inteiro": escritos == total, "abertura": round(de_abertura / fps, 3), "replay": {"ponto": n_melhor + 1, "inicio": replay_em} if replay_em else None}, fh, ensure_ascii=False)
+                   "inteiro": escritos == total, "abertura": round(de_abertura / fps, 3), "som": anotar_o_som(),
+                   "replays": [{"ponto": n + 1, "inicio": round(comeco / fps, 2)} for (tipo, n, _), comeco in zip(blocos, comecos) if tipo == "replay"]}, fh, ensure_ascii=False)
     print(f"vertical.mp4 pronto ({len(dentro)} ponto(s), {escritos} quadros + resumo).")
 
 

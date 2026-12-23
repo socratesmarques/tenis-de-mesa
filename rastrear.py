@@ -5,7 +5,7 @@
 Opcionais: --nome1 --nome2 (1 = perto da câmera ou esquerda), placar (--pontos 10-9
 --sets 1-1), --saca 1|2, --vencedor 1|2, --mesa "x,y x,y x,y x,y" (4 cantos).
 Tudo fica em saida/<nome do vídeo>/. Códigos de saída: 3, não achei a mesa; 4, falta a bola."""
-import argparse, hashlib, json, os, shutil, subprocess, sys, urllib.request, wave
+import argparse, hashlib, json, os, shutil, subprocess, sys, urllib.request
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 PESOS = os.path.join(AQUI, "balltrack_best.pth")
@@ -52,41 +52,11 @@ def normalizar(video, saida):
 
 
 def juntar_som(pasta, original):
-    """Corta o som original junto com o vídeo, ponto por ponto; a abertura, o replay e o resumo ficam em silêncio."""
-    exe, info = ffmpeg(), os.path.join(pasta, "clip.json")
-    if not exe or not os.path.isfile(info):
-        return
-    with open(info) as f:
-        i = json.load(f)
-    with open(os.path.join(pasta, "resumo.json"), encoding="utf-8") as f:
-        r = json.load(f)
-    inteiro, cortado = os.path.join(pasta, "som.wav"), os.path.join(pasta, "som_cortado.wav")
-    subprocess.run([exe, "-v", "quiet", "-y", "-i", original, "-vn", "-af", "aresample=48000:async=1:first_pts=0",
-                    "-ac", "2", "-c:a", "pcm_s16le", inteiro])
-    if not os.path.isfile(inteiro):             # vídeo sem som
-        return
-    try:
-        with wave.open(inteiro) as e, wave.open(cortado, "wb") as s:
-            taxa = e.getframerate()
-            s.setparams(e.getparams())
-            s.writeframes(bytes(round(r.get("abertura", 0) * taxa) * 4))        # a abertura é muda
-            for ini, fim in r["trechos"]:
-                tempos = i.get("tempos")
-                de = tempos[ini] if tempos else i["inicio"] + ini / r["fps"]
-                n = round((fim - ini + 1) / r["fps"] * taxa)
-                e.setpos(min(round(de * taxa), e.getnframes()))
-                pedaco = e.readframes(n)
-                s.writeframes(pedaco + bytes(n * 4 - len(pedaco)))      # estéreo de 16 bits
-        mudo, com = os.path.join(pasta, "vertical.mp4"), os.path.join(pasta, "com_som.mp4")
-        ok = subprocess.run([exe, "-v", "error", "-y", "-i", mudo, "-i", cortado, "-map", "0:v", "-map", "1:a",
-                             "-c:v", "copy", "-af", "apad", "-shortest", "-c:a", "aac",
-                             "-movflags", "+faststart", com]).returncode == 0
-        if ok:
-            os.replace(com, mudo)
-    finally:
-        for arquivo in (inteiro, cortado):
-            if os.path.exists(arquivo):
-                os.remove(arquivo)
+    """O som do jogo, ponto por ponto, e os efeitos."""
+    exe = ffmpeg()
+    if exe:
+        from som import por_no_video
+        por_no_video(pasta, original, exe)
 
 
 def previa_fonte(pasta):

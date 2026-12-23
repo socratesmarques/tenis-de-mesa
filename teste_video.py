@@ -153,6 +153,63 @@ video.main()"""
         return Path(f"desenhos{k}.txt").read_text().split()
 
 
+class Tela(unittest.TestCase):
+    MESA = {"pontos": [[800, 380], [1110, 380], [1130, 566], [790, 566]]}
+
+    def jogo(self, x1, y1, x2, y2, quadros=100):
+        """Dois jogadores: um no canto de cima e outro no de baixo da caixa."""
+        return {str(n): {"LONGE": {"caixa": [x2 - 120, y1, x2, y1 + 240]}, "PERTO": {"caixa": [x1, y2 - 300, x1 + 200, y2]}} for n in range(quadros)}
+
+    def test_nada_tapa_nada_em_nenhum_formato(self):
+        for formato, (W, H) in video.TAMANHOS.items():
+            for proporcao in (0.56, 0.74, 0.9, 1.22, 4 / 3, 1.6, 16 / 9, 2.1):
+                for pes in (0.7, 0.85, 1.0):
+                    for de_tras in (True, False):
+                        for com_placar in (True, False):
+                            caso = formato, proporcao, pes, de_tras, com_placar
+                            L = video.arrumar(*caso)
+                            letra = lambda x, y, a, larg: (x, y, larg, a)
+                            caixas = {"placar": L["placar"], "mesa": L["mesa"], "barras": L["barras"], "golpes": letra(*L["golpes"], L["golpes"][2] * 0.8), "velocidade": letra(*L["velocidade"], L["velocidade"][2])}
+                            for nome, (x, y, l, a) in {**caixas, "video": L["video"]}.items():
+                                self.assertTrue(x >= 0 and y >= 0 and x + l <= W and y + a <= H and l > 40 and a >= 60, (caso, nome, (x, y, l, a)))
+                            nomes = list(caixas)
+                            for i, um in enumerate(nomes):
+                                for outro in nomes[i + 1:]:
+                                    (x, y, l, a), (x2, y2, l2, a2) = caixas[um], caixas[outro]
+                                    self.assertFalse(x < x2 + l2 and x2 < x + l and y < y2 + a2 and y2 < y + a, (caso, um, caixas[um], outro, caixas[outro]))
+                            if L["some"]:
+                                self.assertTrue(0 <= L["some"][0] < L["some"][1] <= L["video"][3], caso)
+
+    def test_o_recorte_chega_perto_sem_cortar_ninguem(self):
+        for largura, altura, caixa in ((1920, 1080, (600, 100, 1310, 860)), (1920, 1080, (60, 300, 1880, 900)), (1080, 1920, (100, 200, 1060, 1500)), (1280, 720, (0, 204, 860, 720))):
+            jogo = self.jogo(*caixa)
+            mesa = {"pontos": [[p[0] * largura / 1920, p[1] * altura / 1080] for p in self.MESA["pontos"]]}
+            for formato, alvo in video.ALVO.items():
+                x, y, l, a = video.enquadrar_de_perto(jogo, mesa, largura, altura, alvo)
+                self.assertTrue(x >= 0 and y >= 0 and x + l <= largura and y + a <= altura, (formato, x, y, l, a))
+                self.assertTrue(x <= caixa[0] + 1 and y <= caixa[1] + 1 and x + l >= caixa[2] - 1 and y + a >= caixa[3] - 1, (formato, caixa, (x, y, l, a)))
+        folgado, perto = video.enquadrar(self.jogo(600, 100, 1310, 860), self.MESA, 1920, 1080), video.enquadrar_de_perto(self.jogo(600, 100, 1310, 860), self.MESA, 1920, 1080, video.ALVO["vertical"])
+        self.assertLess(perto[2], 0.7 * folgado[2])
+
+    def test_ampliar_anda_liso(self):
+        """A conta rápida tem de dar a mesma imagem que a conta direta, também quando o começo cai no meio de um pixel."""
+        q = cv2.resize(ginasio(), (960, 540), interpolation=cv2.INTER_AREA)
+        for k in range(12):
+            esc, x, y = 1.37 + 0.011 * k, 100 + 3.37 * k, 20 + 1.71 * k
+            meio = (esc - 1) / 2
+            direta = cv2.warpAffine(q, np.float32([[esc, 0, meio - x * esc], [0, esc, meio - y * esc]]), (900, 600), flags=cv2.INTER_CUBIC)
+            self.assertGreater(cv2.PSNR(video.ampliar(q, x, y, esc, 900, 600), direta), 38, k)
+        self.assertEqual(video.ampliar(q, 500.4, 200.2, 1.5, 700, 520).shape, (520, 700, 3))      # na beirada, repete a última linha
+
+    def test_quantos_replays(self):
+        rali = lambda golpes: {"batidas": [[n, "PERTO"] for n in range(golpes)]}
+        self.assertEqual(video.escolher_replays([rali(3)], set(), [0]), [])
+        self.assertEqual(video.escolher_replays([rali(5), rali(9), rali(9)], set(), [0, 30, 50]), [2])
+        self.assertEqual(video.escolher_replays([rali(5), rali(9), rali(9)], {2}, [0, 30, 50]), [1])
+        self.assertEqual(len(video.escolher_replays([rali(5)] * 12, set(), [0] * 12)), 2)
+        self.assertEqual(len(video.escolher_replays([rali(5)] * 90, set(), [0] * 90)), 3)
+
+
 class Gravacao(NaPasta):
     def test_a_cor_que_entra_e_a_que_sai(self):
         """Cores chapadas, com o preto, o branco e o dourado da marca: depois de gravar e ler, têm de voltar iguais."""

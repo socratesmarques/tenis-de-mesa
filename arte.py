@@ -1,4 +1,4 @@
-"""O desenho dos vídeos: a mesa em três dimensões, o raio-x do rali, o placar, a abertura, a passagem de um ponto para o outro
+"""O desenho dos vídeos: a mesa em três dimensões, a velocidade da bola, o placar, a abertura, a passagem de um ponto para o outro
 e o resumo. As cores e as formas são as mesmas do site (estilo.css e mesao.js). As imagens são numpy, em RGB."""
 import math
 import os
@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw, ImageFont
 # azul-marinho no fundo, a mesa um tom acima, linhas em papel e a bola dourada
 PISO, MESA, LINHA_MESA, MESA_CLARA = (17, 27, 52), (27, 40, 80), (112, 124, 160), (180, 188, 207)
 TAMPO, BORDA = (38, 56, 110), (12, 19, 38)          # o tampo com a luz em cima, e a lateral da mesa na sombra
-MESA_MARCADA = (70, 86, 140)                        # o calor atrás dos quiques do ponto, na mesinha
+MESA_MARCADA = (88, 104, 162)                       # o calor atrás dos quiques do ponto, na mesinha
 BRANCO, CLARO, TINTA, BOLA = (246, 244, 241), (180, 188, 207), (17, 27, 52), (255, 176, 0)
 EU, OUTRO = BOLA, BRANCO                            # os dois jogadores: dourado sou eu
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -53,9 +53,15 @@ def tinta(tela, x, y, mascara, cor, forca=1.0):
     a, b, c, d = max(0, x), max(0, y), min(tela.shape[1], x + mascara.shape[1]), min(tela.shape[0], y + mascara.shape[0])
     if a >= c or b >= d or forca <= 0:
         return
-    aqui = tela[b:d, a:c]
-    m = mascara[b - y:d - y, a - x:c - x, None].astype(np.float32) * (min(1.0, forca) / 255)
-    aqui[:] = (aqui + (np.float32(cor) - aqui) * m + 0.5).astype(np.uint8)
+    aqui, m = tela[b:d, a:c], mascara[b - y:d - y, a - x:c - x]
+    if forca < 1:
+        m = cv2.convertScaleAbs(m, alpha=forca)
+    aqui[:] = cv2.add(cv2.multiply(aqui, cv2.cvtColor(255 - m, cv2.COLOR_GRAY2BGR), scale=1 / 255), em_cor(m, tuple(cor)))
+
+
+def em_cor(m, cor):
+    """A máscara de 0 a 255 na cor dada."""
+    return cv2.transform(m, np.float32([[v / 255] for v in cor]))
 
 
 def texto(tela, xy, t, tam, cor=BRANCO, ancora="mm", forte=True, maximo=None, forca=1.0):
@@ -121,7 +127,7 @@ def poligono(tela, pontos, cor):
     cv2.fillConvexPoly(tela, np.round(np.asarray(pontos, float) * 16).astype(np.int32), cor, cv2.LINE_AA, 4)
 
 
-@lru_cache(64)
+@lru_cache(1024)
 def placa(larg, alto, raio):
     """Máscara de um retângulo de cantos redondos."""
     m = Image.new("L", (larg * 4, alto * 4))
@@ -149,14 +155,13 @@ def clarao(tela, cx, cy, raio, cor, forca):
     x, y = round(cx - m.shape[1] / 2), round(cy - m.shape[0] / 2)
     a, b, c, d = max(0, x), max(0, y), min(tela.shape[1], x + m.shape[1]), min(tela.shape[0], y + m.shape[0])
     if a < c and b < d:
-        aqui = tela[b:d, a:c]
-        aqui[:] = (aqui + (255 - aqui.astype(np.float32)) * m[b - y:d - y, a - x:c - x, None] * (np.float32(cor) * (forca / 255))).astype(np.uint8)
+        acender(tela[b:d, a:c], em_cor(m[b - y:d - y, a - x:c - x], tuple(v * forca for v in cor)))
 
 
 @lru_cache(64)
 def luz(raio):
     v = np.arange(-raio, raio + 1, dtype=np.float32) / raio
-    return np.clip(1 - np.sqrt(v[:, None] ** 2 + v[None] ** 2), 0, 1) ** 2
+    return np.uint8(np.round(255 * np.clip(1 - np.sqrt(v[:, None] ** 2 + v[None] ** 2), 0, 1) ** 2))
 
 
 # ---- o fundo: a luz do próprio vídeo escapando da imagem para o azul-marinho
@@ -178,6 +183,41 @@ def ambiente(quadro, W, H, lugar, alcance=0.5):
     base = cv2.resize(base * (1 - forca) + cor * forca, (W, H), interpolation=cv2.INTER_CUBIC)
     base += np.random.default_rng(7).normal(0, 1.1, (H, W, 1)).astype(np.float32)   # um grão bem fino: sem ele o degradê sai em faixas
     return np.clip(base, 0, 255).astype(np.uint8)
+
+
+def derreter(tela, base, de, ate):
+    """A imagem some aos poucos no fundo, entre as alturas `de` e `ate`; daí para baixo é só fundo."""
+    tela[de:ate] = cv2.blendLinear(tela[de:ate], base[de:ate], *sumindo(ate - de, tela.shape[1]))
+    tela[ate:] = base[ate:]
+
+
+@lru_cache(4)
+def sumindo(alto, larg):
+    v = np.linspace(1, 0, alto, dtype=np.float32)
+    v = np.repeat((v * v * (3 - 2 * v))[:, None], larg, axis=1)
+    return v, 1 - v
+
+
+def cenario(quadro, W, H):
+    """Um quadro do próprio jogo, desfocado e no azul da marca: o fundo da abertura e do resumo. Sai pequeno e com sobra dos lados, para poder andar."""
+    w, h = round(W * 1.12 / 4), round(H * 1.12 / 4)
+    k = max(w / quadro.shape[1], h / quadro.shape[0])
+    q = cv2.resize(quadro, None, fx=k, fy=k, interpolation=cv2.INTER_AREA if k < 1 else cv2.INTER_LINEAR)
+    y, x = (q.shape[0] - h) // 2, (q.shape[1] - w) // 2
+    q = cv2.GaussianBlur(q[y:y + h, x:x + w], (0, 0), W / 420).astype(np.float32)
+    cinza = q @ np.float32([0.3, 0.59, 0.11])
+    q = np.float32((9, 15, 34)) + cinza[..., None] / 255 * np.float32((52, 78, 158)) + q * 0.07
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    q *= np.clip(1.12 - 0.62 * np.hypot((xx / w - 0.5) * 1.5, (yy / h - 0.5) * 1.5), 0.3, 1)[..., None]
+    return np.clip(q, 0, 255).astype(np.uint8)
+
+
+def por_cenario(fundo, W, H, t, escuro=1.0):
+    """O cenário andando devagar; t de 0 a 1."""
+    z = 4 * (1.0 + 0.05 * t)
+    h, w = fundo.shape[:2]
+    M = np.float32([[z, 0, W / 2 - z * (w / 2 + 0.012 * w * (t - 0.5))], [0, z, H / 2 - z * h / 2]])
+    return cv2.warpAffine(cv2.convertScaleAbs(fundo, alpha=escuro) if escuro != 1 else fundo, M, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
 
 
 # ---- a mesa em três dimensões
@@ -233,11 +273,17 @@ def deitar(tela, textura, cantos, forca=1.0):
     colar(tela, int(x1), int(y1), camada if forca >= 1 else cv2.convertScaleAbs(camada, alpha=max(0.0, forca)))
 
 
-def riscar_tampo(larg, brilho=1.0):
-    """A textura do tampo em pé: a luz caindo de um lado, as linhas brancas e a linha do meio."""
+def riscar_tampo(larg):
+    """A textura do tampo em pé, para pintar em cima."""
+    return tampo_liso(larg).copy()
+
+
+@lru_cache(4)
+def tampo_liso(larg):
+    """A luz caindo de um lado, as linhas brancas e a linha do meio."""
     alto = round(larg / MESA_EM_PE)
     yy, xx = np.mgrid[0:alto, 0:larg].astype(np.float32)
-    claro = np.clip(1.12 - 0.42 * np.hypot((xx / larg - 0.32) * 0.9, yy / alto - 0.24), 0, 1.2)[..., None] * brilho
+    claro = np.clip(1.12 - 0.42 * np.hypot((xx / larg - 0.32) * 0.9, yy / alto - 0.24), 0, 1.2)[..., None]
     t = np.clip(np.float32(TAMPO) * claro, 0, 255).astype(np.uint8)
     g = max(2, round(larg * 0.022))
     cv2.rectangle(t, (0, 0), (larg - 1, alto - 1), BRANCO, g * 2 - 1)
@@ -319,30 +365,30 @@ def cor_do_calor(t):
     return misturar(x, y, (t - a) / (b - a))
 
 
-def medir_calor(lugares):
-    """Quanto cada bola da grade recebe, de 0 a 1. `lugares`: (x, y) de 0 a 1 na mesa em pé."""
+def medir_calor(lugares, cheio=None):
+    """Quanto cada bola da grade recebe, de 0 a 1. `lugares`: (x, y) de 0 a 1 na mesa em pé. `cheio`: quanto vale 1, para comparar dois mapas."""
     onde = np.array(lugares, float).reshape(-1, 2)
     perto = lambda quantas, tamanho, v: np.exp(-((np.arange(quantas) + 0.5) / quantas - v[:, None]) ** 2 * tamanho ** 2 / (2 * ALCANCE ** 2))
     soma = perto(FILAS, COMP, onde[:, 1]).T @ perto(COLUNAS, LARG, onde[:, 0])
-    return soma / max(CHEIO, float(soma.max()))
+    return soma / (cheio or teto_do_calor(soma))
 
 
-def pintar_calor(tela, regiao, calor, solto=9.0, cor=None):
-    """Na mesa em pé, vista de cima. `solto`: segundos desde que as bolas começaram a cair, da rede para os fundos.
-    `cor`: uma só para todas, quando o calor fica atrás de outra coisa."""
+def teto_do_calor(soma):
+    return max(CHEIO, float(soma.max()))
+
+
+def pintar_calor(tela, regiao, calor, cor=None):
+    """Na mesa em pé, vista de cima. `cor`: uma só para todas, quando o calor fica atrás de outra coisa."""
     x, y, l, h = regiao
     passo = l / COLUNAS
     for fila in range(FILAS):
-        da_rede = abs(fila + 0.5 - FILAS / 2) / (FILAS / 2)
-        t = min(1.0, max(0.0, solto / 0.42 - da_rede * 0.9))
-        pulo = t * (1 + 0.5 * math.sin(t * math.pi)) if t < 1 else 1
         for coluna in range(COLUNAS):
             v = float(calor[fila, coluna])
             px, py = x + (coluna + 0.5) / COLUNAS * l, y + (fila + 0.5) / FILAS * h
             if v < 0.04:
                 circulo(tela, px, py, max(1, passo * 0.06), misturar(TAMPO, BRANCO, 0.2))
-            elif pulo:
-                circulo(tela, px, py, passo * (0.09 + 0.4 * math.sqrt(v) * pulo), cor or cor_do_calor(v))
+            else:
+                circulo(tela, px, py, passo * (0.09 + 0.4 * math.sqrt(v)), cor or cor_do_calor(v))
 
 
 # ---- por onde a bola andou
@@ -436,61 +482,101 @@ def bola_numerada(tela, x, y, raio, numero, cor):
     texto(tela, (x, y), str(numero), max(10, round(raio * 1.45)), TINTA)
 
 
-# ---- o raio-x do rali: a bola indo e voltando sobre a rede, no ritmo do jogo
+# ---- os golpes e a velocidade da bola
 
-@lru_cache(8)
-def _sumindo(larg, alto):
-    """Os pesos do desenho e do fundo em cada coluna: o que é antigo vai sumindo à esquerda."""
-    v = np.clip(np.arange(larg, dtype=np.float32) / (larg * 0.3), 0, 1)
-    v = np.repeat((v * v * (3 - 2 * v))[None], alto, axis=0)
-    return v, 1 - v
+def salto(desde):
+    """De 1 a 0 logo depois de um golpe."""
+    return max(0.0, 1 - desde / 0.28) if desde >= 0 else 0.0
 
 
-def raio_x(tela, regiao, caminho, t, cores, eu, segundos=5.0, cabeca=0.94):
-    """A linha do tempo do ponto passando da direita para a esquerda. A altura é onde a bola está ao longo da mesa: a rede no
-    meio, eu embaixo. Cada bolinha é um quique, na profundidade em que caiu. `cores`: a de cada ponta."""
+def numero(tela, x, y, alto, valor, legenda, cor, pulo=0.0, forca=1.0):
+    """Um número grande com a legenda embaixo, preso à esquerda. `pulo`: de 1 a 0, logo depois de mudar."""
+    texto(tela, (x, y + alto * 0.38), valor, round(alto * 0.84 * (1 + 0.14 * pulo) / 2) * 2, misturar(BRANCO, cor, min(1, 0.25 + pulo * 1.4)), ancora="lm", forca=forca)
+    texto(tela, (x, y + alto * 0.90), legenda, max(24, round(alto * 0.22)), CLARO, ancora="lm", forte=False, forca=forca)
+
+
+def barras(tela, regiao, golpes, desde, maximo, cabem=12):
+    """Uma barra por golpe, da altura da velocidade da bola e na cor de quem bateu; sem medida, fica só um ponto. `golpes`: [(km/h ou None, cor)]."""
     x, y, larg, alto = regiao
-    aqui = tela[y:y + alto, x:x + larg]
-    atras, meio, passo = aqui.copy(), alto / 2, larg * cabeca / (segundos * caminho.fps)
-    sinal = -1 if eu == 0 else 1                       # a ponta em que eu estou fica embaixo
-    altura = lambda px: meio + sinal * np.asarray(px) / Caminho.ATRAS * meio * 0.74
-    fundo_da_mesa = COMP / 2 / Caminho.ATRAS * meio * 0.74
-    for s in (-1, 1):                                  # onde a mesa acaba, de cada lado
-        aqui[round(meio + s * fundo_da_mesa)] = misturar(PISO, BRANCO, 0.3)
-    n = max(2, int(larg * cabeca / 3))
-    quando = t - np.linspace(segundos * caminho.fps, 0, n)
-    p = caminho.em(quando)
-    px, py = larg * cabeca - (t - quando) * passo, altura(p[:, 0])
-    bons, donos = np.isfinite(py), [f for f, _ in caminho.golpes]
-    grosso, camada = max(3, round(alto * 0.022)), np.zeros_like(aqui)
-    cortes = [0] + [int(np.searchsorted(quando, f)) for f in donos if quando[0] < f < t] + [n - 1]
-    for a, b in zip(cortes, cortes[1:]):
-        quais = [i for i in range(a, b + 1) if bons[i]]
-        if len(quais) > 1:
-            linha(camada, np.stack([px[quais], py[quais]], 1), cores[caminho.de_quem(quando[(a + b) // 2])], grosso)
-    brilho = cv2.resize(cv2.GaussianBlur(cv2.resize(camada, (max(1, larg // 4), max(1, alto // 4)), interpolation=cv2.INTER_AREA), (0, 0), max(1.0, alto * 0.018)), (larg, alto))
-    acender(aqui, cv2.convertScaleAbs(brilho, alpha=1.1))
-    forte = cv2.convertScaleAbs(cv2.max(cv2.max(*cv2.split(camada)[:2]), cv2.extractChannel(camada, 2)), alpha=255 / 240)      # onde há traço ele vale, com a borda lisa
-    aqui[:] = cv2.add(cv2.multiply(aqui, cv2.cvtColor(255 - forte, cv2.COLOR_GRAY2BGR), scale=1 / 255), camada)
-    aqui[round(meio) - 1:round(meio) + 2] = np.maximum(aqui[round(meio) - 1:round(meio) + 2], np.uint8(misturar(PISO, BRANCO, 0.72)))       # a rede
-    for f, qx, _ in caminho.quiques:
-        lugar = larg * cabeca - (t - f) * passo
-        if f <= t and lugar > -20:
-            novo = max(0.0, 1 - (t - f) / caminho.fps / 0.35)
-            r = alto * (0.036 + 0.03 * novo)
-            circulo(aqui, lugar, float(altura(qx)), r + 3, PISO)
-            circulo(aqui, lugar, float(altura(qx)), r, cores[caminho.de_quem(f)])
-    if bons[-1]:
-        clarao(aqui, px[-1], py[-1], alto * 0.3, BOLA, 0.75)
-        circulo(aqui, px[-1], py[-1], alto * 0.058, BOLA)
-    aqui[:] = cv2.blendLinear(aqui.copy(), atras, *_sumindo(larg, alto))
+    passo, chao = larg / cabem, y + alto
+    linha(tela, [(x, chao + 1), (x + larg, chao + 1)], BRANCO, 2, 0.35)
+    novos = golpes[-cabem:]
+    for i, (kmh, cor) in enumerate(novos):
+        ultimo = i == len(novos) - 1
+        x1, l = round(x + i * passo + passo * 0.16), max(4, round(passo * 0.68))
+        if kmh is None:
+            circulo(tela, x1 + l / 2, chao - l * 0.4, max(3.0, l * 0.24), cor, 1.0 if ultimo else 0.6)
+            continue
+        h = max(6, round(alto * (0.12 + 0.88 * min(1, kmh / maximo)) * (freando(desde / 0.22) if ultimo else 1)))
+        tinta(tela, x1, chao - h, placa(l, h, min(l, h) // 4), cor, 1.0 if ultimo else 0.5)
 
 
-def contador(tela, x, y, alto, golpes, desde, cor, segundos, ancora="lm"):
-    """Quantos golpes até aqui: o número dá um salto a cada um, na cor de quem bateu. Embaixo, o tempo do ponto."""
-    salto = max(0.0, 1 - desde / 0.28) if golpes else 0.0
-    texto(tela, (x, y + alto * 0.36), str(golpes), round(alto * 0.86 * (1 + 0.16 * salto) / 2) * 2, misturar(BRANCO, cor, min(1, salto * 1.6)), ancora=ancora)
-    texto(tela, (x, y + alto * 0.90), f"{'golpe' if golpes == 1 else 'golpes'} em {segundos:.1f} s".replace(".", ","), max(24, round(alto * 0.19)), CLARO, ancora=ancora, forte=False)
+@lru_cache(64)
+def sombra_do_texto(t, tam, ancora):
+    m, dx, dy = letreiro(t, tam, True, ancora)
+    f = round(tam * 0.4)
+    return cv2.convertScaleAbs(cv2.GaussianBlur(cv2.copyMakeBorder(m, f, f, f, f, cv2.BORDER_CONSTANT, value=0), (0, 0), tam * 0.12), alpha=2.2), dx - f, dy - f
+
+
+def texto_no_video(tela, xy, t, tam, cor, forca=1.0, ancora="mm"):
+    """Letra solta em cima da imagem, com uma sombra em volta para ler em qualquer fundo."""
+    m, dx, dy = sombra_do_texto(t, int(tam), ancora)
+    tinta(tela, xy[0] + dx, xy[1] + dy, m, (4, 7, 16), 0.75 * forca)
+    texto(tela, xy, t, int(tam), cor, ancora=ancora, forca=forca)
+
+
+def velocidade_na_bola(tela, x, y, kmh, cor, desde, dura, tam, lugar):
+    """A velocidade saindo de onde a raquete encontrou a bola: aparece com um salto, sobe um pouco e some."""
+    if not 0 <= desde < dura:
+        return
+    vx, vy, vl, va = lugar
+    forca = min(1.0, desde / 0.06) * (1 - macio((desde - dura + 0.25) / 0.25))
+    maior = round(tam * (1 + 0.35 * (1 - freando(desde / 0.18))) / 2) * 2
+    n, pequena = str(kmh), round(tam * 0.46)
+    meia = (largura(n, tam) + largura("km/h", pequena) + tam * 0.16) / 2
+    x = float(np.clip(x, vx + meia + 12, vx + vl - meia - 12))
+    y = float(np.clip(y - tam * (1.25 + 0.35 * freando(desde / dura)), vy + tam, vy + va - tam))
+    texto_no_video(tela, (x - meia, y), n, maior, cor, forca, "lm")
+    texto_no_video(tela, (x + meia, y + tam * 0.16), "km/h", pequena, BRANCO, forca, "rm")
+
+
+def fita(tela, regiao, pontos, atual, quanto):
+    """Um traço para cada ponto do vídeo, que vai enchendo. `pontos`: a cor de quem ganhou cada um, ou None; `quanto`: de 0 a 1, do atual."""
+    x, y, larg, alto = regiao
+    passo = larg / len(pontos)
+    vao = 0 if passo < 5 else max(2, min(8, round(passo * 0.12)))
+    for i, cor in enumerate(pontos):
+        a, b = x + i * passo, x + (i + 1) * passo - vao
+        poligono_ou_fio(tela, a, b, y, alto, BRANCO, 0.28)
+        if i <= atual:
+            poligono_ou_fio(tela, a, a + (b - a) * (1 if i < atual else min(1.0, max(0.0, quanto))), y, alto, cor if cor and i < atual else BRANCO, 1.0)
+
+
+def poligono_ou_fio(tela, a, b, y, alto, cor, forca):
+    a, b = round(a), round(b)
+    if b > a:
+        tinta(tela, a, y, placa(b - a, alto, alto // 2) if b - a > alto else np.full((alto, b - a), 255, np.uint8), cor, forca)
+
+
+def chapa(tela, regiao, forca=0.82):
+    """Um fundo escuro atrás dos números, quando eles ficam em cima da imagem."""
+    x, y, l, a = regiao
+    tinta(tela, x, y, placa(l, a, 14), PISO, forca)
+
+
+def faixa_do_ponto(tela, meio, y, t, cor, tam, desde, largo):
+    """De quem foi o ponto: a faixa abre do meio para os lados e a frase aparece dentro."""
+    abre = freando(desde / 0.28)
+    if abre <= 0:
+        return
+    while tam > 24 and largura(t, tam) + tam * 1.6 > largo:
+        tam -= 2
+    larg, alto = round(largura(t, tam) + tam * 1.6), round(tam * 1.7)
+    m = placa(larg, alto, round(tam * 0.3))
+    corte = round(larg / 2 * (1 - abre))
+    if larg - 2 * corte > 4:
+        tinta(tela, round(meio - larg / 2) + corte, round(y - alto / 2), m[:, corte:larg - corte], cor)
+        texto(tela, (meio, y), t, tam, TINTA, forca=macio((desde - 0.12) / 0.16))
 
 
 # ---- o placar em cima da mesa
@@ -502,6 +588,13 @@ def placar_na_mesa(tela, regiao, linhas, com_pontos, virada=None):
     """Uma metade da mesa para cada jogador. `linhas`: (nome, cor, sets, pontos, está sacando).
     `virada`: (linha de quem fez o ponto, segundos desde que ele acabou): a metade dele acende e o número sobe."""
     x, y, larg, alto = regiao
+    if not com_pontos and larg > 5 * alto:                                # sem placar basta um nome de cada lado da rede
+        for i, (nome, cor, *_) in enumerate(linhas):
+            tela[y:y + alto, x + i * (larg // 2):x + (i + 1) * (larg // 2)] = lado_do_placar(larg // 2, alto, nome, cor)
+        g = max(4, round(alto * 0.055))
+        cv2.rectangle(tela, (x + g // 2, y + g // 2), (x + larg // 2 * 2 - g // 2 - 1, y + alto - g // 2 - 1), BRANCO, g)
+        cv2.rectangle(tela, (x + larg // 2 - g // 2, y - g * 2), (x + larg // 2 + g // 2, y + alto + g * 2), BRANCO, -1)
+        return
     meia = alto // 2
     for i, linha_ in enumerate(linhas):
         y1, passou = y + i * meia, virada[1] if virada and virada[0] == i else 9
@@ -513,6 +606,17 @@ def placar_na_mesa(tela, regiao, linhas, com_pontos, virada=None):
     g = max(4, round(alto * 0.026))
     cv2.rectangle(tela, (x + g // 2, y + g // 2), (x + larg - g // 2 - 1, y + meia * 2 - g // 2 - 1), BRANCO, g)
     cv2.rectangle(tela, (x - g * 3, y + meia - g // 2), (x + larg + g * 3, y + meia + g // 2), BRANCO, -1)
+
+
+@lru_cache(8)
+def lado_do_placar(larg, alto, nome, cor):
+    lado, corpo = np.empty((alto, larg, 3), np.uint8), round(alto * 0.52)
+    lado[:] = MESA
+    if largura(nome, round(corpo * 0.7)) > larg * 0.84:
+        nome = nome.split()[0]
+    texto(lado, (larg / 2, alto / 2), nome, corpo, cor, maximo=larg * 0.84)
+    lado.flags.writeable = False
+    return lado
 
 
 @lru_cache(64)
@@ -562,6 +666,15 @@ def etiqueta(tela, x, y, t, cor, tam=30, forca=1.0, bico=True):
     tinta(tela, x0 + 2, y0 + 3, m, (4, 7, 16), 0.35 * forca)
     tinta(tela, x0, y0, m, cor, forca)
     texto(tela, (round(x0) + larg / 2, round(y0) + alto / 2), t, tam, TINTA, forca=forca)
+
+
+def seta(tela, x, y, cor, tam=30, forca=1.0):
+    """Só o bico da etiqueta, quando o nome já foi lido. (x, y): a ponta."""
+    m, b = np.zeros((round(tam * 0.62), round(tam * 0.9)), np.uint8), tam * 0.06
+    poligono(m, [(b, b), (m.shape[1] - b, b), (m.shape[1] / 2, m.shape[0] - b)], 255)
+    x0, y0 = x - m.shape[1] / 2, y - m.shape[0]
+    tinta(tela, x0 + 2, y0 + 3, m, (4, 7, 16), 0.4 * forca)
+    tinta(tela, x0, y0, m, cor, forca)
 
 
 def aviso(tela, x, y, t, cor=PISO, por_cima=BRANCO, tam=34):
@@ -653,19 +766,9 @@ def tampo_com_nomes(nomes, cores, larg=760):
     return prontos
 
 
-@lru_cache(2)
-def palco(W, H):
-    """O chão da abertura: escuro, com uma luz em cima da mesa."""
-    yy, xx = np.mgrid[0:H:8, 0:W:8].astype(np.float32)
-    luz_ = np.exp(-(((xx - W / 2) / (0.62 * W)) ** 2 + ((yy - H * 0.52) / (0.42 * H)) ** 2))[..., None]
-    base = cv2.resize(np.float32(PISO) * 0.62 + np.float32((26, 40, 82)) * luz_, (W, H), interpolation=cv2.INTER_CUBIC)
-    base += np.random.default_rng(3).normal(0, 1.1, (H, W, 1)).astype(np.float32)
-    return np.clip(base, 0, 255).astype(np.uint8)
-
-
-def abertura(t, W, H, nomes, cores, legenda):
-    """Um quadro da abertura; t de 0 a 1. A câmera começa em cima da mesa, como no símbolo, e desce enquanto a bola joga."""
-    em_pe, tela = H >= W, palco(W, H).copy()
+def abertura(t, W, H, nomes, cores, legenda, fundo):
+    """Um quadro da abertura; t de 0 a 1. A câmera começa em cima da mesa, como no símbolo, e desce enquanto a bola joga. `fundo`: o cenario()."""
+    em_pe, tela = H >= W, por_cenario(fundo, W, H, t * 0.6, 0.45 + 0.55 * macio(t / 0.3))
     desce = macio(t / 0.62)
     regiao = (W * 0.07, H * 0.2, W * 0.86, H * 0.58) if em_pe else (W * 0.14, H * 0.15, W * 0.72, H * 0.74)
     subida, giro = 88 - (46 if em_pe else 52) * desce, 180 + 10 * (1 - desce) - 7 * t
@@ -756,43 +859,63 @@ def passar_a_rede(antiga, nova, t):
 
 # ---- resumo final, que também vira a imagem para compartilhar
 
-RESUMO = {  # título, placar, números, título do mapa, mesa (centro x, topo, altura), marca, legenda
-    "vertical": ((60, 112, 108), (78, 194, 924, 210), (40, 450, 1000, 170), (540, 690, 54, "mm"), (540, 872, 850), (60, 1868, 40), (1020, 1868, 38, "rm")),
-    "horizontal": ((80, 136, 124), (98, 244, 800, 240), (80, 556, 840, 200), (80, 842, 58, "lm"), (1420, 116, 848), (80, 1016, 40), (930, 1016, 38, "rm")),
-    "quadrado": ((48, 92, 88), (66, 176, 470, 210), (36, 440, 506, 150), (48, 690, 50, "lm"), (808, 164, 752), (48, 978, 34), (48, 1022, 34, "lm")),
+RESUMO = {  # título, placar (x, y, largura), números, comparação, título do mapa, mesa (centro x, topo, altura), marca, legenda
+    "vertical": ((60, 104, 100), (78, 176, 924), (40, 436, 1000, 150), (78, 614, 924, 94), (540, 930, 46, "mm"), (540, 1072, 722), (60, 1872, 38), (1020, 1872, 36, "rm")),
+    "horizontal": ((80, 116, 108), (98, 196, 800), (80, 424, 836, 164), (98, 626, 800, 92), None, (1420, 116, 848), (80, 1022, 38), (916, 1022, 36, "rm")),
+    "quadrado": ((48, 88, 78), (62, 146, 470), (40, 356, 514, 130), (48, 540, 498, 100), None, (808, 150, 760), (48, 968, 34), (48, 1016, 32, "lm")),
 }
 RESUMO["transmissao"] = RESUMO["horizontal"]
 SEGUNDOS_ATE_CIMA = 1.0                               # a câmera leva este tempo para subir até a vista de cima
+CAINDO = (0.9, 2.8)                                   # quando o primeiro quique do jogo cai no mapa, e em quanto tempo caem todos
 
 
-@lru_cache(2)
-def fundo_do_resumo(W, H, cx, cy):
-    yy, xx = np.mgrid[0:H:8, 0:W:8].astype(np.float32)
-    perto = np.exp(-(((xx - cx) / 760) ** 2 + ((yy - cy) / 760) ** 2))[..., None]
-    base = cv2.resize(np.float32(PISO) * 0.78 + np.float32((14, 21, 46)) * perto, (W, H), interpolation=cv2.INTER_CUBIC)
-    base += np.random.default_rng(5).normal(0, 1.0, (H, W, 1)).astype(np.float32)
-    return np.clip(base, 0, 255).astype(np.uint8)
+def comparar(tela, regiao, linhas, s):
+    """Os dois lado a lado: uma barra de cada um, saindo do meio. `linhas`: (o quê, eu, o outro); `s`: segundos desde o começo."""
+    x, y, larg, passo = regiao
+    tam, meio = round(passo * 0.54), x + larg / 2
+    livre, letra = larg / 2 - tam * 1.9, round(passo * 0.36)
+    while letra > 20 and max(largura(l[0], letra, False) for l in linhas) > larg * 0.76:
+        letra -= 1
+    for i, (rotulo, *valores) in enumerate(linhas):
+        cresce, topo = freando((s - 0.35 - i * 0.14) / 0.8), y + i * passo
+        texto(tela, (meio, topo + passo * 0.24), rotulo, letra, CLARO, forte=False, forca=min(1, cresce * 2))
+        for lado, (valor, cor) in enumerate(zip(valores, (EU, OUTRO))):
+            fim, ganha = x + larg * lado, valor >= max(valores)
+            texto(tela, (fim, topo + passo * 0.5), str(round(valor * cresce)), tam, cor, ancora="rm" if lado else "lm", forca=min(1, cresce * 2) * (1 if ganha else 0.72))
+            grossa = max(8, round(passo * 0.16))
+            tinta(tela, meio + 4 if lado else meio - 4 - livre, topo + passo * 0.6, placa(round(livre), grossa, grossa // 2), BRANCO, 0.12)
+            tudo = round(livre * valor / max(1, *valores) * cresce)
+            if tudo > grossa:
+                tinta(tela, meio + 4 if lado else meio - 4 - tudo, topo + passo * 0.6, placa(tudo, grossa, grossa // 2), cor, 1 if ganha else 0.6)
 
 
-def resumo(s, W, H, formato, titulo, linhas, com_pontos, numeros, calor, bolas, legenda):
-    """Um quadro do resumo, `s` segundos depois de ele começar. linhas[0] sou eu, embaixo na mesa.
-    `calor`: a grade já medida; `bolas`: em vez dela, os quiques numerados de um ponto só, (x, y, cor)."""
-    (tx, ty, tt), placar, lista, (mx, my, mt, onde), (cx, topo, alto), (rx, ry, rt), (lx, ly, lt, preso) = RESUMO[formato]
-    largo = round(alto * MESA_EM_PE)
-    tela = fundo_do_resumo(W, H, cx, topo + alto / 2).copy()
-    texto(tela, (tx, ty), titulo, tt, ancora="lm", maximo=placar[0] + placar[2] - tx)
-    placar_na_mesa(tela, placar, linhas, com_pontos)
+def resumo(s, W, H, formato, titulo, linhas, com_pontos, numeros, contra, quiques, bolas, legenda, fundo, dura):
+    """Um quadro do resumo, `s` segundos depois de ele começar. linhas[0] sou eu, embaixo na mesa. `numeros`: [(o quê, valor)];
+    `contra`: [(o quê, eu, o outro)]; `quiques`: (x, y) de todos, na ordem do jogo; `bolas`: em vez deles, os de um ponto só,
+    numerados, (x, y, cor); `fundo`: o cenario(); `dura`: quantos segundos ele fica na tela."""
+    (tx, ty, tt), (px, py, pl), lista, comparacao, mapa, (cx, topo, alto), (rx, ry, rt), (lx, ly, lt, preso) = RESUMO[formato]
+    largo, tela = round(alto * MESA_EM_PE), por_cenario(fundo, W, H, min(1.0, s / dura), 0.8)
+    texto(tela, (tx, ty), titulo, tt, ancora="lm", maximo=pl)
+    pa = round(pl * (0.24 if W != H else 0.31))
+    if not com_pontos:
+        pa //= 2 if W != H else 1
+        py += round(pl * 0.06)
+    placar_na_mesa(tela, (px, py, pl, pa // 2 * 2), linhas, com_pontos)
     conta = freando(s / 1.0)                       # os números sobem do zero
     contagens(tela, lista, [(r, (f"{v * conta:.1f}".replace(".", ",") if isinstance(v, float) else str(round(v * conta))), BRANCO) for r, v in numeros])
-    texto(tela, (mx, my), "Onde a bola quicou", mt, ancora=onde, maximo=lista[2])
-    texto(tela, (mx, my + mt), "Os números dão a ordem" if bolas else "Bola maior, mais quiques ali" if calor.any() else "Não deu para ver a bola neste vídeo", round(mt * 0.72), CLARO, ancora=onde, forte=False, maximo=lista[2])
+    comparar(tela, comparacao, contra, s)
+    if mapa:
+        mx, my, mt, onde = mapa
+        texto(tela, (mx, my), "Onde a bola quicou", mt, ancora=onde)
     # a mesa chega deitada, como no vídeo, e a câmera sobe até ficar em cima dela
     sobe, regiao = freando(s / SEGUNDOS_ATE_CIMA), (cx - largo / 2, topo, largo, alto)
     parada = Mesa(regiao, 180, 90, longe=5.2, escala=alto / COMP * 5.2, centro=(cx, topo + alto / 2))
     mesa = parada if sobe >= 1 else Mesa(regiao, 180 + 16 * (1 - sobe), 38 + 52 * sobe, longe=5.2, escala=parada.escala, centro=parada.centro)
     textura = riscar_tampo(largo)
+    caiu = len(quiques) * (s - CAINDO[0]) / CAINDO[1]  # o jogo inteiro passa de novo: cada quique cai no lugar em que caiu, na ordem
     if not bolas:
-        pintar_calor(textura, (0, 0, largo, alto), calor, solto=s - 0.35)
+        teto = teto_do_calor(medir_calor(quiques, 1.0))
+        pintar_calor(textura, (0, 0, largo, alto), medir_calor(quiques[:max(0, math.ceil(caiu))], teto))
         cv2.line(textura, (largo // 2, 8), (largo // 2, alto - 8), LINHA_MESA, 1)
     if sobe >= 1:
         sombra_da_mesa(tela, mesa)
@@ -801,19 +924,29 @@ def resumo(s, W, H, formato, titulo, linhas, com_pontos, numeros, calor, bolas, 
         por_rede(tela, mesa)
     else:
         por_mesa(tela, mesa, textura)
+    if not bolas and quiques and sobe > 0.9:
+        for n in range(max(0, math.ceil(caiu) - 60), min(len(quiques), math.ceil(caiu))):
+            desde = (caiu - n) / len(quiques) * CAINDO[1]
+            if 0 <= desde < 0.45:
+                x, y = (0.5 - quiques[n][1]) * COMP, (0.5 - quiques[n][0]) * LARG
+                linha(tela, mesa.roda(x, y, 0.04 + 0.2 * freando(desde / 0.45), lados=28), BRANCO, max(2, round(alto / 260)), 0.8 * (1 - desde / 0.45), True)
     if bolas:
         lugar = [((0.5 - y) * COMP, (0.5 - x) * LARG) for x, y, _ in bolas]
-        quando = lambda n: 0.45 + n * 0.11
         for n in range(1, len(bolas)):             # o caminho de um quique ao outro acende e se apaga: todos juntos viram um nó
-            k, some = freando((s - quando(n) + 0.11) / 0.11), 1 - (s - quando(n)) / 0.6
+            k, some = freando((s - quando_cai(n) + 0.11) / 0.11), 1 - (s - quando_cai(n)) / 0.6
             if k > 0 and some > 0:
                 a, b = np.float64(lugar[n - 1]), np.float64(lugar[n])
                 linha(tela, mesa.ver([(*a, 0), (*(a + (b - a) * k), 0)]), bolas[n][2], 3, 0.7 * min(1.0, some))
         for n, (x, y) in enumerate(lugar):
-            quique_na_mesa(tela, mesa, x, y, n + 1, bolas[n][2], s - quando(n), raio=0.071)
+            quique_na_mesa(tela, mesa, x, y, n + 1, bolas[n][2], s - quando_cai(n), raio=0.071)
     tam, nomes = round(alto * 0.05), macio((s - 0.5) / 0.4)
     texto(tela, (cx, topo - tam * 0.75 - alto * 0.032), linhas[1][0], tam, linhas[1][1], maximo=largo * 1.25, forca=nomes)
     texto(tela, (cx, topo + alto + tam * 0.75 + alto * 0.032), linhas[0][0], tam, linhas[0][1], maximo=largo * 1.25, forca=nomes)
     marca(tela, rx, ry, rt)
     texto(tela, (lx, ly), legenda, lt, CLARO, ancora=preso, forte=False, maximo=lista[2] * 0.62 if preso == "rm" else lista[2])
     return tela
+
+
+def quando_cai(n):
+    """Em que segundo do resumo aparece o quique de número n de um ponto só."""
+    return 0.6 + n * 0.14

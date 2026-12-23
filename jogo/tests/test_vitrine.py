@@ -16,7 +16,7 @@ from .apoio import Caso
 class Vitrine(Caso):
     def setUp(self):
         super().setUp()
-        self.ana = self.conta("ana@teste.com", "Ana")
+        self.ana = self.conta("ana@teste.com", "Ana", is_staff=True)
         self.filme = self.video(self.partida(self.ana, "Pedro Secreto"), "pronto")
 
     def escolher(self, dono=None):
@@ -87,8 +87,10 @@ class Vitrine(Caso):
         listras = np.zeros((180, 320, 3), np.uint8)
         listras[:, ::4] = listras[:, 1::4] = 255
         grava = cv2.VideoWriter(str(de / "clip.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), 20, (320, 180))
-        for _ in range(80):
-            grava.write(listras)
+        for q in range(80):
+            quadro = listras.copy()
+            quadro[40:160, 20:80] = np.roll(listras, q, 1)[40:160, 20:80]      # só o jogador se mexe
+            grava.write(quadro)
         grava.release()
         quique = lambda q, lado: {"quadro": q, "x": 0.6 + lado * 1.4, "y": 0.5, "lado": lado, "visto": True}
         (de / "pontos.json").write_text(json.dumps({"fps": 20, "posicoes": {str(q): [100 + q, 90] for q in range(80)}, "pontos": [
@@ -97,12 +99,11 @@ class Vitrine(Caso):
         (de / "mesa.json").write_text(json.dumps({"pontos": [[120, 100], [130, 80], [190, 80], [200, 100], [160, 80], [160, 100]]}))
         (de / "jogadores.json").write_text(json.dumps({str(q): {"ESQUERDA": {"caixa": [20, 40, 80, 160]}} for q in range(80)}))
 
-        def silhueta(quadro, caixas):
-            m = np.zeros(quadro.shape[:2], np.float32)
-            for a, b, c, d in caixas:
-                m[b:d, a:c] = 1
-            return [m]
-        with mock.patch.object(vitrine, "silhuetas", silhueta):
+        def recortar(quadro, caixa, *_):
+            (a, b, c, d), dele = caixa, np.zeros(quadro.shape[:2], np.float32)
+            dele[b:d, a:c + 200] = 1                          # pegou também quem está parado atrás
+            return dele, dele * 0
+        with mock.patch.object(vitrine, "recortar", recortar):
             call_command("vitrine", str(self.filme.pk)[:8], stdout=StringIO())
         dados = json.loads(b"".join(self.abrir("rali.json").streaming_content))
         self.assertEqual((dados["golpes"], [q["t"] for q in dados["quiques"]]), ([0.7, 1.2], [0.8, 1.0]))      # começa 0,7 s antes do rali
@@ -112,3 +113,7 @@ class Vitrine(Caso):
         self.assertGreater(capa[60:140, 35:65].std(), 60)      # o jogador continua nítido
         self.assertLess(capa[60:140, 230:300].std(), 25)       # em volta, as listras viram um borrão
         self.assertEqual(arquivos.de_quem_e_a_vitrine(), str(self.filme.pk))
+        self.ana.is_staff = False
+        self.ana.save()
+        with self.assertRaises(CommandError):                  # vídeo de quem só usa o sistema nunca vai para a página aberta
+            call_command("vitrine", str(self.filme.pk))

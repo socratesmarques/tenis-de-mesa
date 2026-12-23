@@ -23,7 +23,8 @@ class Command(BaseCommand):
         self.stdout.write("Pronto: já está na página inicial.")
 
     def achar(self, video):
-        achado = next((v for v in Video.objects.filter(situacao="pronto") if video and str(v.pk).startswith(video)), None)
+        # só da conta que cuida do sistema: às outras pessoas a página de privacidade promete que ninguém mais vê
+        achado = next((v for v in Video.objects.filter(situacao="pronto", partida__dono__is_staff=True) if video and str(v.pk).startswith(video)), None)
         if not achado or not all(achado.tem(n) for n in ("pontos.json", "clip.mp4", "jogadores.json")):
-            raise CommandError("Não achei esse vídeo pronto e com os pontos separados.")
+            raise CommandError("Não achei esse vídeo na conta que cuida do sistema, pronto e com os pontos separados.")
         return achado

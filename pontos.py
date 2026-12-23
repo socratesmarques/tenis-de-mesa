@@ -285,12 +285,12 @@ def parou_na_rede(camera, pos, vistos, fps, h, batida, v, sigma):
 
 
 def fim_do_ponto(camera, pos, fps, q, limite, sigma):
-    """O que aconteceu depois do último quique. Quem perdeu é quem estava desse lado, a não ser que a devolução dele
-    tenha caído na mesa sem ninguém ver. Devolve (quadro do golpe ou None, como terminou, a bola caiu do outro lado?, certeza)."""
+    """O que aconteceu depois do último quique. Quem perdeu é quem estava desse lado: se a devolução
+    dele tivesse caído na mesa, haveria mais um quique. Devolve (quadro do golpe ou None, como terminou, certeza)."""
     vistos = [f for f in range(int(np.ceil(q["quadro"])), int(min(limite, q["quadro"] + 1.3 * fps)) + 1) if f in pos]
     vistos = [f for i, f in enumerate(vistos) if i == 0 or f - vistos[i - 1] <= 0.35 * fps or all(b - a <= 0.35 * fps for a, b in zip(vistos[:i], vistos[1:i + 1]))]
     if len(vistos) < 3:
-        return None, None, False, 0.3                      # a bola sumiu logo: não dá para saber como acabou
+        return None, None, 0.3                      # a bola sumiu logo: não dá para saber como acabou
     p0, volta = do_quique(q), 1 if q["lado"] == 0 else -1
     perto = [f for f in vistos if f <= q["quadro"] + 0.6 * fps]
     sem_golpe = saindo(camera, pos, perto, fps, q, sigma)[0]
@@ -307,13 +307,13 @@ def fim_do_ponto(camera, pos, fps, q, limite, sigma):
     fim = min(vistos[-1] - 1, q["quadro"] + 0.9 * fps)
     ini = q["quadro"] + 0.04 * fps
     if fim <= ini:
-        return None, None, False, 0.3
+        return None, None, 0.3
     h = melhor_instante(lambda h: separar(h)[0], ini, fim, fps)
     erro, batida, v, ef, depois = separar(h)
     if len(depois) < 2 or sem_golpe - erro < 15 or v[0] * volta < 0.5:
-        return None, "nao_alcancou", False, 0.8 if sem_golpe < 3 * len(perto) else 0.5
+        return None, "nao_alcancou", 0.8 if sem_golpe < 3 * len(perto) else 0.5
     if parou_na_rede(camera, pos, [f for f in vistos if f > h], fps, h, batida, v, sigma):
-        return h, "rede", False, 0.85
+        return h, "rede", 0.85
     s = np.arange(0, 2.5, 0.01)
     # a devolução: passa pela rede? cai onde? Refaz a conta com toda a bola vista até a hora em que ela chegaria embaixo
     for _ in range(3):
@@ -324,18 +324,18 @@ def fim_do_ponto(camera, pos, fps, q, limite, sigma):
     X = onde_esta(batida, v, ef, s)
     na_rede = np.argmax((X[:, 0] - COMP / 2) * volta > 0) if ((X[:, 0] - COMP / 2) * volta > 0).any() else None
     if na_rede is not None and X[na_rede, 2] < 0.13:
-        return h, "rede", False, 0.8 if X[na_rede, 2] < 0.05 else 0.6
+        return h, "rede", 0.8 if X[na_rede, 2] < 0.05 else 0.6
     desce = np.nonzero((X[:, 2] < RAIO) & (s > 0.05))[0]
     if len(desce):
         x, y = X[desce[0], :2]
         no_outro_lado = (x - COMP / 2) * volta > 0.1 and -0.03 < x < COMP + 0.03 and -0.03 < y < LARG + 0.03
         if no_outro_lado:
-            return h, None, True, 0.35                     # parece que caiu na mesa e ninguém viu o quique
+            return h, "fora", 0.5                          # pela conta cairia na mesa, mas quase todo quique é visto: deve ter passado raspando
         borda = max(-x, x - COMP, -y, y - LARG)
         if (x - COMP / 2) * volta <= 0:
-            return h, "rede" if X[:desce[0], 2].max() < 0.5 else "fora", False, 0.6         # nem chegou do outro lado
-        return h, "fora", False, 0.8 if borda > 0.25 else 0.5
-    return h, "fora", False, 0.5
+            return h, "rede" if X[:desce[0], 2].max() < 0.5 else "fora", 0.6         # nem chegou do outro lado
+        return h, "fora", 0.8 if borda > 0.25 else 0.5
+    return h, "fora", 0.5
 
 
 def vista_do_jogador(camera, q):
@@ -386,10 +386,9 @@ def achar_pontos(candidatas, camera, fps, cortes=()):
         ultimo = quiques[-1]
         limite = correntes[n + 1][0]["quadro"] - 0.5 * fps if n + 1 < len(correntes) else np.inf
         limite = min([limite] + [c - 1 for c in cortes if c > ultimo["quadro"]])
-        golpe, como, caiu, certeza = (None, "rede", False, 0.7) if bateu_na_rede else fim_do_ponto(camera, pos, fps, ultimo, limite, sigma)
+        golpe, como, certeza = (None, "rede", 0.7) if bateu_na_rede else fim_do_ponto(camera, pos, fps, ultimo, limite, sigma)
         if golpe is not None:
             batidas.append([golpe, ultimo["lado"]])
-        perdeu = 1 - ultimo["lado"] if caiu else ultimo["lado"]
         nota = float(np.clip(ultimo["nota"], 0, 1))
         vistos = [f for f in pos if ultimo["quadro"] <= f <= min(limite, ultimo["quadro"] + 0.6 * fps)]
         pontos.append({"ini": max(0, round(batidas[0][0])), "fim": round(max([ultimo["quadro"], *vistos])),
@@ -397,7 +396,7 @@ def achar_pontos(candidatas, camera, fps, cortes=()):
                        "batidas": [[round(b), l] for b, l in batidas],
                        "quiques": [{"quadro": round(q["quadro"]), "x": q["x"], "y": q["y"], "lado": q["lado"], "visto": not q.get("escondido"),
                                     **vista_do_jogador(camera, q)} for q in quiques],
-                       "perdeu": perdeu, "como": como, "certeza": round(certeza * (0.5 + 0.5 * nota), 2)})
+                       "perdeu": ultimo["lado"], "como": como, "certeza": round(certeza * (0.5 + 0.5 * nota), 2)})
     return pos, pontos
 
 

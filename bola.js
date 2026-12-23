@@ -104,20 +104,33 @@ async function seguir(id) {
   decod.configure({codec: "avc1.64001F", optimizeForLatency: true});
   const tela = new OffscreenCanvas(L, A), g = tela.getContext("2d", {willReadFrequently: true});
   const posicoes = {}, inicio = performance.now();
-  let n = 0;
+  let n = 0, novas = {};
+  // partida longa: a cada 300 quadros guarda no servidor; se a página fechou, recomeça dali com o mesmo resultado
+  const antes = await fetch(url("bola_parcial", {id})).then(r => r.ok ? r.json() : null).catch(() => null);
+  const feito = antes ? antes.feito : 0;
+  if (antes) Object.assign(posicoes, antes.posicoes);
+  let salvo = feito;
+  const guardar = async () => {
+    const r = await fetch(url("bola_parcial", {id}), {method: "POST", headers: {"X-Rali": "1"},
+                          body: JSON.stringify({de: salvo, feito: n, posicoes: novas})}).catch(() => null);
+    if (r && r.ok) { salvo = n; novas = {}; }                  // se falhou, vai junto na próxima vez
+  };
 
   async function processar(q) {
+    if (n < feito - N) { n++; q.close(); return; }             // já feito, e longe do ponto de retomada
     g.drawImage(q, 0, 0, L, A);
     q.close();
     const px = g.getImageData(0, 0, L, A).data;
-    if (n === 0) for (let k = 1; k <= N; k++) planos(px, entrada.subarray(QUADRO * k, QUADRO * (k + 1)));
+    if (n === Math.max(0, feito - N)) for (let k = 1; k <= N; k++) planos(px, entrada.subarray(QUADRO * k, QUADRO * (k + 1)));
     else {
       entrada.copyWithin(QUADRO, QUADRO * 2);
       planos(px, entrada.subarray(QUADRO * N));
     }
+    if (n < feito) { n++; return; }                            // só enche a janela de 4 quadros
     const bola = acharBola(await calcular(ort, sessao, entrada));
-    if (bola) posicoes[n] = [+(bola[0] * info.largura / L).toFixed(2), +(bola[1] * info.altura / A).toFixed(2)];
+    if (bola) posicoes[n] = novas[n] = [+(bola[0] * info.largura / L).toFixed(2), +(bola[1] * info.altura / A).toFixed(2)];
     if (++n % 5 === 0) postMessage({tipo: "progresso", feito: n, total: info.quadros});
+    if (antes && n % 300 === 0) await guardar();
   }
   let t = 0;
   for await (const b of quadrosH264((await pedir(url("bola_video", {id}))).body)) {

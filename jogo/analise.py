@@ -20,6 +20,8 @@ from .trabalho import navegador_pronto, por_na_fila
 
 ARQUIVOS = {"bola_info": ("bola_info.json", "application/json"), "bola_fundo": ("fundo.raw", "application/octet-stream"),
             "bola_video": ("bola.h264", "application/octet-stream")}
+PROGRAMAS = ("bola.js", "placa.js")
+DO_MODELO = {"modelo": navegador.MODELO, "pesos": navegador.PESOS, "prova": navegador.PROVA}
 
 
 def pede_bola(video):
@@ -30,15 +32,15 @@ def pede_bola(video):
 
 def fixo(request, caminho, tipo, gzip=False):
     r = arquivos.enviar(request, settings.AQUI / caminho, tipo)
-    r["Cache-Control"] = "no-cache" if str(caminho).endswith("bola.js") else "private, max-age=2592000"
+    r["Cache-Control"] = "no-cache" if caminho in PROGRAMAS else "private, max-age=2592000"
     if gzip:
         r["Content-Encoding"] = "gzip"
     return r
 
 
 @login_required
-def programa(request):
-    return fixo(request, "bola.js", "text/javascript; charset=utf-8")
+def programa(request, nome):
+    return fixo(request, nome, "text/javascript; charset=utf-8")
 
 
 @login_required
@@ -77,10 +79,10 @@ def guardar_parcial(video, corpo):
 @csrf_exempt
 @login_required
 def dados(request, rota):
-    if request.method == "GET" and rota in ("modelo", "prova"):
+    if request.method == "GET" and rota in DO_MODELO:
         if not navegador_pronto():
             raise Http404
-        return fixo(request, navegador.MODELO if rota == "modelo" else navegador.PROVA, "application/octet-stream")
+        return fixo(request, DO_MODELO[rota], "application/octet-stream")
     try:
         video = get_object_or_404(Video, pk=request.GET.get("id", ""), partida__dono=request.user)
     except (ValueError, ValidationError):

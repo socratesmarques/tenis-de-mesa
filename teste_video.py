@@ -159,7 +159,7 @@ class ModeloEnxuto(NaPasta):
         import onnx
         import torch
         from onnx.reference import ReferenceEvaluator
-        from navegador import enxugar
+        from navegador import enxugar, so_os_pesos
 
         class Mini(torch.nn.Module):
             def __init__(self):
@@ -189,6 +189,10 @@ class ModeloEnxuto(NaPasta):
         onnx.checker.check_model(leve)
         self.assertNotIn("Resize", {n.op_type for n in leve.graph.node})
         self.assertLess(np.abs(rodar(leve) - certo).max(), 2e-6)
+        # e o que o placa.js lê: os mesmos filtros, inteiros, na ordem em que a conta passa por eles
+        esperado = b"".join(p.detach().numpy().astype(tipo).tobytes() for c in (mini.a, mini.b, mini.c, mini.d)
+                            for p, tipo in ((c.weight, np.float16), (c.bias, np.float32)))
+        self.assertEqual(so_os_pesos(leve), esperado)
 
 
 if __name__ == "__main__":

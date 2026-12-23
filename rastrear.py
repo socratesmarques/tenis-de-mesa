@@ -130,7 +130,7 @@ def main():
     ap.add_argument("--pasta")
     ap.add_argument("--nome1", default="")
     ap.add_argument("--nome2", default="")
-    ap.add_argument("--eu", type=int, choices=[1, 2], help="qual dos dois aparece em primeiro, em amarelo")
+    ap.add_argument("--eu", type=int, choices=[1, 2], help="qual dos dois aparece em primeiro, em dourado")
     ap.add_argument("--troca-em", type=int, help="a partir de quantos pontos os dois podem ter trocado de lado: com mais do que isso, o vídeo sai sem nomes")
     ap.add_argument("--legenda", default="", help="frase da abertura, ex.: Set 1, 23 de dezembro")
     ap.add_argument("--pontos", help="antes do rali, ex.: 10-9")

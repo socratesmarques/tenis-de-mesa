@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw
 import arte
-from arte import AMARELO, BOLA, BRANCO, MENTA, PISO, TINTA, contagens, fonte, texto
+from arte import BOLA, BRANCO, EU, OUTRO, PISO, TINTA, contagens, fonte, texto
 from estabilizar import em_paralelo
 from eventos import detectar, ralis as separar_ralis
 
@@ -60,12 +60,12 @@ def brilho_rastro(q, pontos):
     for i in range(1, len(pontos)):
         a, b, k = pontos[i - 1][0], pontos[i][0], pontos[i][1]
         cv2.line(camada, (int(a[0] / 4), int(a[1] / 4)), (int(b[0] / 4), int(b[1] / 4)),
-                 (int(30 * k), int(140 * k), int(255 * k)), max(1, int(5 * k * w / 1920)), cv2.LINE_AA)
+                 (0, int(165 * k), int(255 * k)), max(1, int(5 * k * w / 1920)), cv2.LINE_AA)
     halo = cv2.resize(cv2.GaussianBlur(camada, (0, 0), 3), (w, h))
     q = cv2.addWeighted(q, 1.0, halo, 1.6, 0)
     for i in range(1, len(pontos)):
         a, b, k = pontos[i - 1][0], pontos[i][0], pontos[i][1]
-        cv2.line(q, tuple(map(int, a)), tuple(map(int, b)), (int(140 * k), 200, 255),
+        cv2.line(q, tuple(map(int, a)), tuple(map(int, b)), (int(110 * k), 205, 255),
                  max(1, int(6 * k * w / 1920)), cv2.LINE_AA)
     return q
 
@@ -316,9 +316,9 @@ def main():
     todos_quiques = [q for r in dentro for q in r["quiques"] if q in onde]
     if any(r.get("set") != ralis[0].get("set") for r in ralis):      # mais de um set: quem saca é o que a imagem mostrou em cada ponto
         saques = [LADOS[r["saca"] ^ trocado[n]] if "saca" in r and tem_placar else None for n, r in enumerate(ralis)] + [None]
-    eu = LADOS.index(P["eu"]) if P.get("eu") in LADOS else 0           # quem fica em cima no placar, embaixo na mesa e em amarelo
+    eu = LADOS.index(P["eu"]) if P.get("eu") in LADOS else 0           # quem fica em cima no placar, embaixo na mesa e em dourado
     ORDEM = (LADOS[eu], LADOS[1 - eu])
-    COR = {ORDEM[0]: AMARELO, ORDEM[1]: MENTA}
+    COR = {ORDEM[0]: EU, ORDEM[1]: OUTRO}
     girada = lambda n: bool(eu ^ trocado[n])                          # estou na ponta de lá da imagem neste ponto?
     base = Image.new("RGB", (W, H), PISO)
 
@@ -385,7 +385,7 @@ def main():
         q = brilho_rastro(q, rastro)
         escala_px = largura / 1920
         if bola:
-            cv2.circle(q, tuple(map(int, bola)), max(5, int(16 * escala_px)), (0, 165, 255), 3, cv2.LINE_AA)
+            cv2.circle(q, tuple(map(int, bola)), max(5, int(16 * escala_px)), (0, 176, 255), 3, cv2.LINE_AA)
         for m in quiques:
             if m in pos and 0 <= f - m < 14:
                 k = (18 + 4 * (f - m)) * escala_px

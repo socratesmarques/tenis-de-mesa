@@ -202,6 +202,12 @@ class Fila(Caso, TransactionTestCase):
             Video.objects.update(situacao="fila")
             self.assertEqual(self.analisar(f"import sys; print('=== Uma etapa'); sys.exit({codigo})").situacao, situacao)
 
+    def test_sem_espaco_em_disco_nem_comeca(self):
+        with self.settings(FOLGA_DISCO=1 << 60):
+            filme = self.analisar("raise SystemExit(0)")
+        self.assertEqual(filme.situacao, "erro")
+        self.assertIn("Libere espaço", filme.aviso)
+
     def test_bola_que_chega_na_hora_de_sair_nao_prende_o_video(self):
         (self.filme.pasta / "bola.json").write_text("{}")
         self.assertEqual(self.analisar("import sys; sys.exit(4)").situacao, "fila")

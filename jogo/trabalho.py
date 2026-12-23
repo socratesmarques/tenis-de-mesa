@@ -2,6 +2,7 @@
 Roda num processo só, separado do site (python manage.py trabalhador)."""
 import json
 import os
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -104,6 +105,10 @@ def olhar(video):
 
 
 def analisar(video):
+    if shutil.disk_usage(settings.VIDEOS).free < settings.FOLGA_DISCO:         # o disco cheio derrubaria o computador inteiro
+        Video.objects.filter(pk=video.pk).update(situacao="erro", aviso=(
+            f"Faltam {settings.FOLGA_DISCO >> 30} GB livres no computador para analisar com segurança. Libere espaço e continue."))
+        return
     Video.objects.filter(pk=video.pk).update(situacao="rodando", etapa="Começando", feito=0, total=0)
     codigo, linhas, tempos = rodar(video, comando(video))
     video = Video.objects.filter(pk=video.pk).first()

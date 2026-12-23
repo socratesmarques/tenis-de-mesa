@@ -25,7 +25,7 @@ class Command(BaseCommand):
             settings.ALLOWED_HOSTS.append(ip)
         call_command("migrate", verbosity=0)
         try:
-            servidor = waitress.create_server(application, host="0.0.0.0" if rede or settings.NO_SITE else "127.0.0.1",
+            servidor = waitress.create_server(application, host="0.0.0.0" if rede else "127.0.0.1",
                                               port=porta, threads=8, ident=None)
         except OSError:
             sys.exit(f"A porta {porta} já está em uso. O programa já está aberto? Senão, tente --porta {porta + 1}.")

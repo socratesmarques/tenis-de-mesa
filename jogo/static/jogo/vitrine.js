@@ -1,5 +1,4 @@
 // O rali da página inicial: por cima do vídeo, o que a análise viu nele. Sem vídeo escolhido, desenha também a mesa.
-// As silhuetas dos jogadores são recortadas do próprio quadro, para eles passarem na frente do título.
 const vitrine = document.querySelector("[data-rali]");
 const OURO = "255,176,0", CLARO = "246,244,241", RASTRO = .5;
 
@@ -29,14 +28,13 @@ async function ligar(caixa) {
     dy = (A - rali.altura * escala) * py;
     c.setTransform(fino * escala, 0, 0, fino * escala, fino * dx, fino * dy);
   }
-  const caminho = pontos => { c.beginPath(); for (let k = 0; k < pontos.length; k += 2) c.lineTo(pontos[k], pontos[k + 1]); c.closePath(); };
 
   function mesa() {
     const [a, b, d, e, r1, r2] = rali.mesa, perna = (p, h) => { c.beginPath(); c.moveTo(...p); c.lineTo(p[0], p[1] + h); c.stroke(); };
-    c.strokeStyle = "#33416a"; c.lineWidth = 5;
+    c.strokeStyle = "#7a7a7a"; c.lineWidth = 5;
     perna([a[0] - 24, a[1] + 8], 150); perna([e[0] + 26, e[1] + 8], 140); perna([b[0] - 14, b[1] + 8], 100);
     c.beginPath(); for (const p of [a, b, d, e]) c.lineTo(...p); c.closePath();
-    c.fillStyle = "#22346a"; c.fill();
+    c.fillStyle = "#26386e"; c.fill();
     c.strokeStyle = `rgb(${CLARO})`; c.lineWidth = 4; c.lineJoin = "round"; c.stroke();
     const meio = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
     c.lineWidth = 1.5; c.beginPath(); c.moveTo(...meio(a, b)); c.lineTo(...meio(d, e)); c.stroke();
@@ -46,10 +44,7 @@ async function ligar(caixa) {
 
   function desenhar(t) {
     c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, tela.width, tela.height); c.restore();
-    if (video) {
-      const quem = rali.pessoas[Math.min(rali.pessoas.length - 1, Math.round(t * rali.fps))] || [];
-      for (const p of quem) { c.save(); caminho(p); c.clip(); c.drawImage(video, 0, 0, rali.largura, rali.altura); c.restore(); }
-    } else mesa();
+    if (!video) mesa();
     for (const q of rali.quiques) {                    // o anel que se abre onde a bola quicou
       const s = t - q.t, onde = rali.bola.find(b => b[0] >= q.t - .001);
       if (s < 0 || s > .7 || !onde) continue;
@@ -89,7 +84,7 @@ async function ligar(caixa) {
     if (sim) { guardado = agora(); video?.pause(); }
     else { comeco = performance.now() - guardado * 1000; video?.play().catch(() => {}); }
     andando = !sim;
-    pausa.setAttribute("aria-label", sim ? "Tocar o vídeo de fundo" : "Pausar o vídeo de fundo");
+    pausa.setAttribute("aria-label", sim ? "Tocar o vídeo" : "Pausar o vídeo");
     pausa.classList.toggle("parada", sim);
     if (!sim && !video?.requestVideoFrameCallback) seguir();
   }

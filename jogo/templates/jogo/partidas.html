@@ -13,9 +13,8 @@
 {{ calor|json_script:"calor" }}
 {% if treino %}<a class="faixa-do-treino" href="{% url 'treino' %}"><span><b>{% if treino.acabou %}A semana de treino acabou{% else %}Treino da semana{% endif %}</b>{{ treino.nome }}</span><span class="dias-de-treino" role="img" aria-label="{{ treino.feitos }} de {{ treino.sessoes }} dias treinados">{% for feita in treino.bolas %}<i{% if feita %} class="feita"{% endif %}></i>{% endfor %}</span></a>
 {% elif frente.zona %}<a class="faixa-do-treino" href="{% url 'treino' %}"><span><b>Treinar esse ponto fraco</b>Um exercício para esta semana, e a conta de quanto mudou depois</span></a>{% endif %}
-<section class="historico">
-  <div class="cabeca"><div><h2>Minhas partidas</h2><p>{{ contas.partidas }} partida{{ contas.partidas|pluralize }}, {{ contas.vitorias }} vitória{{ contas.vitorias|pluralize }} e {{ contas.derrotas }} derrota{{ contas.derrotas|pluralize }}.</p></div>
-  <a class="botao so-celular" href="{% url 'nova_partida' %}">Nova partida</a></div>
+<section class="historico largo">
+  <div class="cabeca"><div><h2>Minhas partidas</h2><p>{{ contas.partidas }} partida{{ contas.partidas|pluralize }}, {{ contas.vitorias }} vitória{{ contas.vitorias|pluralize }} e {{ contas.derrotas }} derrota{{ contas.derrotas|pluralize }}.</p></div></div>
   {% if partidas|length > 3 %}<div class="peneira-rapida" id="peneira" hidden>
     <div class="abas" role="group" aria-label="Quais partidas"><button type="button" aria-pressed="true" data-so="">Todas</button><button type="button" aria-pressed="false" data-so="vitoria">Vitórias</button><button type="button" aria-pressed="false" data-so="derrota">Derrotas</button><button type="button" aria-pressed="false" data-so="video">Com vídeo</button></div>
     <input type="search" id="procurar" placeholder="Procurar adversário" aria-label="Procurar adversário ou local"></div>{% endif %}

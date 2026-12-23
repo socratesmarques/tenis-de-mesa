@@ -17,7 +17,7 @@ function abrirPalco(tela, calmo) {
       pouco.getContext("2d").drawImage(img, 0, 0, 16, 9);
       d.imageSmoothingQuality = "high";
       d.drawImage(pouco, -W * .06, -H * .06, W * 1.12, H * 1.12);
-      d.fillStyle = "rgba(17,27,52,.62)";
+      d.fillStyle = "rgba(29,29,31,.62)";
       d.fillRect(0, 0, W, H);
     }
     d.drawImage(img, lugar.x, lugar.y, lugar.w, lugar.h);
@@ -57,11 +57,11 @@ function abrirPalco(tela, calmo) {
   function montarMesa() {
     const fundo = camada(), rede = camada(), d = fundo.getContext("2d"), r = rede.getContext("2d");
     const luz = d.createRadialGradient(tela.width / 2, tela.height * .5, 0, tela.width / 2, tela.height * .5, tela.width * .6);
-    luz.addColorStop(0, "#1e2c58"); luz.addColorStop(1, "#0d152b");
+    luz.addColorStop(0, "#2a2a2c"); luz.addColorStop(1, "#1d1d1f");
     d.fillStyle = luz; d.fillRect(0, 0, tela.width, tela.height);
     const cantos = [[-MEIA, -LADO, 0], [MEIA, -LADO, 0], [MEIA, LADO, 0], [-MEIA, LADO, 0]];
     d.save(); d.shadowColor = "rgba(3,6,16,.75)"; d.shadowBlur = 46 * k; d.shadowOffsetY = 26 * k;
-    caminho(d, cantos); d.closePath(); d.fillStyle = "#22326a"; d.fill(); d.restore();
+    caminho(d, cantos); d.closePath(); d.fillStyle = "#26386e"; d.fill(); d.restore();
     d.fillStyle = `rgba(${PAPEL},.13)`;
     for (let i = 1; i < 22; i++) for (let j = 1; j < 12; j++) { const [x, y, e] = ver([-MEIA + COMP * i / 22, -LADO + 2 * LADO * j / 12, 0]); d.beginPath(); d.arc(x, y, e * .008, 0, 7); d.fill(); }
     d.strokeStyle = `rgb(${PAPEL})`; d.lineWidth = 4 * k; d.lineJoin = "round";

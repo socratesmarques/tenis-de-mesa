@@ -1,6 +1,7 @@
 {% extends "jogo/base.html" %}{% load static %}
 {% block titulo %}Raquete{% endblock %}
 {% block corpo %}tela-raquete{% endblock %}
+{% block barra_do_lugar %}{% endblock %}
 {% block conteudo %}
 <div id="raquete" aria-busy="true" data-guardar="{% url 'guardar_raquete' %}" data-perfil="{% url 'perfil' %}" data-trabalhador="{% static 'jogo/raquete-busca.js' %}"><p class="abrindo">Abrindo o montador.</p></div>
 <noscript><p class="recado">O montador precisa de JavaScript ligado no navegador.</p></noscript>

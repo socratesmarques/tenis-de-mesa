@@ -1,0 +1,425 @@
+"""Do caminho da bola aos pontos do jogo: onde quicou, quem bateu, quem sacou e quem ficou sem devolver.
+Usa a câmera em metros (trajeto.py): antes e depois de um quique a bola voa caindo pela gravidade, e o quique é o
+único lugar em que os dois voos se encontram na altura da mesa. Isso vale para qualquer ângulo de câmera."""
+import json
+import os
+from bisect import bisect_left
+from concurrent.futures import ProcessPoolExecutor
+import cv2
+import numpy as np
+from trajeto import COMP, LARG, Camera, escolher
+
+G, RAIO, ARRASTO = 9.81, 0.02, 0.12       # gravidade, raio da bola (m) e freio do ar (1/m)
+
+# O que se espera de uma bola de tênis de mesa: (pesos das incógnitas, valor, folga). Segura o ajuste quando a câmera não
+# deixa ver a distância; medida boa vence esta expectativa.
+#   quique: x y | vx vy vz antes | vx vy vz depois
+QUIQUE = [([1, 0, 0, 0, 0, 0, 0, 0], COMP / 2, 1.0), ([0, 1, 0, 0, 0, 0, 0, 0], LARG / 2, 0.6),
+          ([0, 0, 1, 0, 0, 0, 0, 0], 0, 8.0), ([0, 0, 0, 1, 0, 0, 0, 0], 0, 2.5), ([0, 0, 0, 0, 1, 0, 0, 0], -2.5, 1.2),
+          ([0, 0, 0, 0, 0.88, 0, 0, 1], 0, 0.5),        # a mesa devolve cerca de 88% da velocidade da queda
+          ([0, 0, -0.85, 0, 0, 1, 0, 0], 0, 1.5), ([0, 0, 0, -0.9, 0, 0, 1, 0], 0, 0.8)]      # e a bola segue em frente
+#   livre: x y z | vx vy vz | efeito
+LIVRE = [([1, 0, 0, 0, 0, 0, 0], COMP / 2, 2.0), ([0, 1, 0, 0, 0, 0, 0], LARG / 2, 0.8), ([0, 0, 1, 0, 0, 0, 0], 0.3, 0.4),
+         ([0, 0, 0, 1, 0, 0, 0], 0, 8.0), ([0, 0, 0, 0, 1, 0, 0], 0, 2.5), ([0, 0, 0, 0, 0, 1, 0], 0, 3.0),
+         ([0, 0, 0, 0, 0, 0, 1], 0, 4.0)]
+QUIQUE, LIVRE = ((np.float64([l for l, _, s in e]) / np.float64([[s] for *_, s in e]), np.float64([v / s for _, v, s in e]))
+                 for e in (QUIQUE, LIVRE))
+
+
+def voo(camera, quadros, pos, fps, centro, sigma, quique):
+    """Ajusta o voo aos quadros. quique: dois voos que se encontram na mesa no quadro `centro`; senão, um voo só.
+    Devolve (erro, incógnitas): erro é a soma dos desvios ao quadrado, cada um com teto."""
+    M, m = camera.K @ camera.R, (camera.K @ camera.t).ravel()
+    s = (np.float64(quadros) - centro) / fps
+    uv, antes, n = np.float64([pos[f] for f in quadros]), s < 0, len(quadros)
+    P, alvo = QUIQUE if quique else LIVRE
+    B, fixo = np.zeros((n, 3, P.shape[1])), np.zeros((n, 3))
+    if quique:
+        B[:, 0, 0] = B[:, 1, 1] = 1
+        for k in range(3):
+            B[antes, k, 2 + k], B[~antes, k, 5 + k] = s[antes], s[~antes]
+        fixo[:, 2] = RAIO
+    else:
+        for k in range(3):
+            B[:, k, k], B[:, k, 3 + k] = 1, s
+        B[:, 2, 6] = s * s / 2
+    fixo[:, 2] -= G * s * s / 2
+    L = np.concatenate([M[0] - uv[:, :1] * M[2], M[1] - uv[:, 1:] * M[2]])      # cada quadro dá duas equações
+    d = np.concatenate([uv[:, 0] * m[2] - m[0], uv[:, 1] * m[2] - m[1]])
+    A = np.einsum("ik,ikj->ij", L, np.concatenate([B, B]))
+    prof = np.full(n, (np.float64([COMP / 2, LARG / 2, 0]) @ M.T + m)[2])
+    peso, freio = np.ones(n), np.zeros((n, 3))
+    for _ in range(4):
+        w = np.concatenate([peso / (prof * sigma)] * 2)
+        base = fixo + freio
+        A2 = np.vstack([A * w[:, None], P])
+        b2 = np.concatenate([(d - (L * np.concatenate([base, base])).sum(1)) * w, alvo])
+        x = np.linalg.solve(A2.T @ A2, A2.T @ b2)
+        p = (np.einsum("ikj,j->ik", B, x) + base) @ M.T + m
+        prof = np.maximum(p[:, 2], 0.2)
+        r = np.hypot(*(p[:, :2] / prof[:, None] - uv).T) / sigma
+        peso = np.sqrt(np.minimum(1, 2 / np.maximum(r, 1e-6)))                  # quadro muito fora pesa menos
+        v = np.where(antes[:, None], x[2:5], x[5:8]) if quique else np.broadcast_to(x[3:6], (n, 3))
+        freio = -ARRASTO * np.minimum(np.linalg.norm(v, axis=1), 25)[:, None] * v * (s * s / 2)[:, None]
+    return float(np.minimum(r * r, 12).sum() + ((P @ x - alvo) ** 2).sum()), x
+
+
+def notas_de_quique(pos, camera, fps):
+    """Os quiques prováveis. Cada quadro é uma conta à parte: num vídeo longo, vários processadores dividem o trabalho."""
+    quadros, obras = sorted(pos), min(4, (os.cpu_count() or 2) // 2)
+    if len(quadros) < 1500 or obras < 2:
+        return notas_dos_quadros(quadros, pos, camera, fps)
+    partes = [quadros[i:i + 300] for i in range(0, len(quadros), 300)]
+    with ProcessPoolExecutor(obras) as varios:
+        achados = []
+        for n, parte in enumerate(varios.map(notas_dos_quadros, partes, [{f: pos[f] for f in range(p[0] - round(fps), p[-1] + round(fps)) if f in pos} for p in partes],
+                                             [camera] * len(partes), [fps] * len(partes))):
+            achados += parte
+            print(f"progresso {n + 1}/{len(partes)}", flush=True)
+    return achados
+
+
+def notas_dos_quadros(quadros, pos, camera, fps, janelas=(0.17, 0.10)):
+    """Para cada quadro em que a bola passa sobre a mesa na imagem: quanto o quique explica melhor que um voo só.
+    A janela curta serve quando o golpe vem logo antes ou logo depois."""
+    plano = np.linalg.inv(camera.K @ np.column_stack([camera.R[:, 0], camera.R[:, 1], camera.R[:, 2] * RAIO + camera.t.ravel()]))
+    sigma = 0.8 * camera.largura / 512                     # precisão do modelo: menos de um pixel do mapa dele
+    mesa = np.float32(camera.ver([[0, 0, RAIO], [COMP, 0, RAIO], [COMP, LARG, RAIO], [0, LARG, RAIO]]))
+    achados = []
+    for f in quadros:
+        if cv2.pointPolygonTest(mesa, (float(pos[f][0]), float(pos[f][1])), True) < -5 * sigma:
+            continue
+        melhor = None
+        for k in sorted({max(3, round(j * fps)) for j in janelas}):
+            perto = [g for g in range(f - k, f + k + 1) if g in pos]
+            if sum(g < f for g in perto) < 2 or sum(g > f for g in perto) < 2:
+                continue
+            livre, _ = voo(camera, perto, pos, fps, f, sigma, False)
+            if livre < 4:                                  # o voo está liso: nada aconteceu aqui
+                continue
+            for c in np.arange(f - 0.5, f + 0.51, 0.25):
+                erro, v = voo(camera, perto, pos, fps, c, sigma, True)
+                ganho, erro = (livre - erro) / 2, erro / len(perto)
+                nota = min(1.0, ganho / 20) * np.exp(-max(0.0, erro - 2) / 6)
+                if v[4] < -0.3 and v[7] > 0.2 and (melhor is None or nota > melhor["nota"]):
+                    melhor = {"quadro": float(c), "x": float(v[0]), "y": float(v[1]), "antes": v[2:5], "depois": v[5:8], "erro": erro, "ganho": ganho, "nota": nota}
+        if melhor and melhor["nota"] > 0.1 and -0.6 < melhor["x"] < COMP + 0.6 and -0.3 < melhor["y"] < LARG + 0.3:
+            melhor["lado"] = 0 if melhor["x"] < COMP / 2 else 1
+            melhor["chega"] = (melhor["antes"][0] < 0) == (melhor["lado"] == 0)      # vai para o fundo do lado em que caiu
+            if abs(melhor["x"] - COMP / 2) < 0.2:          # rente à rede: quase sempre é bola que bateu nela e caiu
+                melhor["nota"] *= 0.3
+            achados.append(melhor)
+    return achados
+
+
+def ligar(notas, pos, fps, cortes=()):
+    """Junta os quiques em pontos pela regra do jogo e devolve a lista de pontos, cada um uma lista de quiques.
+    Troca de bola: um quique de cada lado, sempre chegando. Saque: primeiro no lado de quem sacou, indo para a rede."""
+    notas = sorted(notas, key=lambda q: q["quadro"])
+    quadros = sorted(pos)
+    visto = lambda a, b: (bisect_left(quadros, b) - bisect_left(quadros, a)) / (b - a)      # em que parte do tempo a bola apareceu
+    fim, passado = [], (0.0, None)                         # melhor soma até aqui e de onde veio
+    melhores = []                                          # (quadro, soma, índice) dos melhores finais, para começar outro ponto
+    for i, q in enumerate(notas):
+        antes = (0.0, None)
+        for t, soma, j in melhores:
+            if soma > antes[0] and (t <= q["quadro"] - 0.7 * fps or any(t < c <= q["quadro"] for c in cortes)):
+                antes = soma, j
+        # começar um ponto: com o saque é natural; já no meio da troca custa mais
+        opcoes = [(antes[0] - (1.0 if q["chega"] else 0.7), ("comeco", antes[1]))]
+        for j in range(i - 1, -1, -1):
+            r = notas[j]
+            dt = (q["quadro"] - r["quadro"]) / fps
+            if dt > 2.4 or any(r["quadro"] < c <= q["quadro"] for c in cortes):
+                break
+            if not q["chega"]:
+                continue
+            if r["lado"] != q["lado"]:
+                if r["chega"] and 0.25 <= dt <= 2.2:
+                    opcoes.append((fim[j][0], ("troca", j)))
+                elif not r["chega"] and 0.12 <= dt <= 0.9 and fim[j][1][0] == "comeco":
+                    opcoes.append((fim[j][0], ("saque", j)))
+            elif r["chega"] and 0.7 <= dt <= 2.4 and visto(r["quadro"], q["quadro"]) > 0.4:      # um quique que ninguém viu, no outro lado
+                opcoes.append((fim[j][0] - 0.6, ("escondido", j)))
+        soma, como = max(opcoes, key=lambda o: o[0])
+        fim.append((soma + q["nota"] - 0.3, como))
+        if fim[i][0] > passado[0]:
+            passado = fim[i][0], i
+            melhores.append((q["quadro"], fim[i][0], i))
+    pontos, i = [], passado[1]
+    while i is not None:
+        ponto = []
+        while True:
+            como, j = fim[i][1]
+            ponto.append({**notas[i], "como": como})
+            i = j
+            if como == "comeco":
+                break
+        pontos.append(ponto[::-1])
+    return pontos[::-1]
+
+
+def arco(camera, pos, quadros, fps, c, p0, v0, folga, sigma):
+    """O voo que passa por `p0` (metros) no quadro `c`, ajustado aos `quadros`. `v0` e `folga`: a velocidade esperada ali.
+    Devolve (erro, velocidade, efeito)."""
+    v, efeito = np.float64(v0), 0.0
+    if not quadros:
+        return 0.0, v, efeito
+    M, m = camera.K @ camera.R, (camera.K @ camera.t).ravel()
+    s = (np.float64(quadros) - c) / fps
+    uv, peso, n = np.float64([pos[f] for f in quadros]), np.ones(len(s)), len(s)
+    P = np.diag([*(1 / np.float64(folga)), 1 / 4])                             # efeito da bola: até uns 4 m/s2
+    B = np.zeros((n, 3, 4))
+    for k in range(3):
+        B[:, k, k] = s
+    B[:, 2, 3] = s * s / 2
+    L = np.concatenate([M[0] - uv[:, :1] * M[2], M[1] - uv[:, 1:] * M[2]])
+    A = np.einsum("ik,ikj->ij", L, np.concatenate([B, B]))
+    d = np.concatenate([uv[:, 0] * m[2] - m[0], uv[:, 1] * m[2] - m[1]])
+    for _ in range(3):
+        base = reto(p0, v, s)
+        prof = np.maximum(((np.einsum("ikj,j->ik", B, np.append(v, efeito)) + base) @ M.T + m)[:, 2], 0.2)
+        w = np.concatenate([peso / (prof * sigma)] * 2)
+        A2 = np.vstack([A * w[:, None], P])
+        b2 = np.concatenate([(d - (L * np.concatenate([base, base])).sum(1)) * w, P @ np.append(v0, 0)])
+        x = np.linalg.solve(A2.T @ A2, A2.T @ b2)
+        v, efeito = x[:3], float(x[3])
+        r = np.hypot(*(camera.ver(np.einsum("ikj,j->ik", B, x) + base) - uv).T) / sigma
+        peso = np.sqrt(np.minimum(1, 2 / np.maximum(r, 1e-6)))
+    return float(np.minimum(r * r, 16).sum()), v, efeito
+
+
+def reto(p0, v, s):
+    """Onde a gravidade e o ar levam a bola que saiu de p0, sem contar o andar da própria velocidade."""
+    base = np.zeros((len(s), 3)) + p0
+    base[:, 2] -= G * s * s / 2
+    return base - ARRASTO * min(np.linalg.norm(v), 25) * v * (s * s / 2)[:, None]
+
+
+def onde_esta(p0, v, efeito, s):
+    s = np.atleast_1d(np.float64(s))
+    X = reto(p0, v, s) + np.outer(s, v)
+    X[:, 2] += efeito * s * s / 2
+    return X
+
+
+def do_quique(q):
+    return [q["x"], q["y"], RAIO]
+
+
+PRESO = (3.0, 1.5, 1.5)                   # quanto a velocidade medida no quique ainda pode mudar com o voo inteiro
+SOLTO = (15.0, 5.0, 8.0)                  # depois de uma raquetada, quase tudo pode
+
+
+def saindo(camera, pos, quadros, fps, q, sigma):
+    return arco(camera, pos, quadros, fps, q["quadro"], do_quique(q), q["depois"], PRESO, sigma)
+
+
+def chegando(camera, pos, quadros, fps, q, sigma):
+    return arco(camera, pos, quadros, fps, q["quadro"], do_quique(q), q["antes"], PRESO, sigma)
+
+
+def melhor_instante(custo, ini, fim, fps):
+    """O instante de menor custo entre ini e fim: primeiro a passos largos, depois quadro a quadro."""
+    passo = max(1.0, 0.04 * fps)
+    h = min(np.arange(ini, fim + 1e-6, passo), key=custo)
+    if passo > 1.5:
+        h = min(np.arange(max(ini, h - passo), min(fim, h + passo) + 1e-6, 1.0), key=custo)
+    return float(h)
+
+
+def achar_golpe(camera, pos, fps, a, b, sigma):
+    """O quadro do golpe entre dois quiques: onde deixa de valer o voo que saiu de `a` e passa a valer o que chega em `b`."""
+    ini, fim = a["quadro"] + 0.04 * fps, b["quadro"] - 0.08 * fps
+    if fim <= ini:
+        return (a["quadro"] + b["quadro"]) / 2
+    vistos = [f for f in range(int(np.ceil(a["quadro"])), int(b["quadro"]) + 1) if f in pos]
+    h = melhor_instante(lambda h: saindo(camera, pos, [f for f in vistos if f <= h], fps, a, sigma)[0]
+                        + chegando(camera, pos, [f for f in vistos if f > h], fps, b, sigma)[0], ini, fim, fps)
+    # sem ver a bola na hora do golpe, fica no meio do sumiço
+    antes, depois = max([f for f in vistos if f <= h], default=h), min([f for f in vistos if f > h], default=h)
+    return (antes + depois) / 2 if depois > antes else h
+
+
+def achar_saque(camera, pos, fps, q, sigma):
+    """O quadro em que o sacador bateu: até onde, para trás, a bola segue o voo que chega no primeiro quique."""
+    vistos = [f for f in range(int(q["quadro"] - 0.4 * fps), int(np.ceil(q["quadro"]))) if f in pos and f < q["quadro"]]
+    p0, h = do_quique(q), q["quadro"] - 0.05 * fps
+    for f in reversed(vistos):
+        x = onde_esta(p0, q["antes"], 0, (f - q["quadro"]) / fps)
+        if np.hypot(*(camera.ver(x)[0] - pos[f])) > 6 * sigma:
+            break
+        h = f
+    return float(max(h, q["quadro"] - 0.3 * fps))
+
+
+def quique_escondido(camera, pos, fps, a, b, sigma):
+    """Entre `a` e `b`, dois quiques seguidos do mesmo lado, houve um que ninguém viu no outro. Procura o lugar mais provável
+    olhando só para a bola que chegava ou só para a que saía."""
+    lado, melhor = 1 - a["lado"], None
+    for c in np.arange(a["quadro"] + 0.25 * fps, b["quadro"] - 0.25 * fps + 1e-6, max(0.5, 0.02 * fps)):
+        antes = [f for f in range(int(c - 0.25 * fps), int(np.ceil(c))) if f in pos and f < c and f > a["quadro"] + 0.1 * fps]
+        depois = [f for f in range(int(c) + 1, int(c + 0.17 * fps) + 1) if f in pos]
+        for grupo in (antes, antes + depois, depois):
+            if len(grupo) < 2:
+                continue
+            erro, v = voo(camera, grupo, pos, fps, c, sigma, True)
+            x, y = float(v[0]), float(v[1])
+            if not ((-0.05 < x < COMP / 2 if lado == 0 else COMP / 2 < x < COMP + 0.05) and -0.05 < y < LARG + 0.05 and (v[2] < 0) == (lado == 0)):
+                continue
+            saldo = 6 * len(grupo) - erro
+            if melhor is None or saldo > melhor[0]:
+                melhor = saldo, {"quadro": float(c), "x": x, "y": y, "antes": v[2:5], "depois": v[5:8], "lado": lado, "chega": True,
+                                 "nota": 0.3, "como": "troca", "escondido": True}
+    return melhor[1] if melhor else None
+
+
+def parou_na_rede(camera, pos, vistos, fps, h, batida, v, sigma):
+    """Depois do golpe em `h`, a bola vinha num voo e de repente saiu dele junto à rede?"""
+    for n in range(2, min(len(vistos) - 1, round(0.6 * fps))):
+        _, va, ef = arco(camera, pos, vistos[:n], fps, h, batida, v, SOLTO, sigma)
+        X = onde_esta(batida, va, ef, (np.float64(vistos[n:n + 2]) - h) / fps)
+        if (np.hypot(*(camera.ver(X) - np.float64([pos[f] for f in vistos[n:n + 2]])).T) > (7 * sigma, 9 * sigma)).all():
+            return abs(X[0, 0] - COMP / 2) < 0.45 and X[0, 2] < 0.5
+    return False
+
+
+def fim_do_ponto(camera, pos, fps, q, limite, sigma):
+    """O que aconteceu depois do último quique. Quem perdeu é quem estava desse lado, a não ser que a devolução dele
+    tenha caído na mesa sem ninguém ver. Devolve (quadro do golpe ou None, como terminou, a bola caiu do outro lado?, certeza)."""
+    vistos = [f for f in range(int(np.ceil(q["quadro"])), int(min(limite, q["quadro"] + 1.3 * fps)) + 1) if f in pos]
+    vistos = [f for i, f in enumerate(vistos) if i == 0 or f - vistos[i - 1] <= 0.35 * fps or all(b - a <= 0.35 * fps for a, b in zip(vistos[:i], vistos[1:i + 1]))]
+    if len(vistos) < 3:
+        return None, None, False, 0.3                      # a bola sumiu logo: não dá para saber como acabou
+    p0, volta = do_quique(q), 1 if q["lado"] == 0 else -1
+    perto = [f for f in vistos if f <= q["quadro"] + 0.6 * fps]
+    sem_golpe = saindo(camera, pos, perto, fps, q, sigma)[0]
+
+    def separar(h):
+        antes = [f for f in vistos if f <= h]
+        erro, v, ef = saindo(camera, pos, antes, fps, q, sigma)
+        s = (h - q["quadro"]) / fps
+        batida = onde_esta(p0, v, ef, s)[0]
+        depois = [f for f in vistos if h < f <= h + 0.3 * fps]
+        erro2, v2, ef2 = arco(camera, pos, depois, fps, h, batida, [volta * 5, 0, 1], SOLTO, sigma)
+        return erro + erro2 + sum(16 for f in perto if f > h + 0.3 * fps), batida, v2, ef2, depois
+
+    fim = min(vistos[-1] - 1, q["quadro"] + 0.9 * fps)
+    ini = q["quadro"] + 0.04 * fps
+    if fim <= ini:
+        return None, None, False, 0.3
+    h = melhor_instante(lambda h: separar(h)[0], ini, fim, fps)
+    erro, batida, v, ef, depois = separar(h)
+    if len(depois) < 2 or sem_golpe - erro < 15 or v[0] * volta < 0.5:
+        return None, "nao_alcancou", False, 0.8 if sem_golpe < 3 * len(perto) else 0.5
+    if parou_na_rede(camera, pos, [f for f in vistos if f > h], fps, h, batida, v, sigma):
+        return h, "rede", False, 0.85
+    s = np.arange(0, 2.5, 0.01)
+    # a devolução: passa pela rede? cai onde? Refaz a conta com toda a bola vista até a hora em que ela chegaria embaixo
+    for _ in range(3):
+        X = onde_esta(batida, v, ef, s)
+        desce = np.nonzero((X[:, 2] < RAIO) & (s > 0.05))[0]
+        ate = h + (s[desce[0]] if len(desce) else 1.0) * fps
+        _, v, ef = arco(camera, pos, [f for f in vistos if h < f <= max(ate, h + 0.12 * fps)], fps, h, batida, [volta * 5, 0, 1], SOLTO, sigma)
+    X = onde_esta(batida, v, ef, s)
+    na_rede = np.argmax((X[:, 0] - COMP / 2) * volta > 0) if ((X[:, 0] - COMP / 2) * volta > 0).any() else None
+    if na_rede is not None and X[na_rede, 2] < 0.13:
+        return h, "rede", False, 0.8 if X[na_rede, 2] < 0.05 else 0.6
+    desce = np.nonzero((X[:, 2] < RAIO) & (s > 0.05))[0]
+    if len(desce):
+        x, y = X[desce[0], :2]
+        no_outro_lado = (x - COMP / 2) * volta > 0.1 and -0.03 < x < COMP + 0.03 and -0.03 < y < LARG + 0.03
+        if no_outro_lado:
+            return h, None, True, 0.35                     # parece que caiu na mesa e ninguém viu o quique
+        borda = max(-x, x - COMP, -y, y - LARG)
+        if (x - COMP / 2) * volta <= 0:
+            return h, "rede" if X[:desce[0], 2].max() < 0.5 else "fora", False, 0.6         # nem chegou do outro lado
+        return h, "fora", False, 0.8 if borda > 0.25 else 0.5
+    return h, "fora", False, 0.5
+
+
+def vista_do_jogador(camera, q):
+    """O quique visto por quem joga daquele lado: u vai de 0 (esquerda dele) a 1 (direita); v, de 0 (rede) a 1 (fundo)."""
+    if q["x"] is None:
+        return {"u": None, "v": None}
+    esquerda = np.clip(q["y"] / LARG, 0, 1)                # y = 0 é a esquerda de quem está no lado 0?
+    if np.linalg.det(camera.R) > 0:                        # não: nesta vista a largura foi contada ao contrário
+        esquerda = 1 - esquerda
+    return {"u": round(float(esquerda if q["lado"] == 0 else 1 - esquerda), 3),
+            "v": round(float(np.clip(abs(q["x"] - COMP / 2) / (COMP / 2), 0, 1)), 3)}
+
+
+def achar_pontos(candidatas, camera, fps, cortes=()):
+    """Tudo junto. Devolve (posições escolhidas, pontos). Lado 0 é a ponta da mesa em x = 0 (perto da câmera, ou à esquerda).
+    Cada ponto: ini, fim, saca, batidas [[quadro, lado]], quiques [{quadro, x, y, u, v, lado, visto}], perdeu, como, certeza."""
+    pos = escolher(candidatas, camera, fps, cortes)
+    sigma = 0.8 * camera.largura / 512
+    pontos, correntes = [], ligar(notas_de_quique(pos, camera, fps), pos, fps, cortes)
+    correntes = [c for c in correntes if len(c) >= 3 or any(q["como"] == "saque" for q in c)]
+    for n, corrente in enumerate(correntes):
+        quiques, batidas = [], []
+        for q in corrente:
+            if q["como"] == "escondido":
+                achado = quique_escondido(camera, pos, fps, quiques[-1], q, sigma)
+                meio = achado or {"quadro": (quiques[-1]["quadro"] + q["quadro"]) / 2, "x": None, "y": None, "lado": 1 - q["lado"], "escondido": True}
+                if achado:
+                    batidas += [[achar_golpe(camera, pos, fps, quiques[-1], achado, sigma), quiques[-1]["lado"]],
+                                [achar_golpe(camera, pos, fps, achado, q, sigma), achado["lado"]]]
+                else:
+                    batidas += [[(quiques[-1]["quadro"] * 3 + q["quadro"]) / 4, q["lado"]], [(quiques[-1]["quadro"] + q["quadro"] * 3) / 4, 1 - q["lado"]]]
+                quiques.append(meio)
+            elif q["como"] == "troca":
+                batidas.append([achar_golpe(camera, pos, fps, quiques[-1], q, sigma), quiques[-1]["lado"]])
+            elif q["como"] == "comeco" and not q["chega"]:
+                batidas.append([achar_saque(camera, pos, fps, q, sigma), q["lado"]])
+            quiques.append(q)
+        # o último "quique" perto da rede pode ser só a bola que bateu nela e caiu
+        bateu_na_rede = False
+        if len(quiques) > 1 and corrente[-1]["como"] == "troca" and abs(quiques[-1]["x"] - COMP / 2) < 0.6:
+            meio = [f for f in range(int(batidas[-1][0]) + 2, int(quiques[-1]["quadro"])) if f in pos]
+            if len(meio) >= 3 and chegando(camera, pos, meio, fps, quiques[-1], sigma)[0] > 5 * len(meio):
+                bateu_na_rede = True
+                quiques.pop()
+        saque_visto = not corrente[0]["chega"]
+        if not saque_visto:                                # o começo não foi visto: quem bateu a primeira bola vista foi o outro lado
+            batidas.insert(0, [max(0.0, quiques[0]["quadro"] - 0.3 * fps), 1 - quiques[0]["lado"]])
+        ultimo = quiques[-1]
+        limite = correntes[n + 1][0]["quadro"] - 0.5 * fps if n + 1 < len(correntes) else np.inf
+        limite = min([limite] + [c - 1 for c in cortes if c > ultimo["quadro"]])
+        golpe, como, caiu, certeza = (None, "rede", False, 0.7) if bateu_na_rede else fim_do_ponto(camera, pos, fps, ultimo, limite, sigma)
+        if golpe is not None:
+            batidas.append([golpe, ultimo["lado"]])
+        perdeu = 1 - ultimo["lado"] if caiu else ultimo["lado"]
+        nota = float(np.clip(ultimo["nota"], 0, 1))
+        vistos = [f for f in pos if ultimo["quadro"] <= f <= min(limite, ultimo["quadro"] + 0.6 * fps)]
+        pontos.append({"ini": max(0, round(batidas[0][0])), "fim": round(max([ultimo["quadro"], *vistos])),
+                       "saca": corrente[0]["lado"] if saque_visto else None,
+                       "batidas": [[round(b), l] for b, l in batidas],
+                       "quiques": [{"quadro": round(q["quadro"]), "x": q["x"], "y": q["y"], "lado": q["lado"], "visto": not q.get("escondido"),
+                                    **vista_do_jogador(camera, q)} for q in quiques],
+                       "perdeu": perdeu, "como": como, "certeza": round(certeza * (0.5 + 0.5 * nota), 2)})
+    return pos, pontos
+
+
+def main():
+    """Na pasta do vídeo: lê bola.json e mesa.json e grava pontos.json."""
+    with open("bola.json") as f:
+        bola = json.load(f)
+    with open("mesa.json") as f:
+        mesa = json.load(f)
+    cortes = []
+    if os.path.isfile("clip.json"):
+        with open("clip.json") as f:
+            cortes = json.load(f).get("cortes", [])
+    cap = cv2.VideoCapture("clip.mp4")
+    fps, largura, altura = cap.get(cv2.CAP_PROP_FPS) or 30, int(cap.get(3)), int(cap.get(4))
+    camera = Camera(mesa["pontos"], largura, altura)
+    pos, pontos = achar_pontos({int(k): v for k, v in bola["candidatas"].items()}, camera, fps, cortes)
+    with open("pontos.json.part", "w") as f:
+        json.dump({"fps": fps, "posicoes": pos, "pontos": pontos}, f)
+    os.replace("pontos.json.part", "pontos.json")
+    print(f"{len(pontos)} ponto(s) encontrado(s).")
+
+
+if __name__ == "__main__":
+    main()

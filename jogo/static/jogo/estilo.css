@@ -9,7 +9,7 @@
 .noite,.topo,.placar,.confronto,.marcador .grade,.mesao,.duas-mesas .mesao,.vitrine,.fecho,#soltar,.travessia{--tinta:var(--papel);--suave:#b4bccf;--fio:var(--marca);--dois:var(--papel);--foco:var(--ouro);--poste:var(--papel)}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
-body{margin:0;background:var(--papel);color:var(--tinta);font:400 17px/1.5 var(--texto);min-height:100vh}
+body{margin:0;background:var(--papel);color:var(--tinta);font:400 17px/1.5 var(--texto);min-height:100vh;display:flex;flex-direction:column}
 h1,h2,h3,p,ul,ol,figure,fieldset{margin:0;padding:0}
 ul,ol{list-style:none}
 h1,h2{font-family:var(--titulo);font-weight:600;text-wrap:balance;overflow-wrap:anywhere}
@@ -45,10 +45,10 @@ h1 a{color:inherit;text-decoration-thickness:4px;text-underline-offset:.12em}
 .retrato:hover span,.retrato:hover img,.retrato[aria-current] span,.retrato[aria-current] img{box-shadow:0 0 0 2px var(--marinho),0 0 0 4px var(--ouro)}
 .retrato em{font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .conta{position:absolute;left:26px;top:-5px;background:var(--ouro);color:var(--marinho);min-width:21px;padding:0 5px;border-radius:11px;font-size:13px;line-height:21px;text-align:center}
-main{max-width:1160px;margin:0 auto;padding:36px 20px 96px}
+main{flex:1 0 auto;width:100%;max-width:1160px;margin:0 auto;padding:36px 20px 96px}
 @media (max-width:959px){
   main{padding:26px 16px 64px}
-  .dentro main{padding-bottom:128px}
+  .dentro .rodape{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
   .topo{padding:11px 16px}
   .topo .nova,.retrato em{display:none}
   .menu{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;background:var(--marinho);padding:0 4px env(safe-area-inset-bottom)}
@@ -74,6 +74,15 @@ main{max-width:1160px;margin:0 auto;padding:36px 20px 96px}
   ::view-transition-group(bola){animation-duration:.42s;animation-timing-function:cubic-bezier(.3,0,.3,1)}
   ::view-transition-old(root),::view-transition-new(root){animation-duration:.16s}
 }
+
+/* o rodapé: o desenho é o do SIENA, com as cores daqui */
+.rodape{flex:none;background:var(--marinho);color:var(--papel);--foco:var(--ouro);font-size:15px;container-type:inline-size;border-top:1px solid var(--marca)}
+.rodape>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;max-width:1160px;margin:0 auto;padding:20px 44px}
+.rodape p{color:#b4bccf}.rodape a{color:var(--papel);text-decoration-thickness:1px;text-underline-offset:3px}.rodape a:hover{color:var(--ouro)}
+.do-lab{display:flex;align-items:center;gap:20px;padding-right:28px}.do-lab a{flex:none;display:grid;place-items:center;min-width:44px;min-height:44px}.do-lab img{display:block;width:43px;height:auto}
+.creditos{border-left:1px solid rgba(246,244,241,.28);padding-left:32px;min-width:0}.creditos strong{font-weight:700}.creditos nav{margin-top:6px}
+@container (max-width:650px){.rodape>div{grid-template-columns:minmax(0,1fr);gap:16px;padding:24px 20px}.do-lab{padding-right:0;gap:14px}.creditos{border-left:0;border-top:1px solid rgba(246,244,241,.28);padding:16px 0 0}}
+@media print{.rodape{display:none}}
 
 /* botões: um só desenho. Cheio é o que a tela espera de você; o contorno é o resto */
 button,.botao{display:block;width:100%;border:0;border-radius:999px;padding:13px 24px;font:600 17px/1.35 var(--texto);background:var(--ouro);color:var(--marinho);cursor:pointer;text-align:center;text-decoration:none;margin-top:16px;transition:background .15s,box-shadow .15s}

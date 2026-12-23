@@ -124,7 +124,7 @@ def main(entrada, saida):
     for n, (i, m) in enumerate(em_paralelo(lambda x: (x[0], alinhamento(x[1])), quadros(entrada, set(usados)))):
         matrizes[i] = m
         if n % 30 == 0:
-            print(f"progresso {n}/{len(usados)}", flush=True)
+            print(f"progresso {n}/{2 * len(usados)}", flush=True)       # a outra metade é a gravação
     trechos = sequencias([matrizes[i] is not None for i in usados], max(10, int(fps_real)))
     if not trechos:
         sys.exit("Não achei um trecho contínuo com a mesma câmera")
@@ -135,7 +135,9 @@ def main(entrada, saida):
         escolhidos += usados[ini:fim]
     cantos = np.float32([[[0, 0], [w, 0], [w, h], [0, h]]])
     out = cv2.VideoWriter(saida, cv2.VideoWriter_fourcc(*"mp4v"), fps_real, (w, h))
-    for i, q in quadros(entrada, set(escolhidos)):
+    for n, (i, q) in enumerate(quadros(entrada, set(escolhidos))):
+        if n % 30 == 0:
+            print(f"progresso {len(usados) + n}/{2 * len(usados)}", flush=True)
         H = matrizes[i] if matrizes[i] is not None else H
         if np.abs(cv2.perspectiveTransform(cantos, H) - cantos).max() > 0.7:
             q = cv2.warpPerspective(q, H, (w, h), borderMode=cv2.BORDER_REPLICATE)

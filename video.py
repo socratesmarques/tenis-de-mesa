@@ -601,14 +601,15 @@ def main():
         p, s, _ = estado(n, depois)
         return [(nomes[l], COR[l], s[l], p[l], saques[n] == l) for l in ORDEM]
 
-    def enquadre(quanto, k):
-        """O pedaço da imagem que aparece. No jogo a câmera chega devagar, `quanto` de 0 a 1; no replay ela vai até perto da bola, `k` de 0 a 1."""
+    def enquadre(n, quanto, k):
+        """O pedaço da imagem que aparece no ponto `n`. No jogo a câmera chega devagar, `quanto` de 0 a 1; no replay ela vai até perto da
+        bola, `k` de 0 a 1."""
         if k is None:
             z, m = 1 + 0.05 * arte.macio(quanto), 0.0
         else:
             m = arte.macio(k * 1.25)
             z = 1.05 + 0.25 * m
-        l, h, (cx, cy) = lr / z, ar / z, perto_de(quanto) if k is not None else (0, 0)
+        l, h, (cx, cy) = lr / z, ar / z, perto_de(n) if k is not None else (0, 0)
         meio_x, meio_y, livre = x0 + lr / 2, y0 + ar / 2, (L["some"][0] / va if L["some"] else 1.0)       # no replay, o meio é o da parte que o painel não cobre
         return float(np.clip(meio_x + (cx - meio_x) * m - l / 2, x0, x0 + lr - l)), float(np.clip(meio_y + (cy - meio_y) * m - h * (0.5 + (livre / 2 - 0.5) * m), y0, y0 + ar - h)), l
 
@@ -629,7 +630,7 @@ def main():
         `k`: em que parte do replay está, de 0 a 1."""
         rali, caminho, t, replay = ralis[atual], caminhos[atual], f + parte, k is not None
         ini, fim = trecho[atual]
-        x1, y1, l1 = enquadre(atual if replay else (f - ini) / max(1, fim - ini), k)
+        x1, y1, l1 = enquadre(atual, (f - ini) / max(1, fim - ini), k)
         esc = vl / l1
         if formato != "transmissao":
             np.copyto(tela, base)

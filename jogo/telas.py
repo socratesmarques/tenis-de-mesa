@@ -5,20 +5,21 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import logout
 from django.contrib.auth.decorators import login_required, user_passes_test
-from django.db.models import Count, Prefetch
+from django.db.models import Count, F, Max, Prefetch
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from . import arquivos, copia
+from . import arquivos, copia, mapa
 from .formularios import FormAdversario, FormConvite, FormPartida, FormPerfil, FormVinculo
 from .models import Adversario, Conta, Convite, Partida, Ponto, Video, Vinculo
+from .telas_pontos import listar, por_set
 
 
 def apresentacao(request):
     if request.user.is_authenticated:
         return redirect("partidas")
-    return render(request, "jogo/apresentacao.html", {"primeira_conta": not Conta.objects.exists()})
+    return render(request, "jogo/apresentacao.html", {"primeira_conta": not Conta.objects.exists(), "exemplo": mapa.EXEMPLO})
 
 
 def privacidade(request):
@@ -123,7 +124,10 @@ def contas_de(partidas):
 def partidas(request):
     lista = list(minhas_partidas(request.user))
     pendentes = [v for p in lista for v in p.videos.all() if v.situacao not in ("pronto",)]
-    return render(request, "jogo/partidas.html", {"partidas": lista, "contas": contas_de(lista), "pendentes": pendentes})
+    perdi = mapa.montar(request.user, request.user.perfil.mao)["perdi"]
+    return render(request, "jogo/partidas.html", {
+        "partidas": lista, "contas": contas_de(lista), "pendentes": pendentes, "frente": perdi["manchete"], "calor": mapa.miniatura(perdi),
+        "com_video": any(v.situacao == "pronto" for p in lista for v in p.videos.all())})
 
 
 @login_required
@@ -134,14 +138,20 @@ def editar_partida(request, pk=None):
     if request.method == "POST" and form.is_valid():
         return redirect("partida", form.save().pk)
     return render(request, "jogo/editar_partida.html", {
-        "form": form, "partida": atual, "conhecidos": Adversario.objects.filter(dono=request.user)})
+        "form": form, "partida": atual,
+        "conhecidos": Adversario.objects.filter(dono=request.user).select_related("vinculo__para__perfil").annotate(ultima=Max("partidas__data")).order_by(F("ultima").desc(nulls_last=True), "nome")})
 
 
 @login_required
 def partida(request, pk):
     p = get_object_or_404(minhas_partidas(request.user), pk=pk)
+    mais = {}
+    if Ponto.objects.filter(video__partida=p, vale=True).exists():
+        perdi = mapa.montar(request.user, request.user.perfil.mao, partida=p)["perdi"]
+        prontos = [v for v in p.videos.all() if v.situacao == "pronto"]
+        mais = {"perdi": perdi, "calor": mapa.miniatura(perdi), "fitas": [(v, por_set(v, listar(v))) for v in prontos]}
     return render(request, "jogo/partida.html", {
-        "partida": p, "tem_mapa": Ponto.objects.filter(video__partida=p, vale=True).exists(), "limite": settings.LIMITE_VIDEO, "pedaco": settings.PEDACO, "formatos": Video.FORMATOS})
+        "partida": p, "filtro": f"partida={p.pk}", **mais, "limite": settings.LIMITE_VIDEO, "pedaco": settings.PEDACO, "formatos": Video.FORMATOS})
 
 
 @login_required
@@ -164,7 +174,9 @@ def evolucao(request):
     for p in lista:
         meus, dele = p.placar
         linha.append({"partida": p, "meus": meus, "dele": dele, "lista_meus": range(meus), "lista_dele": range(dele)})
-    return render(request, "jogo/evolucao.html", {"linha": linha[-24:], "todas": len(lista), "contas": contas_de(lista)})
+    return render(request, "jogo/evolucao.html", {
+        "linha": linha[-24:], "todas": len(lista), "contas": contas_de(lista), "mudanca": mapa.antes_e_agora(request.user, request.user.perfil.mao),
+        "minimo": mapa.MINIMO_PARA_CONCLUIR})
 
 
 # adversários
@@ -198,9 +210,13 @@ def adversario(request, pk):
             return redirect("adversario", pk)
         a.refresh_from_db()
     lista = list(minhas_partidas(request.user).filter(adversario=a))
+    perdi = mapa.montar(request.user, request.user.perfil.mao, contra=a)["perdi"]
+    dito = perdi["manchete"]["titulo"]
+    perdi["manchete"]["titulo"] = f"Contra {a}, {dito[0].lower()}{dito[1:]}"
     return render(request, "jogo/adversario.html", {
+        "perdi": perdi, "calor": mapa.miniatura(perdi), "filtro": f"contra={a.pk}",
         "adversario": a, "vinculo": getattr(a, "vinculo", None), "form": form, "form_vinculo": FormVinculo(),
-        "partidas": lista, "contas": contas_de(lista), "tem_mapa": Ponto.objects.filter(video__partida__adversario=a, vale=True).exists()})
+        "partidas": lista, "contas": contas_de(lista)})
 
 
 @login_required

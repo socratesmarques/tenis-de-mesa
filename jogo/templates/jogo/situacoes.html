@@ -1,0 +1,2 @@
+{# as 3 situações que mais custam pontos, cada uma abrindo os vídeos dela no mapa #}
+<ol class="situacoes">{% for s in lado.situacoes %}<li><a href="{% url 'mapa' %}?{{ filtro }}&amp;zona={{ s.zona }}"><b>{{ s.titulo }}</b><span>{{ s.n }} pontos, {{ s.pct }}% dos que você perdeu</span>{% if s.detalhe %}<small>{{ s.detalhe }}</small>{% endif %}</a></li>{% endfor %}</ol>

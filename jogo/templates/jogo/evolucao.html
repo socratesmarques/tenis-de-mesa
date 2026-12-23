@@ -1,4 +1,4 @@
-{% extends "jogo/base.html" %}
+{% extends "jogo/base.html" %}{% load static %}
 {% block titulo %}Evolução{% endblock %}
 {% block conteudo %}
 <h1>Evolução</h1>
@@ -12,6 +12,13 @@
 <div class="colunas" style="--n:{{ linha|length }}">{% for l in linha %}<a href="{% url 'partida' l.partida.pk %}" data-dica="{{ l.partida.data|date:'j M Y'|lower }}: {{ l.meus }} a {{ l.dele }} contra {{ l.partida.adversario }}" aria-label="{{ l.partida.data|date:'j \d\e F'|lower }}, {{ l.meus }} sets a {{ l.dele }} contra {{ l.partida.adversario }}"><span class="cima">{% for x in l.lista_meus %}<i></i>{% endfor %}</span><span class="baixo">{% for x in l.lista_dele %}<i></i>{% endfor %}</span></a>{% endfor %}</div>
 <div class="datas"><span>{{ linha.0.partida.data|date:"j M Y"|lower }}</span><span>{% with u=linha|last %}{{ u.partida.data|date:"j M Y"|lower }}{% endwith %}</span></div></figure>
 {% if todas > linha|length %}<p class="nota">As últimas {{ linha|length }} de {{ todas }} partidas.</p>{% endif %}
-<div class="folha"><h2>Somando tudo</h2>{% include "jogo/contas.html" with outro="Adversários" %}</div>
 {% endif %}
+{% if mudanca %}
+<section class="mudanca"><h2>{{ mudanca.titulo }}</h2><p class="chamada">{{ mudanca.texto }}</p>
+<div class="duas-mesas">{% for p in mudanca.partes %}<figure>{% include "jogo/mesao.html" with calor="calor-"|add:p.nome %}
+  <figcaption><b>{% if p.nome == 'antes' %}Antes{% else %}Agora{% endif %}</b> {{ p.partidas }} partida{{ p.partidas|pluralize }}, {{ p.total }} pontos perdidos. {% if p.de == p.ate %}{{ p.de|date:"j M Y"|lower }}{% else %}De {{ p.de|date:"j M Y"|lower }} a {{ p.ate|date:"j M Y"|lower }}{% endif %}</figcaption></figure>{% endfor %}</div></section>
+{{ mudanca.partes.0.calor|json_script:"calor-antes" }}{{ mudanca.partes.1.calor|json_script:"calor-agora" }}
+{% elif linha|length > 1 %}<section class="mudanca"><h2>Onde você perdia e onde perde agora</h2><p class="chamada">Aqui entram duas mesas lado a lado, as partidas antigas e as novas. Para comparar, cada lado precisa de {{ minimo }} pontos perdidos em vídeo.</p></section>{% endif %}
+{% if linha|length > 1 %}<section class="somando"><h2 class="secao">Somando tudo</h2>{% include "jogo/contas.html" with outro="Adversários" %}</section>{% endif %}
 {% endblock %}
+{% block programas %}{% if mudanca %}<script src="{% static 'jogo/mesao.js' %}" defer></script>{% endif %}{% endblock %}

@@ -85,10 +85,9 @@ if (caixa) {
   $("servidor").onclick = async () => { if (await pedir({qual: "bola_aqui"})) $("sem-placa").hidden = true; };
 
   function andar(feito, total) {
-    const t = document.querySelector(".travessia");
-    t.classList.toggle("sem", !total);
-    t.firstElementChild.style.left = total ? 100 * feito / total + "%" : "";
-    if (total) { $("barra").max = total; $("barra").value = feito; } else $("barra").removeAttribute("value");
+    if (total) { atravessar(feito / total); $("barra").max = total; $("barra").value = feito; return; }
+    document.querySelector(".travessia").classList.add("sem");
+    $("barra").removeAttribute("value");
   }
   function restante(etapa, feito, total) {
     if (!total) return "Pode levar alguns minutos.";
@@ -97,6 +96,13 @@ if (caixa) {
     if (feito === ritmo.feito) return "Calculando o tempo.";
     const s = (agora - ritmo.quando) / (feito - ritmo.feito) * (total - feito) / 1000;
     return `Faltam cerca de ${s < 90 ? Math.ceil(s) + " s" : s < 5400 ? Math.ceil(s / 60) + " min" : (s / 3600).toFixed(1).replace(".", ",") + " h"} nesta etapa.`;
+  }
+  // em que passo está: o que já foi, o de agora e o que falta
+  const PASSOS = ["Preparando o vídeo", "Seguindo a bola neste aparelho", "Analisando o jogo", "Separando os pontos", "Montando o vídeo", "Recortando os pontos"];
+  function marcarPassos(etapa) {
+    const agora = PASSOS.indexOf(etapa);
+    $("passos").hidden = agora < 0 && $("passos").hidden;
+    if (agora >= 0) [...$("passos").children].forEach((li, i) => { li.className = i < agora ? "feito" : i === agora ? "agora" : ""; li.toggleAttribute("aria-current", i === agora); });
   }
   const escrever = (onde, texto) => { if ($(onde).textContent !== texto) $(onde).textContent = texto; };
 
@@ -123,6 +129,7 @@ if (caixa) {
     } else {
       const [feito, total] = aqui ? bola.progresso || [0, 0] : [t.feito, t.total], etapa = aqui ? "Seguindo a bola neste aparelho" : t.etapa || "Preparando a bola";
       escrever("etapa", etapa);
+      marcarPassos(etapa);
       escrever("detalhe", restante(etapa, feito, total) + (aqui ? " Deixe esta página aberta. Se ela fechar, abra de novo para continuar de onde parou." : ""));
       andar(feito, total);
     }

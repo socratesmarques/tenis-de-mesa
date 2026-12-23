@@ -48,9 +48,10 @@
 {% if video.cantos %}<a class="botao fraco" href="?mesa=1">Conferir a mesa de novo</a>{% endif %}
 <a class="botao fraco" href="{% url 'apagar_video' video.pk %}">Apagar o vídeo</a></section>
 {% else %}
-<section id="andamento" class="folha" data-estado="{% url 'estado_video' video.pk %}" data-id="{{ video.pk }}" data-obra="{% url 'bola_js' %}">
+<section id="andamento" class="andamento" data-estado="{% url 'estado_video' video.pk %}" data-id="{{ video.pk }}" data-obra="{% url 'bola_js' %}">
   <div aria-live="polite"><h2 id="etapa">{{ video.get_situacao_display }}</h2></div><p id="detalhe">Um instante.</p>
   <div class="travessia sem" aria-hidden="true"><span></span></div><progress id="barra" aria-label="Andamento da análise"></progress>
+  <ol class="etapas" id="passos" hidden><li>Preparar o vídeo</li><li>Seguir a bola</li><li>Analisar o jogo</li><li>Separar os pontos</li><li>Montar o vídeo</li><li>Recortar cada ponto</li></ol>
   <div id="sem-placa" hidden><p class="recado"></p><button type="button" id="servidor">Deixar o servidor fazer</button></div>
   <button type="button" class="fraco" id="cancelar">Cancelar</button>
 </section>
@@ -59,4 +60,4 @@
 <p class="recado ruim" id="problema" role="alert" hidden></p>
 <div id="dados" data-acao="{% url 'acao_video' video.pk %}" hidden></div>
 {% endblock %}
-{% block programas %}<script src="{% static 'jogo/video.js' %}" defer></script>{% endblock %}
+{% block programas %}<script src="{% static 'jogo/travessia.js' %}" defer></script><script src="{% static 'jogo/video.js' %}" defer></script>{% endblock %}

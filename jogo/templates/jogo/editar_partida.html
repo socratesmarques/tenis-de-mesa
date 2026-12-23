@@ -2,18 +2,21 @@
 {% block titulo %}{% if partida %}Editar partida{% else %}Nova partida{% endif %}{% endblock %}
 {% block conteudo %}
 <h1>{% if partida %}Editar partida{% else %}Nova partida{% endif %}</h1>
-<form method="post" class="folha" id="form-partida">{% csrf_token %}
+<form method="post" class="ficha" id="form-partida">{% csrf_token %}
   {{ form.non_field_errors }}
-  {% include "jogo/campo.html" with c=form.adversario_nome ajuda="Só o nome basta. A mão e o estilo dele ficam na página do adversário." %}
+  {% include "jogo/campo.html" with c=form.adversario_nome %}
   <datalist id="conhecidos">{% for a in conhecidos %}<option value="{{ a.nome }}">{% endfor %}</datalist>
+  {% if conhecidos and not partida %}<div class="conhecidos" role="group" aria-label="Com quem você já jogou">{% for a in conhecidos|slice:":6" %}<button type="button" class="fraco" data-nome="{{ a.nome }}">{{ a.nome }}</button>{% endfor %}</div>{% endif %}
   <div class="duas">
     {% include "jogo/campo.html" with c=form.data %}
     {% include "jogo/campo.html" with c=form.local opcional=1 %}
-    {% include "jogo/campo.html" with c=form.melhor_de %}
   </div>
-  <fieldset class="sets"><legend>Placar <i>opcional</i></legend>
-    <div class="grade"><span></span><b class="um">Você</b><b class="dois">Ele ou ela</b>
-    {% for n, meus, dele in form.linhas_de_sets %}<div class="set" data-set="{{ n }}"><span>Set {{ n }}</span>{{ meus }}{{ dele }}{{ meus.errors }}{{ dele.errors }}</div>{% endfor %}</div>
+  <fieldset class="campo escolha{% if form.melhor_de.errors %} com-erro{% endif %}"><legend>Melhor de quantos sets</legend>
+    <div>{% for valor, nome in form.melhor_de.field.choices %}{% if valor %}<label><input type="radio" name="melhor_de" value="{{ valor }}"{% if form.melhor_de.value|stringformat:"s" == valor|stringformat:"s" %} checked{% endif %}><span>{{ valor }}</span></label>{% endif %}{% endfor %}</div>{{ form.melhor_de.errors }}</fieldset>
+  <fieldset class="marcador"><legend>Placar <i>opcional</i></legend>
+    <div class="grade"><i></i><b class="um">Você</b><b class="dois">Adversário</b>
+    {% for n, meus, dele in form.linhas_de_sets %}<div class="set" data-set="{{ n }}"><span>{{ n }}</span>{{ meus }}{{ dele }}</div>{% endfor %}</div>
+    {% for n, meus, dele in form.linhas_de_sets %}{{ meus.errors }}{{ dele.errors }}{% endfor %}
   </fieldset>
   <button>{% if partida %}Salvar{% else %}Registrar partida{% endif %}</button>
   {% if partida %}<a class="botao fraco" href="{% url 'partida' partida.pk %}">Voltar sem salvar</a>{% endif %}

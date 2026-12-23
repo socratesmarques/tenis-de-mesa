@@ -228,7 +228,7 @@ def fazer(video, avisar=lambda texto: None):
         "largura": largo, "altura": alto, "fps": round(fps, 3), "dura": round(len(pessoas) / fps, 3),
         "mesa": [[round(v) for v in p] for p in mesa["pontos"]],
         "bola": [[hora(int(q)), round(x), round(y)] for q, (x, y) in achado["posicoes"].items() if ini <= int(q) <= fim],
-        "golpes": [hora(q) for q, _ in rali["batidas"]],
+        "golpes": [hora(q) for q, _ in rali["batidas"]], "saque": rali.get("saca") is not None,
         # onde quicou no vídeo e no tampo visto de cima; `visto` falso: a bola estava escondida e o lugar é conta
         "quiques": [{"t": hora(q["quadro"]), "c": round(min(1, max(0, q["x"] / 2.74)), 3), "l": round(min(1, max(0, 1 - q["y"] / 1.525)), 3),
                      "lado": q["lado"], "visto": q["visto"]} for q in rali["quiques"] if q["x"] is not None],

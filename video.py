@@ -14,7 +14,7 @@ from eventos import detectar, ralis as separar_ralis
 from trajeto import Camera
 
 TAMANHOS = {"vertical": (1080, 1920), "horizontal": (1920, 1080), "transmissao": (1920, 1080), "quadrado": (1080, 1080)}
-SEGUNDOS_DO_REPLAY, SEGUNDOS_DO_RESUMO, GOLPES_PARA_REPLAY = 2.8, 6, 4
+SEGUNDOS_DO_REPLAY, SEGUNDOS_DO_RESUMO, GOLPES_PARA_REPLAY = 2.8, 6, 3
 ALVO = {"vertical": 0.74, "horizontal": 4 / 3, "transmissao": 16 / 9, "quadrado": 1.22}      # largura sobre altura que a imagem do jogo procura ter
 
 
@@ -107,10 +107,15 @@ def arrumar(formato, proporcao, pes, vista_de_tras, com_placar):
     return {**onde, "velocimetro": (64, y - 18, 430, 262), "golpes": (640, y + 34, 160), "mesa": (50, y + 256, W - 100, H - 70 - y - 256)}
 
 
+def golpes_de(rali):
+    """As batidas da troca de bola. O saque põe a bola em jogo e não conta como golpe."""
+    return rali["batidas"][1:] if rali.get("com_saque") else rali["batidas"]
+
+
 def escolher_replays(ralis, fora, mais_rapidas):
     """Os ralis que passam de novo em câmera lenta: os de mais golpes e, entre iguais, o da bola mais rápida. Um só num vídeo curto,
     até três numa partida inteira. O maior de todos vem primeiro."""
-    servem = sorted((n for n, r in enumerate(ralis) if n not in fora and len(r["batidas"]) >= GOLPES_PARA_REPLAY), key=lambda n: (-len(ralis[n]["batidas"]), -mais_rapidas[n], n))
+    servem = sorted((n for n, r in enumerate(ralis) if n not in fora and len(golpes_de(r)) >= GOLPES_PARA_REPLAY), key=lambda n: (-len(golpes_de(ralis[n])), -mais_rapidas[n], n))
     quantos = len(ralis) - len(fora)
     return servem[:1 if quantos < 8 else 2 if quantos < 20 else 3]
 
@@ -304,7 +309,7 @@ def estatisticas(ralis, fora, vencedores, saques, lugar, pos, lados):
         if quem and saques[n]:
             e[saques[n]]["saques"] += 1
             e[saques[n]]["saques_ganhos"] += quem == saques[n]
-        for _, lado in r["batidas"]:
+        for _, lado in golpes_de(r):
             e[lado]["golpes"] += 1
         for q in r["quiques"]:
             if q in pos:
@@ -327,7 +332,7 @@ def planilha(caminho, numeros, nomes, ralis, fora, vencedores, saques, fps):
         w.writerow(["Ponto", "Começo (s)", "Fim (s)", "Golpes", "Quiques", "Saque", "Vencedor", "No vídeo"])
         lados = list(numeros)
         for n, r in enumerate(ralis):
-            w.writerow([n + 1, decimal(r["ini"] / fps), decimal(r["fim"] / fps), len(r["batidas"]), len(r["quiques"]),
+            w.writerow([n + 1, decimal(r["ini"] / fps), decimal(r["fim"] / fps), len(golpes_de(r)), len(r["quiques"]),
                         nomes.get(saques[n], ""), nomes[lados[vencedores[n] - 1]] if vencedores[n] else "",
                         "não" if n in fora else "sim"])
 
@@ -519,6 +524,11 @@ def main():
         acabou = p[quem] >= 11 and p[quem] - p[LADOS[1 - LADOS.index(quem)]] >= 2 or n + 1 < len(ralis) and ralis[n + 1].get("set") != r.get("set")
         s[quem] += acabou
         return p, s, acabou
+
+    # um ponto começa com saque quando a primeira bola quica primeiro do lado de quem bateu
+    for n, r in enumerate(ralis):
+        quicou = next((q for q in r["quiques"] if q in onde and r["batidas"] and q > r["batidas"][0][0]), None)
+        r["com_saque"] = quicou is not None and int(onde[quicou][0] >= COMP / 2) == ponta_de(n, r["batidas"][0][1])
 
     # o calor vai se formando na mesinha: em cada ponto ela já mostra os quiques dos anteriores
     calores, juntos = {}, []
@@ -715,7 +725,8 @@ def main():
         depois = f >= rali["fim"] or replay
         virada = (ORDEM.index(ganhou(atual)), (f - rali["fim"]) / fps) if depois and not replay and ganhou(atual) else None
         arte.placar_na_mesa(tela, l_placar, linhas(atual, depois), tem_placar, virada)
-        arte.numero(tela, *L["golpes"], str(len(dados)), "golpe" if len(dados) == 1 else "golpes", ultimo, arte.salto(desde))
+        ja = len(dados) - bool(dados and rali["com_saque"])
+        arte.numero(tela, *L["golpes"], str(ja), "golpe" if ja == 1 else "golpes", ultimo, arte.salto(desde) if ja else 0.0)
         if pico:                             # sem nenhuma medida boa no vídeo inteiro, nem se fala em velocidade
             agora, maior, firme = marcando(atual, t)
             arte.velocimetro(tela, L["velocimetro"], agora, maior, teto, ultimo, firme)
@@ -740,10 +751,10 @@ def main():
         return tela
 
     _, _, fim_de_set = estado(len(ralis) - 1, True)
-    golpes = sum(len(r["batidas"]) for r in dentro)
+    golpes = sum(len(golpes_de(r)) for r in dentro)
     if varios:
         titulo = "Fim de set" if fim_de_set else "Resumo do jogo"
-        destaques = (("pontos", len(dentro)), ("golpes", golpes), ("golpes no maior rali", max(len(r["batidas"]) for r in dentro)))
+        destaques = (("pontos", len(dentro)), ("golpes", golpes), ("golpes no maior rali", max(len(golpes_de(r)) for r in dentro)))
     else:
         titulo = f"Ponto de {curtos[LADOS[vencedores[0] - 1]]}" if vencedores[0] else "Resumo do ponto"
         destaques = (("golpes", golpes), ("quiques", len(todos_quiques)), ("segundos", max(0, ralis[0]["fim"] - ralis[0]["ini"]) / fps))
@@ -868,7 +879,7 @@ def main():
     no_video = {n: round((fim - ini + 1) / fps, 2) for n, (ini, fim) in trecho.items()}
     escritos = sum(fim - ini + 1 for ini, fim in trecho.values())
     with open("resumo.json", "w", encoding="utf-8") as fh:
-        resumo = [{"de": round(r["ini"] / fps, 2), "ate": round(r["fim"] / fps, 2), "inicio": inicios.get(n), "no_video": no_video.get(n), "entra": n not in fora, "golpes": len(r["batidas"]),
+        resumo = [{"de": round(r["ini"] / fps, 2), "ate": round(r["fim"] / fps, 2), "inicio": inicios.get(n), "no_video": no_video.get(n), "entra": n not in fora, "golpes": len(golpes_de(r)),
                    "quiques": len(r["quiques"]), "duracao": round((r["fim"] - r["ini"]) / fps, 1), "velocidades": kmh[n]}
                   for n, r in enumerate(ralis)]
         json.dump({"trechos": [[ini, fim] for ini, fim, _ in faixas], "fps": fps, "recorte": [x0, y0, lr, ar], "manual": bool(marcados), "formato": formato, "ralis": resumo, "nomes": [nomes[l] for l in LADOS], "vencedores": vencedores,

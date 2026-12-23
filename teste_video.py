@@ -203,7 +203,8 @@ class Tela(unittest.TestCase):
 
     def test_quantos_replays(self):
         rali = lambda golpes: {"batidas": [[n, "PERTO"] for n in range(golpes)]}
-        self.assertEqual(video.escolher_replays([rali(3)], set(), [0]), [])
+        self.assertEqual(video.escolher_replays([rali(2)], set(), [0]), [])
+        self.assertEqual(video.escolher_replays([{**rali(3), "com_saque": True}], set(), [0]), [])                  # o saque não conta
         self.assertEqual(video.escolher_replays([rali(5), rali(9), rali(9)], set(), [0, 30, 50]), [2])
         self.assertEqual(video.escolher_replays([rali(5), rali(9), rali(9)], {2}, [0, 30, 50]), [1])
         self.assertEqual(len(video.escolher_replays([rali(5)] * 12, set(), [0] * 12)), 2)

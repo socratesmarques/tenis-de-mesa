@@ -1,7 +1,8 @@
 // A busca de raquetes, para os dois modos: o alvo, as restrições, o andamento e o relatório.
 import {useEffect, useMemo, useRef, useState} from "react";
 import {contraAMinha, contraAPrimeira, contraOAlvo, NOME_DO_LADO, NOMES} from "../busca/explicar.ts";
-import {ESTILOS, FILTROS, type Filtro} from "../busca/estilos.ts";
+import {site} from "../ambiente.ts";
+import {ESTILOS, estiloDoPerfil, FILTROS, type Filtro} from "../busca/estilos.ts";
 import {NIVEIS, type Achado, type Nivel, type Orcamento, type Pedido} from "../busca/genetico.ts";
 import {usarBusca} from "../busca/usarBusca.ts";
 import {borracha, emDinheiro, madeira, MARCAS} from "../dados/catalogo.ts";
@@ -25,7 +26,7 @@ function filtroDe(m: Montagem, l: Lado, padrao: Filtro): Filtro {
 type Escolhas = Pick<Pedido, "alvo" | "destaques" | "tipos" | "borrachas" | "marcas" | "nivel"> & {orcamento: Orcamento["tipo"]; teto: number};
 
 export function Procurar({modo, atual, montar}: {modo: "refinar" | "explorar"; atual: Montagem; montar: (m: Montagem) => void}) {
-  const refinar = modo === "refinar", minha = useMemo(() => completar(atual), [atual]), [estilo, setEstilo] = useState("off0");
+  const refinar = modo === "refinar", minha = useMemo(() => completar(atual), [atual]), [estilo, setEstilo] = useState(() => site ? estiloDoPerfil(site.estilo, site.nivel) : "off0");
   const partida = (): Escolhas => {
     const e = refinar ? estiloDa(minha.madeira?.classe ?? "ALL+") : ESTILOS.find(x => x.id === estilo)!;
     return {alvo: refinar && minha.perfis ? {fh: arredondar(minha.perfis.fh), bh: arredondar(minha.perfis.bh)} : {fh: e.fh, bh: e.bh}, destaques: refinar ? {fh: [], bh: []} : e.destaques, tipos: refinar ? {fh: filtroDe(atual, "fh", e.tipos.fh), bh: filtroDe(atual, "bh", e.tipos.bh)} : e.tipos,
@@ -47,7 +48,8 @@ export function Procurar({modo, atual, montar}: {modo: "refinar" | "explorar"; a
   const semMadeira = refinar && !minha.madeira;
 
   return <section className="procurar dentro" id="procurar">
-    <header className="cabeca"><h2>{refinar ? "O que você quer mudar?" : "Como você joga?"}</h2><p>{refinar ? "Diga o que falta na sua raquete. A busca troca primeiro as borrachas na sua madeira e depois testa outras madeiras." : "Escolha um estilo e ajuste o que quiser. Não precisa ter raquete."}</p></header>
+    <header className="cabeca"><h2>{refinar ? "O que você quer mudar?" : "Como você joga?"}</h2><p>{refinar ? "Diga o que falta na sua raquete. A busca troca primeiro as borrachas na sua madeira e depois testa outras madeiras." : "Escolha um estilo e ajuste o que quiser. Não precisa ter raquete."}</p>
+      {!refinar && site && <p className="nota">{site.estilo ? <>A tela abre no estilo mais perto do seu <a href={site.perfil}>perfil</a>.</> : <>Diga o seu estilo no <a href={site.perfil}>perfil</a> e a tela abre nele.</>}{site.caneta && " As madeiras daqui são de cabo clássico; ainda não há de caneta."}</p>}</header>
     {refinar ? <div className="desejos"><Opcoes nome="Em qual lado" valor={onde} lista={[["dois", "Nos dois lados"], ["fh", "Forehand"], ["bh", "Backhand"]]} mudar={setOnde}/><div className="fichas">{DESEJOS.map(d => <button type="button" key={d[0]} onClick={() => desejar(d)}>{d[0]}</button>)}</div></div>
       : <div className="estilos" role="group" aria-label="Estilo de jogo">{ESTILOS.map(e => <button type="button" key={e.id} aria-pressed={e.id === estilo} onClick={() => escolherEstilo(e.id)}><b>{e.nome}</b><span>{e.resumo}</span></button>)}</div>}
 
@@ -77,7 +79,7 @@ export function Procurar({modo, atual, montar}: {modo: "refinar" | "explorar"; a
       {semMadeira && <p className="nota">Escolha a sua madeira lá em cima. Sem saber o modelo, use a classe dela.</p>}
       {busca.situacao === "erro" && <p className="recado">A busca parou por um erro no navegador. Procure de novo; se repetir, recarregue a página.</p>}
       {pronto?.motivo && <p className="recado">{pronto.motivo}</p>}
-      {pronto && pronto.achados.length > 0 && <div ref={lista}><Relatorio achados={pronto.achados} pedido={busca.pedido!} vendo={vendo} ver={setVendo} montar={montar} velho={velho} resumo={`${pronto.avaliadas.toLocaleString("pt-BR")} raquetes comparadas em ${pronto.geracoes} gerações, de ${pronto.possiveis.toLocaleString("pt-BR")} possíveis, em ${numero(pronto.ms / 1000)} s.`}/></div>}
+      {pronto && pronto.achados.length > 0 && <div ref={lista} className="chegada"><Relatorio achados={pronto.achados} pedido={busca.pedido!} vendo={vendo} ver={setVendo} montar={montar} velho={velho} resumo={`${pronto.avaliadas.toLocaleString("pt-BR")} raquetes comparadas em ${pronto.geracoes} gerações, de ${pronto.possiveis.toLocaleString("pt-BR")} possíveis, em ${numero(pronto.ms / 1000)} s.`}/></div>}
     </section>
   </section>;
 }

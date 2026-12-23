@@ -4,16 +4,16 @@ import {EXPLICA, NOMES} from "../busca/explicar.ts";
 import {emDinheiro, precoCurto, precoLa} from "../dados/catalogo.ts";
 import {ATRIBUTOS} from "../modelo/formulas.ts";
 import type {Lado, Montagem} from "../modelo/tipos.ts";
-import {completar, esponjaPerto, frase, LADOS, nomeDa, VAZIA} from "../montagem.ts";
+import {completar, esponjaPerto, EXEMPLO, frase, iguais, LADOS, nomeDa, VAZIA} from "../montagem.ts";
 import {borracha} from "../dados/catalogo.ts";
 import {Escolher} from "./Escolher.tsx";
 import {Palco} from "./Palco.tsx";
 import {Radar, type Serie} from "./Radar.tsx";
 import {Dado, numero} from "./pecas.tsx";
 
-type Props = {montagem: Montagem; trocar: (m: Montagem) => void; anterior: Montagem | null; fixa: boolean; fixar: (f: boolean) => void; esquecer: () => void; cor: string; mudarCor: (c: string) => void};
+type Props = {montagem: Montagem; trocar: (m: Montagem) => void; anterior: Montagem | null; fixa: boolean; fixar: (f: boolean) => void; esquecer: () => void; cor: string; mudarCor: (c: string) => void; conta?: {minha: Montagem | null; guardar: () => void; aviso: string}};
 const NOME: Record<Lado, string> = {fh: "Forehand", bh: "Backhand"};
-export function Bancada({montagem, trocar, anterior, fixa, fixar, esquecer, cor, mudarCor}: Props) {
+export function Bancada({montagem, trocar, anterior, fixa, fixar, esquecer, cor, mudarCor, conta}: Props) {
   const [abrindo, setAbrindo] = useState<"madeira" | Lado | null>(null), [olhar, setOlhar] = useState<{vista: Lado; vez: number}>({vista: "fh", vez: 0}), [sobre, setSobre] = useState<string | null>(null);
   const r = useMemo(() => completar(montagem), [montagem]), a = useMemo(() => anterior && completar(anterior), [anterior]), antes = a?.perfis ? a : null;
   const falta = [!r.madeira && "a madeira", !r.fh && "a borracha do forehand", !r.bh && "a borracha do backhand"].filter(Boolean) as string[];
@@ -45,6 +45,9 @@ export function Bancada({montagem, trocar, anterior, fixa, fixar, esquecer, cor,
           <div><dt>Preço lá fora, em reais</dt><dd>{r.preco ? <>≈ {emDinheiro(r.preco)}{antes && <Troca v={r.preco - antes.preco} un="" dinheiro/>}</> : "–"}</dd></div>
           <div className="acoes"><button type="button" className="fraco" onClick={() => trocar(VAZIA)} disabled={!r.madeira && !r.fh && !r.bh}>Começar do zero</button></div>
         </dl>
+        {conta && <div className="da-conta" role="status">{conta.minha && iguais(conta.minha, montagem) ? <p>Esta é a sua raquete, guardada na sua conta.</p>
+          : <>{!conta.minha && iguais(montagem, EXEMPLO) && <p>Esta é uma raquete de exemplo. Troque as peças pelas suas e guarde.</p>}
+            {r.perfis && <button type="button" className="principal" onClick={conta.guardar}>Guardar como a minha raquete</button>}{conta.minha && <button type="button" className="fraco" onClick={() => trocar(conta.minha!)}>Voltar para a minha</button>}</>}{conta.aviso && <p>{conta.aviso}</p>}</div>}
       </div>
       <div className="coluna-notas">
         <Radar series={series} titulo={r.perfis ? `Radar dos nove atributos. ${ATRIBUTOS.map(x => `${NOMES[x]}: forehand ${numero(r.perfis!.fh[x], 0)}, backhand ${numero(r.perfis!.bh[x], 0)}`).join(". ")}` : "Radar dos nove atributos, ainda vazio"}/>

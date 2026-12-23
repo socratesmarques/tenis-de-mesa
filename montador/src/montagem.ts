@@ -1,4 +1,5 @@
 // A raquete que está na bancada: o que já está escolhido, o resultado de cada lado e o que fica guardado neste aparelho.
+import {site} from "./ambiente.ts";
 import {borracha, madeira, reais} from "./dados/catalogo.ts";
 import {avaliarLado, pesoMontado, type Perfil, type Resultado} from "./modelo/formulas.ts";
 import type {Borracha, Escolha, Espessura, Lado, Madeira, Montagem} from "./modelo/tipos.ts";
@@ -33,10 +34,11 @@ export type Guardado = {montagem: Montagem; anterior: Montagem | null; fixa: boo
 export function lerGuardado(): Guardado {
   const padrao: Guardado = {montagem: EXEMPLO, anterior: null, fixa: false, cor: "#c4202c"};
   try {
-    const g = JSON.parse(localStorage[ONDE] ?? "null") as Guardado | null;
+    // no site vale o que está na conta: o navegador pode ser de mais de uma pessoa
+    const g = (site ? site.guardada && {...padrao, ...site.guardada} : JSON.parse(localStorage[ONDE] ?? "null")) as Guardado | null;
     if (!g?.montagem) return padrao;
     const limpa = (m: Montagem): Montagem => ({madeira: m.madeira && madeira(m.madeira) ? m.madeira : null, fh: daEscolha(m.fh) ? m.fh : null, bh: daEscolha(m.bh) ? m.bh : null});      // o catálogo pode ter mudado
     return {montagem: limpa(g.montagem), anterior: g.anterior ? limpa(g.anterior) : null, fixa: !!g.fixa, cor: g.cor || padrao.cor};
   } catch { return padrao; }
 }
-export function guardar(g: Guardado) { try { localStorage[ONDE] = JSON.stringify(g); } catch { /* o navegador não deixa guardar: vale só até fechar */ } }
+export function guardar(g: Guardado) { if (site) return; try { localStorage[ONDE] = JSON.stringify(g); } catch { /* o navegador não deixa guardar: vale só até fechar */ } }

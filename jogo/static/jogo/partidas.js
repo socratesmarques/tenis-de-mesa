@@ -16,3 +16,15 @@ if (peneira) {
   peneira.hidden = false;
   filtrar();                                           // o navegador guarda o que estava escrito quando se volta à página
 }
+// fechar um aviso: ele não volta até o vídeo mudar de situação
+for (const b of document.querySelectorAll("[data-fechar]")) b.onclick = async () => {
+  b.disabled = true;
+  const corpo = new FormData();
+  corpo.append("qual", "fechar_aviso");
+  const r = await fetch(b.dataset.fechar, {method: "POST", body: corpo, headers: {"X-CSRFToken": document.querySelector("meta[name=csrf]").content}}).catch(() => null);
+  if (!r?.ok) { b.disabled = false; return; }
+  const aviso = b.closest("li"), lista = aviso.parentNode;
+  aviso.remove();
+  if (!lista.children.length) lista.remove();
+  document.getElementById("conteudo").focus();         // o botão sumiu: quem usa o teclado continua daqui
+};

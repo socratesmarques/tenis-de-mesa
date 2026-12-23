@@ -2,7 +2,8 @@
 {% block titulo %}Minhas partidas{% endblock %}
 {% block conteudo %}
 {% if pendentes %}<ul class="avisos">{% for v in pendentes %}
-  <li><a href="{% if v.situacao == 'enviando' %}{% url 'partida' v.partida_id %}{% else %}{% url 'video' v.pk %}{% endif %}"><i class="bola" aria-hidden="true"></i><span><b>{{ v.get_situacao_display }}</b> {{ v.partida.adversario }}, {{ v.nome }}</span></a></li>{% endfor %}</ul>{% endif %}
+  <li><a href="{% if v.situacao == 'enviando' %}{% url 'partida' v.partida_id %}{% else %}{% url 'video' v.pk %}{% endif %}"><i class="bola" aria-hidden="true"></i><span><b>{{ v.get_situacao_display }}</b> {{ v.partida.adversario }}, {{ v.nome }}</span></a>
+    {% if v.situacao in v.ESPERAM_A_PESSOA %}<button type="button" data-fechar="{% url 'acao_video' v.pk %}" aria-label="Fechar o aviso de {{ v.nome }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>{% endif %}</li>{% endfor %}</ul>{% endif %}
 {% if partidas %}
 <section class="frente noite">
   <div class="fala"><h1>{{ frente.titulo }}</h1><p class="chamada">{{ frente.texto }}</p>

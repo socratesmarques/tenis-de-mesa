@@ -128,7 +128,8 @@ def faixa_do_treino(conta):
 @login_required
 def partidas(request):
     lista = list(minhas_partidas(request.user))
-    pendentes = [v for p in lista for v in p.videos.all() if v.situacao not in ("pronto",)]
+    # o que foi cancelado já foi decidido: continua na partida, mas não vira aviso
+    pendentes = [v for p in lista for v in p.videos.all() if v.situacao not in ("pronto", "cancelado") and not v.aviso_fechado]
     perdi = mapa.so_perdi(request.user, request.user.perfil.mao)
     return render(request, "jogo/partidas.html", {
         "partidas": lista, "contas": contas_de(lista), "pendentes": pendentes, "frente": perdi["manchete"], "calor": mapa.miniatura(perdi), "treino": faixa_do_treino(request.user),

@@ -270,8 +270,8 @@ Tudo está em `jogo/static/jogo/estilo.css`, com os valores no começo do arquiv
 - **Uma sombra só**, a da mesa em cima da faixa. Cartão, botão e texto não têm sombra.
 - **Formas:** pílula para a ação e as opções, 18 px nos cartões, 8 px nos campos e nas imagens dentro deles, nada nas faixas.
 - **Letras do aparelho**, com peso 600 nos títulos e 400 no texto, que tem 17 px.
-- **Duas barras no alto:** a preta com os lugares do site e a de vidro fosco com o lugar atual e a ação principal. Até 833 px, os lugares
-  vão para o menu de dois traços.
+- **Um cabeçalho claro no alto**, com a marca, os lugares do site, a ação principal e o perfil, tudo grande o bastante para tocar. Até
+  1023 px, os lugares vão para o menu de dois traços, e a ação desce para uma barra com o nome do lugar.
 
 ## Créditos
 tracknet.py segue a arquitetura TrackNetV3 do projeto RacketVision (https://github.com/OrcustD/RacketVision, licença MIT). Os pesos não fazem parte deste repositório.

@@ -202,6 +202,8 @@ def acao(request, pk):
         Video.objects.filter(pk=pk).update(situacao="cancelado", parar=video.situacao == "olhar")
     elif qual == "cancelar" and video.situacao == "rodando":
         Video.objects.filter(pk=pk).update(parar=True)
+    elif qual == "fechar_aviso" and video.situacao in Video.ESPERAM_A_PESSOA:
+        Video.objects.filter(pk=pk).update(aviso_fechado=True)
     elif qual == "continuar" and video.situacao in ("cancelado", "erro"):
         por_na_fila(video, situacao="fila" if video.cantos else "olhar")
     elif qual == "formato" and video.situacao == "pronto" and request.POST.get("formato") in dict(Video.FORMATOS):

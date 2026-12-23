@@ -44,7 +44,7 @@ def navegador_pronto():
 
 def por_na_fila(video, **campos):
     """Muda só o que foi pedido, para não atropelar o que o outro processo gravou."""
-    campos = {"situacao": "fila", "na_fila_desde": timezone.now(), "parar": False, "aviso": "", "etapa": "",
+    campos = {"situacao": "fila", "na_fila_desde": timezone.now(), "parar": False, "aviso": "", "aviso_fechado": False, "etapa": "",
               "feito": 0, "total": 0, **campos}
     Video.objects.filter(pk=video.pk).update(**campos)
 

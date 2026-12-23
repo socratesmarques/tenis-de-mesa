@@ -176,6 +176,7 @@ class Video(models.Model):
         ("enviando", "Envio incompleto"), ("olhar", "Procurando a mesa"), ("mesa", "Falta conferir a mesa"),
         ("fila", "Na fila"), ("rodando", "Analisando"), ("bola", "Seguindo a bola"),
         ("pronto", "Pronto"), ("erro", "Não deu certo"), ("cancelado", "Cancelado")]
+    ESPERAM_A_PESSOA = ("enviando", "mesa", "erro")         # não andam sozinhos: o aviso só sai se a pessoa fechar
     FORMATOS = [("vertical", "Vertical 9:16"), ("horizontal", "Horizontal 16:9"),
                 ("transmissao", "Tela cheia 16:9"), ("quadrado", "Quadrado 1:1")]
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -191,6 +192,7 @@ class Video(models.Model):
     feito = models.IntegerField(default=0)
     total = models.IntegerField(default=0)
     aviso = models.TextField(blank=True)
+    aviso_fechado = models.BooleanField(default=False)      # a pessoa fechou o aviso deste vídeo em Minhas partidas
     parar = models.BooleanField(default=False)              # a pessoa cancelou enquanto rodava
     bola_aqui = models.BooleanField(default=False)          # o navegador não consegue: o servidor segue a bola
     pronto_em = models.DateTimeField(null=True, blank=True)

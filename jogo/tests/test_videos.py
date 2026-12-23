@@ -75,6 +75,23 @@ class Envio(Caso):
             self.client.post(reverse("apagar_partida", args=[self.jogo.pk]))
         self.assertFalse(v.pasta.exists() or Video.objects.exists())
 
+    def test_o_aviso_do_video_sai_da_tela(self):
+        dela, outra = self.conta("caio@teste.com", "Caio"), self.conta("duda@teste.com", "Duda")
+        jogo = self.partida(dela)
+        avisos = lambda: [v.situacao for v in self.client.get("/partidas/").context["pendentes"]]
+        self.entrar(dela)
+        cancelado, ruim, andando = self.video(jogo, "cancelado"), self.video(jogo, "erro"), self.video(jogo, "rodando")
+        self.assertCountEqual(avisos(), ["erro", "rodando"])                     # cancelar já foi uma decisão: não vira aviso
+        self.assertContains(self.client.get(f"/partidas/{jogo.pk}/"), "Cancelado")                # mas o vídeo continua na partida
+        fechar = lambda v: self.client.post(f"/videos/{v.pk}/acao/", {"qual": "fechar_aviso"}).status_code
+        self.assertEqual((fechar(ruim), fechar(andando)), (200, 409))            # o que está andando sai sozinho quando acaba
+        self.assertEqual(avisos(), ["rodando"])
+        trabalho.por_na_fila(ruim)                                                   # tentou de novo: volta a avisar
+        self.assertCountEqual(avisos(), ["fila", "rodando"])
+        Video.objects.filter(pk=ruim.pk).update(situacao="erro")
+        self.entrar(outra)
+        self.assertEqual(fechar(ruim), 404)
+
     def test_a_velocidade_so_aparece_quando_foi_medida(self):
         conta = self.conta("bia@teste.com", "Bia")
         numeros = lambda *rapidas: {"estatisticas": [{"nome": n, "golpes": 9, "curtas": 1, "medias": 2, "longas": 3, "mais_rapida": v} for n, v in zip(("Bia", "Pedro"), rapidas)]}

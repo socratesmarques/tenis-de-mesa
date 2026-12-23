@@ -155,14 +155,16 @@ class Bola(Caso):
     def test_guarda_em_partes_e_continua(self):
         self.assertEqual(self.mandar("bola_parcial", {"de": 0, "feito": 300, "posicoes": {"5": [10, 20], "299": [1, 2]}}).status_code, 200)
         self.assertEqual(self.mandar("bola_parcial", {"de": 0, "feito": 300, "posicoes": {}}).status_code, 409)      # outra janela
-        self.assertEqual(self.mandar("bola_parcial", {"de": 300, "feito": 600, "posicoes": {"300": [3, 4]}}).status_code, 200)
+        self.assertEqual(self.mandar("bola_parcial", {"de": 300, "feito": 600, "posicoes": {"300": [3, 4]}, "candidatas": {"301": [[5, 6, 0.4, 9]]}}).status_code, 200)
         r = self.client.get("/analise/bola_parcial", {"id": self.filme.pk}).json()
-        self.assertEqual(r, {"feito": 600, "posicoes": {"5": [10, 20], "299": [1, 2], "300": [3, 4]}})
+        self.assertEqual(r, {"feito": 600, "posicoes": {"5": [10, 20], "299": [1, 2], "300": [3, 4]}, "candidatas": {"301": [[5, 6, 0.4, 9]]}})
 
     def test_recusa_partes_estranhas(self):
         for corpo in (b"", b"nada", b"[]", {"de": 0, "feito": 601, "posicoes": {}}, {"de": 0, "feito": 300, "posicoes": {"300": [1, 1]}},
                       {"de": 0, "feito": 300, "posicoes": {"1": [99999, 1]}}, {"de": 0, "feito": 300, "posicoes": {"1": [float("nan"), 1]}},
-                      {"de": 0, "feito": 300, "posicoes": {"../x": [1, 1]}}, {"de": True, "feito": 300, "posicoes": {}}):
+                      {"de": 0, "feito": 300, "posicoes": {"../x": [1, 1]}}, {"de": True, "feito": 300, "posicoes": {}},
+                      *({"de": 0, "feito": 300, "posicoes": {}, "candidatas": {"1": c}} for c in (
+                          [[1, 1, 0.5]], [[1, 1, 7, 3]], [[1, -1, 0.5, 3]], [[1, 1, 0.5, 0]], [[1, 1, 0.5, 3]] * 9, "x", 5))):
             self.assertIn(self.mandar("bola_parcial", corpo).status_code, (400, 409), corpo)
         self.assertFalse(self.filme.tem("bola_parcial.json"))
 

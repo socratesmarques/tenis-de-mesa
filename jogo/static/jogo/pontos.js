@@ -44,7 +44,7 @@ function mostrar(id, novo = true) {
     mesa.dataset.lado = eu ? "ganhei" : "perdi";
     const tela = mesa.querySelector("canvas"), c = tela.getContext("2d");
     c.clearRect(0, 0, tela.width, tela.height);
-    pintarBolas(c, tela.width, tela.height, p.caiu ? [{lugar: p.caiu, meu: !eu, conferido: true}] : [], tela.width / 30, "#ff9628");
+    pintarBolas(c, tela.width, tela.height, p.caiu ? [{lugar: p.caiu, meu: !eu, conferido: true}] : [], tela.width / 30, "#ffb000");
     for (const b of mesa.querySelectorAll("button")) { b.ariaLabel = `Caiu aqui: ${b.dataset.zona.replace("-", ", ").replace("media", "média")}`; b.tabIndex = !!b.closest(".minha") !== eu ? 0 : -1; }
     $("ajuda-lugar").textContent = (p.caiu ? (p.lugar_meu ? "Lugar marcado por você." : "Medido na imagem.") : "Não deu para ver.") + ` Toque na mesa para ${p.caiu ? "corrigir" : "marcar"}. ${eu ? `É o lado de ${dele}, em cima.` : "É o seu lado, embaixo."}`;
   }

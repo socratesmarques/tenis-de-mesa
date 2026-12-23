@@ -7,11 +7,11 @@ from functools import lru_cache
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
-# as cores do ginásio: piso vermelho, mesa azul com linhas brancas, bola laranja
-PISO, MESA, LINHA_MESA, MESA_CLARA = (150, 48, 42), (22, 84, 148), (120, 160, 205), (169, 198, 227)
-MESA_MARCADA = (58, 114, 174)                       # o calor atrás dos quiques do ponto, na mesinha
-BRANCO, CLARO, TINTA, BOLA = (255, 255, 255), (244, 208, 200), (24, 20, 24), (255, 150, 40)
-AMARELO, MENTA = (255, 205, 60), (150, 235, 215)   # os dois jogadores
+# azul-marinho no fundo, a mesa um tom acima, linhas em papel e a bola dourada
+PISO, MESA, LINHA_MESA, MESA_CLARA = (17, 27, 52), (27, 40, 80), (112, 124, 160), (180, 188, 207)
+MESA_MARCADA = (60, 74, 120)                        # o calor atrás dos quiques do ponto, na mesinha
+BRANCO, CLARO, TINTA, BOLA = (246, 244, 241), (180, 188, 207), (17, 27, 52), (255, 176, 0)
+EU, OUTRO = BOLA, BRANCO                            # os dois jogadores: dourado sou eu
 AQUI = os.path.dirname(os.path.abspath(__file__))
 FONTES = {True: [os.path.join(AQUI, "fontes", "BarlowCondensed-SemiBold.ttf"), "arialbd.ttf", "DejaVuSans-Bold.ttf"],
           False: [os.path.join(AQUI, "fontes", "BarlowCondensed-Medium.ttf"), "arial.ttf", "DejaVuSans.ttf"]}
@@ -77,7 +77,7 @@ def anel(tela, cx, cy, raio, grossura, cor, forca=1.0):
 # ---- a mesa vista de cima
 
 def mesa_de_cima(tela, regiao, em_pe):
-    """O tampo azul com as linhas brancas e a rede passando dos lados."""
+    """O tampo com as linhas claras e a rede passando dos lados."""
     x, y, l, h = regiao
     d = ImageDraw.Draw(tela)
     g = max(3, round(max(l, h) * 0.008))
@@ -93,7 +93,7 @@ def mesa_de_cima(tela, regiao, em_pe):
 
 # o calor: a mesa coberta de bolas, maiores e mais claras onde a bola mais quicou
 COLUNAS, FILAS, ALCANCE, CHEIO = 17, 30, 0.15, 5
-CORES = ((0, (134, 74, 58)), (0.22, (198, 92, 32)), (0.55, (255, 150, 40)), (1, (255, 228, 176)))
+CORES = ((0, (92, 78, 58)), (0.22, (156, 112, 32)), (0.55, (255, 176, 0)), (1, (255, 242, 210)))
 
 
 def cor_do_calor(t):

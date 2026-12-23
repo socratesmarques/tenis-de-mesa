@@ -4,7 +4,7 @@
 <form id="conferir" data-enviar="{% url 'confirmar_mesa' video.pk %}" data-pronto="{% url 'video' video.pk %}">
 <section>
   <h1>{% if olhar.cantos %}A mesa está certa?{% else %}Onde está a mesa?{% endif %}</h1>
-  <p class="chamada">{% if olhar.cantos %}As linhas brancas ficam na borda da mesa. A laranja fica embaixo da rede. Arraste os cantos se precisar.{% else %}Não consegui achar sozinho. Arraste os 4 cantos até a borda do tampo.{% endif %}</p>
+  <p class="chamada">{% if olhar.cantos %}As linhas brancas ficam na borda da mesa. A dourada fica embaixo da rede. Arraste os cantos se precisar.{% else %}Não consegui achar sozinho. Arraste os 4 cantos até a borda do tampo.{% endif %}</p>
   <div class="cena" id="cena-mesa"><svg id="desenho" role="group" aria-label="Quadro do vídeo com a mesa e os 4 cantos"><image href="{% url 'arquivo_video' video.pk 'mesa' %}" width="{{ olhar.largura }}" height="{{ olhar.altura }}"/></svg><canvas id="lupa" width="132" height="132" hidden></canvas></div>
   {% if olhar.momentos|length > 2 %}<div class="momentos" id="momentos">
     <button type="button" id="tocar" aria-label="Passar o vídeo"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="ir" d="M6 3v18l15-9z"/><path class="parar" d="M5 3h5v18H5zM14 3h5v18h-5z"/></svg></button>

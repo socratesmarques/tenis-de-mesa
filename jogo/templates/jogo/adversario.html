@@ -1,29 +1,38 @@
 {% extends "jogo/base.html" %}{% load static %}
 {% block titulo %}Você e {{ adversario }}{% endblock %}
 {% block conteudo %}
-<section class="confronto" aria-label="Confronto direto">
-  <div class="um"><b>{{ contas.vitorias }}</b><span>Você</span></div><div class="dois"><b>{{ contas.derrotas }}</b><span>{{ adversario }}</span></div>
+<div class="cabeca"><div class="pessoa">{% include "jogo/rosto.html" with a=adversario tamanho="grande" %}
+  <div><h1>{{ adversario }}</h1><p>{% if adversario.mao_atual %}{{ adversario.mao_atual }}{% if adversario.estilo_atual %}, {{ adversario.estilo_atual|lower }}{% endif %}{% else %}Você ainda não disse a mão nem o estilo{% endif %}</p></div></div>
+  <a class="botao" href="{% url 'nova_partida' %}?contra={{ adversario.nome|urlencode }}">Nova partida</a></div>
+{# sem o programa das abas, as partes aparecem uma embaixo da outra #}
+<div data-abas{% if form.errors %} data-abrir="dados"{% endif %}>
+<section id="resumo" data-aba="Resumo">
+  <h2 class="so-leitor">Confronto direto</h2>
+  <div class="confronto"><div class="um"><b>{{ contas.vitorias }}</b><span>Você</span></div><div class="dois"><b>{{ contas.derrotas }}</b><span>{{ adversario }}</span></div></div>
+  <div class="folha somando"><h2>Somando tudo</h2>{% include "jogo/contas.html" with outro=adversario.nome_atual %}</div>
 </section>
-<h1 class="so-leitor">Você e {{ adversario }}</h1>
-<p class="chamada">{% if adversario.perfil and adversario.perfil.foto %}<img class="miudo" src="{% url 'foto' adversario.perfil.conta_id %}" alt=""> {% endif %}{% if adversario.mao_atual %}{{ adversario }}: {{ adversario.mao_atual|lower }}{% if adversario.estilo_atual %}, {{ adversario.estilo_atual|lower }}{% endif %}.{% else %}Você ainda não disse a mão nem o estilo de {{ adversario }}.{% endif %}</p>
-{% if perdi.total %}<section class="frente da-partida">
+<section id="partidas" data-aba="Partidas"><h2 class="secao">Partidas</h2>
+  <div class="jogos">{% for p in partidas %}{% include "jogo/linha_de_partida.html" with so_data=1 %}{% empty %}<p>Nenhuma partida registrada.</p>{% endfor %}</div></section>
+<section id="onde" data-aba="Mapa">
+{% if perdi.total %}<div class="frente noite">
   <div class="fala"><h2>{{ perdi.manchete.titulo }}</h2><p class="chamada">{{ perdi.manchete.texto }}</p>
   {% if perdi.conclui and perdi.situacoes %}{% include "jogo/situacoes.html" with lado=perdi %}{% endif %}
   <a class="botao" href="{% url 'mapa' %}?contra={{ adversario.pk }}">Abrir o mapa contra {{ adversario }}</a></div>
   <a class="palco" href="{% url 'mapa' %}?contra={{ adversario.pk }}" tabindex="-1" aria-hidden="true">{% include "jogo/mesao.html" with calor="calor" %}</a>
-</section>{{ calor|json_script:"calor" }}{% endif %}
-<section class="somando"><h2 class="secao">Somando tudo</h2>{% include "jogo/contas.html" with outro=adversario.nome_atual %}</section>
-<h2 class="secao">Partidas</h2>
-{% for p in partidas %}{% include "jogo/linha_de_partida.html" with so_data=1 %}{% empty %}<p>Nenhuma partida registrada.</p>{% endfor %}
-<a class="botao" href="{% url 'nova_partida' %}?contra={{ adversario.nome|urlencode }}">Nova partida contra {{ adversario }}</a>
-<details class="folha"{% if form.errors %} open{% endif %}><summary>Editar {{ adversario.nome }}</summary>
+</div>{{ calor|json_script:"calor" }}
+{% else %}<div class="folha"><h2>Ainda não há pontos perdidos em vídeo</h2><p>Abra uma partida contra {{ adversario }} e envie o vídeo. A mesa aparece aqui quando os pontos forem separados.</p></div>{% endif %}
+</section>
+<section id="dados" data-aba="Dados">
+<div class="folha"><h2>O que você sabe de {{ adversario.nome }}</h2>
 <form method="post">{% csrf_token %}{% include "jogo/campo.html" with c=form.nome %}<div class="duas">{% include "jogo/campo.html" with c=form.mao opcional=1 %}{% include "jogo/campo.html" with c=form.estilo opcional=1 %}</div>
-<button>Salvar</button>{% if not partidas %}<button name="apagar" value="1" class="fraco" formnovalidate>Apagar adversário</button>{% endif %}</form></details>
+<button>Salvar</button>{% if not partidas %}<button name="apagar" value="1" class="fraco" formnovalidate>Apagar adversário</button>{% endif %}</form></div>
 <div class="folha"><h2>{% if adversario.perfil %}Ligado à conta de {{ adversario }}{% else %}{{ adversario }} usa o Raio-X do Rali?{% endif %}</h2>
 {% if not vinculo %}<p>Peça para ligar este adversário à conta dele. Se ele aceitar, vocês veem o nome, a foto, a mão e o estilo um do outro.</p>
 <form method="post" action="{% url 'pedir_vinculo' adversario.pk %}" class="em-linha">{% csrf_token %}{% include "jogo/campo.html" with c=form_vinculo.email %}<button>Pedir</button></form>
 {% elif vinculo.situacao == 'recusado' %}<p>O pedido não foi aceito.</p>
 {% else %}<p>{% if vinculo.situacao == 'pendente' %}Pedido feito para {{ vinculo.email }}. Ele aparece no perfil dessa pessoa quando ela entrar.{% else %}Nome, foto, mão e estilo vêm do perfil dessa pessoa.{% endif %}</p>
 <form method="post" action="{% url 'pedir_vinculo' adversario.pk %}">{% csrf_token %}<button name="desfazer" value="1" class="fraco">{% if vinculo.situacao == 'pendente' %}Cancelar o pedido{% else %}Desligar{% endif %}</button></form>{% endif %}</div>
+</section>
+</div>
 {% endblock %}
-{% block programas %}{% if perdi.total %}<script src="{% static 'jogo/mesao.js' %}" defer></script>{% endif %}{% endblock %}
+{% block programas %}<script src="{% static 'jogo/abas.js' %}" defer></script>{% if perdi.total %}<script src="{% static 'jogo/mesao.js' %}" defer></script>{% endif %}{% endblock %}

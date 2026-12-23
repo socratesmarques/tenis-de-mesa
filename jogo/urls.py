@@ -1,9 +1,10 @@
 from django.urls import path
 
-from . import analise, telas, telas_pontos, videos
+from . import analise, telas, telas_pontos, videos, vitrine
 
 urlpatterns = [
     path("", telas.apresentacao, name="apresentacao"),
+    path("vitrine/<str:nome>", vitrine.servir, name="vitrine"),
     path("privacidade/", telas.privacidade, name="privacidade"),
     path("convite/<str:codigo>/", telas.usar_convite, name="usar_convite"),
     path("convites/", telas.convites, name="convites"),

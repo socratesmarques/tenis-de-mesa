@@ -2,7 +2,7 @@
 {% block titulo %}Evolução{% endblock %}
 {% block conteudo %}
 {% if linha|length < 2 %}
-<section class="frente"><div class="fala"><h1>{% if linha %}Falta mais uma partida para ver a evolução{% else %}Aqui você vai ver o seu jogo mudar{% endif %}</h1>
+<section class="frente noite"><div class="fala"><h1>{% if linha %}Falta mais uma partida para ver a evolução{% else %}Aqui você vai ver o seu jogo mudar{% endif %}</h1>
   <p class="chamada">Cada partida com placar vira uma coluna: os sets que você ganhou ficam acima da rede e os que perdeu, abaixo.</p>
   <a class="botao" href="{% url 'nova_partida' %}">Registrar uma partida</a></div>
   <div class="palco" aria-hidden="true"><div class="rede vazia"><div class="colunas"><span><i class="a"></i><i class="a"></i><i class="a"></i><i class="b"></i></span></div></div></div></section>

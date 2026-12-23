@@ -1,5 +1,7 @@
-<a class="jogo" href="{% url 'partida' p.pk %}">
-  <span class="contra"><b>{% if so_data %}{{ p.data|date:"j M Y"|lower }}{% else %}{{ p.adversario }}{% endif %}</b><small>{% if not so_data %}<time datetime="{{ p.data|date:'Y-m-d' }}">{{ p.data|date:"j M"|lower }}</time>{% endif %}{% if p.local %}{% if not so_data %}, {% endif %}{{ p.local }}{% endif %}{% for v in p.videos.all %}{% if v.situacao == 'pronto' and forloop.first %}{% if p.local or not so_data %}, {% endif %}com vídeo{% endif %}{% endfor %}</small></span>
-  {% if p.sets.all %}<span class="parciais">{% for s in p.sets.all %}<span{% if s.meus > s.dele %} class="ganhei"{% endif %}>{{ s.meus }}–{{ s.dele }}</span> {% endfor %}</span>
-  {% include "jogo/duelo.html" with meus=p.placar.0 dele=p.placar.1 resultado=p.resultado %}{% else %}<span class="parciais">sem placar</span>{% endif %}
-</a>
+{# um bloco por partida: a imagem do vídeo, contra quem e o resultado #}
+{% with v=p.da_capa %}<a class="jogo" href="{% url 'partida' p.pk %}" data-que="{{ p.resultado }}{% if v.situacao == 'pronto' %} video{% endif %}" data-busca="{{ p.adversario }} {{ p.local }}">
+  <span class="capinha{% if not v.tem_imagem %} vazia{% endif %}">{% if v.tem_imagem %}<img src="{% url 'arquivo_video' v.pk 'jogo' %}" alt="" loading="lazy">{% endif %}{% if v.situacao == 'pronto' %}<i aria-hidden="true"></i>{% elif not v and p.sets.all %}<b class="sobre-a-mesa" aria-hidden="true"><u{% if p.resultado != 'derrota' %} class="um"{% endif %}>{{ p.placar.0 }}</u><u{% if p.resultado != 'vitoria' %} class="dois"{% endif %}>{{ p.placar.1 }}</u></b>{% elif v %}<em>{{ v.get_situacao_display }}</em>{% endif %}</span>
+  <span class="contra"><b>{% if so_data %}{{ p.data|date:"j M Y"|lower }}{% else %}{{ p.adversario }}{% endif %}</b><small>{% if not so_data %}<time datetime="{{ p.data|date:'Y-m-d' }}">{{ p.data|date:"j M Y"|lower }}</time>{% if p.local %}, {% endif %}{% endif %}{{ p.local }}</small>
+  <span class="parciais">{% for s in p.sets.all %}<span{% if s.meus > s.dele %} class="ganhei"{% endif %}>{{ s.meus }}–{{ s.dele }}</span> {% empty %}Sem placar{% endfor %}</span>{% if not v and p.sets.all %}<span class="so-leitor">{{ p.placar.0 }} a {{ p.placar.1 }}</span>{% endif %}</span>
+  {% if v and p.sets.all %}{% include "jogo/duelo.html" with meus=p.placar.0 dele=p.placar.1 resultado=p.resultado %}{% endif %}
+</a>{% endwith %}

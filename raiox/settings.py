@@ -8,7 +8,7 @@ from urllib.parse import urlparse
 
 AQUI = BASE_DIR = Path(__file__).resolve().parent.parent
 DADOS = Path(os.environ.get("RALI_DADOS") or AQUI / "dados")
-VIDEOS, FOTOS, COPIAS = DADOS / "videos", DADOS / "fotos", DADOS / "copias"
+VIDEOS, FOTOS, COPIAS, VITRINE = DADOS / "videos", DADOS / "fotos", DADOS / "copias", DADOS / "vitrine"
 DADOS.mkdir(parents=True, exist_ok=True)
 
 ENDERECO = os.environ.get("RALI_ENDERECO", "").rstrip("/")      # ex.: https://raioxdorali.com.br

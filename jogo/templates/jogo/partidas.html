@@ -4,7 +4,7 @@
 {% if pendentes %}<ul class="avisos">{% for v in pendentes %}
   <li><a href="{% if v.situacao == 'enviando' %}{% url 'partida' v.partida_id %}{% else %}{% url 'video' v.pk %}{% endif %}"><i class="bola" aria-hidden="true"></i><span><b>{{ v.get_situacao_display }}</b> {{ v.partida.adversario }}, {{ v.nome }}</span></a></li>{% endfor %}</ul>{% endif %}
 {% if partidas %}
-<section class="frente">
+<section class="frente noite">
   <div class="fala"><h1>{{ frente.titulo }}</h1><p class="chamada">{{ frente.texto }}</p>
   {% if calor.lugares %}<a class="botao" href="{% url 'mapa' %}{% if frente.zona %}?zona={{ frente.zona }}{% endif %}">{% if frente.zona %}Rever esses pontos{% else %}Abrir o mapa{% endif %}</a>
   {% elif com_video %}<a class="botao" href="{% url 'mapa' %}">Abrir o mapa</a>{% else %}<a class="botao" href="{% url 'partida' partidas.0.pk %}">Enviar o vídeo da última</a>{% endif %}</div>
@@ -13,12 +13,15 @@
 {{ calor|json_script:"calor" }}
 <section class="historico">
   <div class="cabeca"><div><h2>Minhas partidas</h2><p>{{ contas.partidas }} partida{{ contas.partidas|pluralize }}, {{ contas.vitorias }} vitória{{ contas.vitorias|pluralize }} e {{ contas.derrotas }} derrota{{ contas.derrotas|pluralize }}.</p></div>
-  <a class="botao{% if calor.lugares %} fraco{% endif %}" href="{% url 'nova_partida' %}">Nova partida</a></div>
-  {% for p in partidas %}{% ifchanged p.data.year p.data.month %}<h3 class="mes">{{ p.data|date:"F \d\e Y"|capfirst }}</h3>{% endifchanged %}
-  {% include "jogo/linha_de_partida.html" %}{% endfor %}
+  <a class="botao so-celular" href="{% url 'nova_partida' %}">Nova partida</a></div>
+  {% if partidas|length > 3 %}<div class="peneira-rapida" id="peneira" hidden>
+    <div class="abas" role="group" aria-label="Quais partidas"><button type="button" aria-pressed="true" data-so="">Todas</button><button type="button" aria-pressed="false" data-so="vitoria">Vitórias</button><button type="button" aria-pressed="false" data-so="derrota">Derrotas</button><button type="button" aria-pressed="false" data-so="video">Com vídeo</button></div>
+    <input type="search" id="procurar" placeholder="Procurar adversário" aria-label="Procurar adversário ou local"></div>{% endif %}
+  <div class="jogos" id="jogos">{% for p in partidas %}{% include "jogo/linha_de_partida.html" %}{% endfor %}</div>
+  <p id="nada" role="status" hidden>Nenhuma partida assim. <button type="button" class="fraco" id="limpar">Mostrar todas</button></p>
 </section>
 {% else %}
-<section class="frente">
+<section class="frente noite">
   <div class="fala"><h1>A mesa está pronta. Falta a sua primeira partida</h1>
   <p class="chamada">Diga contra quem você jogou e como foi o placar. O vídeo pode vir depois: é ele que mostra aqui onde você perde pontos.</p>
   <a class="botao" href="{% url 'nova_partida' %}">Registrar uma partida</a></div>
@@ -27,4 +30,4 @@
 {{ calor|json_script:"calor" }}
 {% endif %}
 {% endblock %}
-{% block programas %}<script src="{% static 'jogo/mesao.js' %}" defer></script>{% endblock %}
+{% block programas %}<script src="{% static 'jogo/mesao.js' %}" defer></script><script src="{% static 'jogo/partidas.js' %}" defer></script>{% endblock %}

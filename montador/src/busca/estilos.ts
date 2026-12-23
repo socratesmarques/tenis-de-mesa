@@ -15,6 +15,11 @@ export function serve(f: Filtro, b: Borracha, mm: number): boolean {
 }
 
 const p = (...v: number[]) => Object.fromEntries(ATRIBUTOS.map((a, i) => [a, v[i]])) as Perfil;
+/** O estilo de jogo em que o Explorar abre, pelo que a pessoa disse no perfil do site. Quem joga há menos tempo começa em algo mais fácil. */
+export function estiloDoPerfil(estilo: string, nivel: string): string {
+  const passo = {iniciante: 0, intermediario: 1, avancado: 2, federado: 3}[nivel] ?? 1;
+  return ({ataque: ["all2", "off0", "off1", "off2"], "all-round": ["all0", "all1", "all2", "all2"], defesa: ["def1", "def2", "def2", "def2"]} as Record<string, string[]>)[estilo]?.[passo] ?? "off0";
+}
 export type Estilo = {id: string; nome: string; resumo: string; fh: Perfil; bh: Perfil; tipos: {fh: Filtro; bh: Filtro}; destaques: {fh: Atributo[]; bh: Atributo[]}};
 const e = (id: string, nome: string, resumo: string, fh: Perfil, bh: Perfil, destaques: Atributo[], tipos: Estilo["tipos"] = {fh: "lisa", bh: "lisa"}, doBh = destaques): Estilo => ({id, nome, resumo, fh, bh, tipos, destaques: {fh: destaques, bh: doBh}});
 //                                                                                                    vel efe arc con ctr tol ela cat nit

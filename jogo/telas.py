@@ -10,7 +10,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from . import arquivos, copia, mapa, treino, vitrine
+from . import arquivos, copia, mapa, raquete, treino, vitrine
 from .formularios import FormAdversario, FormConvite, FormPartida, FormPerfil, FormVinculo
 from .models import Adversario, Conta, Convite, Partida, Ponto, Video, Vinculo
 from .telas_pontos import listar, por_set
@@ -68,7 +68,7 @@ def perfil(request):
             form.add_error("arquivo_foto", str(e))
     pedidos = Vinculo.objects.filter(email__iexact=request.user.email, situacao="pendente").select_related("adversario__dono__perfil")
     aceitos = request.user.vinculos.filter(situacao="aceito").select_related("adversario__dono__perfil")
-    return render(request, "jogo/perfil.html", {"form": form, "perfil": meu, "pedidos": pedidos, "aceitos": aceitos})
+    return render(request, "jogo/perfil.html", {"form": form, "perfil": meu, "pedidos": pedidos, "aceitos": aceitos, "raquete": raquete.por_extenso(meu.raquete)})
 
 
 @login_required

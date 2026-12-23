@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import analise, telas, telas_pontos, videos, vitrine
+from . import analise, raquete, telas, telas_pontos, videos, vitrine
 
 urlpatterns = [
     path("", telas.apresentacao, name="apresentacao"),
@@ -11,6 +11,8 @@ urlpatterns = [
     path("perfil/", telas.perfil, name="perfil"),
     path("perfil/foto/<int:conta>/", telas.foto, name="foto"),
     path("perfil/apagar/", telas.apagar_conta, name="apagar_conta"),
+    path("raquete/", raquete.ver, name="raquete"),
+    path("raquete/guardar/", raquete.guardar, name="guardar_raquete"),
     path("partidas/", telas.partidas, name="partidas"),
     path("partidas/nova/", telas.editar_partida, name="nova_partida"),
     path("partidas/<int:pk>/", telas.partida, name="partida"),

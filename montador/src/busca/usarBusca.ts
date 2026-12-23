@@ -2,7 +2,7 @@ import {useCallback, useEffect, useRef, useState} from "react";
 import {BORRACHAS, CLASSES, MADEIRAS, reais} from "../dados/catalogo.ts";
 import {buscar, type Andamento, type Pedido, type Relatorio} from "./genetico.ts";
 import type {Recado} from "./trabalhador.ts";
-import Trabalhador from "./trabalhador.ts?worker&inline";
+import {abrirTrabalhador} from "./abrir.ts";
 
 export type Busca = {situacao: "parada" | "andando" | "pronta" | "erro"; andamento: Andamento | null; relatorio: Relatorio | null; pedido: Pedido | null; procurar: (p: Pedido) => void; parar: () => void};
 export function usarBusca(): Busca {
@@ -17,7 +17,7 @@ export function usarBusca(): Busca {
       try { const relatorio = buscar({borrachas: BORRACHAS, madeiras: [...MADEIRAS, ...CLASSES], reais}, pedido); mudar(s => s.pedido === pedido ? {...s, situacao: "pronta", relatorio} : s); } catch { mudar(s => ({...s, situacao: "erro"})); }
     }, 60);
     let w: Worker, falou = false;
-    try { w = obra.current = new Trabalhador(); } catch { aqui(); return; }
+    try { w = obra.current = abrirTrabalhador(); } catch { aqui(); return; }
     w.onmessage = (e: MessageEvent<Recado>) => {
       if (obra.current !== w) return;                                    // resposta de uma busca que já foi trocada por outra
       falou = true;

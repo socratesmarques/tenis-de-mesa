@@ -10,7 +10,7 @@ from django.utils import timezone
 
 MAOS = [("D", "Destro"), ("C", "Canhoto")]
 ESTILOS = [("ataque", "Ataque"), ("defesa", "Defesa"), ("all-round", "All-round")]
-VERSAO_PRIVACIDADE = "2026-12-23.1"    # muda quando o texto da página de privacidade mudar
+VERSAO_PRIVACIDADE = "2026-12-23.2"    # muda quando o texto da página de privacidade mudar
 
 
 class ContaManager(BaseUserManager):
@@ -50,6 +50,7 @@ class Perfil(models.Model):
     clube = models.CharField("clube", max_length=60, blank=True)
     material = models.CharField("material", max_length=120, blank=True, help_text="Madeira e borrachas que você usa.")
     foto = models.CharField(max_length=40, blank=True, editable=False)      # nome do arquivo em dados/fotos
+    raquete = models.JSONField(null=True, blank=True, editable=False)       # a montagem guardada no montador (raquete.py). Só a própria pessoa vê
 
     def __str__(self):
         return self.nome

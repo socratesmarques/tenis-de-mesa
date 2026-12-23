@@ -21,7 +21,7 @@ Roda inteiro no navegador: sem servidor, sem conta e sem internet.
     npm run dev                 (abre em http://localhost:5180)
     npm test                    (fórmulas, dados e busca: uns 20 segundos)
     npm run test:navegador      (abre o arquivo pronto num Edge ou Chrome de verdade e confere tudo: meio minuto)
-    npm run pronto              (refaz o montador-de-raquete.html)
+    npm run pronto              (refaz o montador-de-raquete.html e os dois arquivos do site: jogo/static/jogo/raquete.js e raquete-busca.js)
 
 | Pasta | O que tem |
 |---|---|
@@ -30,6 +30,7 @@ Roda inteiro no navegador: sem servidor, sem conta e sem internet.
 | `src/busca` | a busca genética, os estilos, o porquê de cada sugestão e o trabalhador que roda fora da tela |
 | `src/raquete3d` | as formas e a cena 3D |
 | `src/telas` | as telas |
+| `src/site.tsx`, `src/site.css`, `src/ambiente.ts` | o que só vale dentro do site do Raio-X do Rali |
 | `src/testes` | os testes |
 
 ## De onde vêm os dados
@@ -84,13 +85,14 @@ fica abaixo de 0,3 ponto. No Refinar, em quase empate, ganha a que troca menos p
 
 ## Decisões tomadas no caminho
 
-- Fica numa pasta própria do projeto do Raio-X do Rali, com as cores dele, mas não depende dele: dá para usar um sem o outro.
+- Fica numa pasta própria do projeto do Raio-X do Rali, com as cores dele, e funciona dos dois jeitos: sozinho, no arquivo de dois cliques, ou dentro do site, em Raquete.
+- Dentro do site ele roda numa "sombra" da página (shadow DOM): o estilo de um não mexe no do outro. A raquete fica na conta e só muda quando a pessoa manda guardar; o que se testa na bancada não conta.
 - O programa pronto é um arquivo só, porque "sem servidor" tem de valer também para quem não programa.
 - Dourado é sempre o forehand e branco é o backhand, na raquete, no radar e nas barras.
 - A primeira visita abre com uma raquete de exemplo, para o 3D e as notas já aparecerem. "Começar do zero" limpa.
 - As notas do catálogo são simuladas com todas as borrachas na mesma madeira, porque as notas dos fabricantes não se comparam.
 - Se o navegador não deixar a busca rodar fora da tela, ela roda na própria tela, que para por alguns segundos.
-- A escolha fica guardada só no navegador da pessoa. Nada é enviado.
+- No arquivo de dois cliques, a escolha fica guardada só no navegador da pessoa, e nada é enviado. No site, nada fica no navegador, que pode ser de mais de uma pessoa.
 
 ## O que falta
 

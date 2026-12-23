@@ -27,7 +27,9 @@ mais custam pontos, o vídeo de cada um deles, qual saque seu rende mais e um tr
 11. **Treino**: o lugar em que você mais perdeu pontos nos últimos 3 meses, com um exercício para fazer com parceiro ou sozinho. Dá para
     escolher outro lugar na mesa. Comece a semana, marque os dias em que treinou (a sugestão é 3) e, nas partidas seguintes em
     vídeo, a tela mostra quantos pontos em cada 100 você perdia ali e quantos perde agora.
-12. **O vídeo do jogo**: abertura com os nomes, só os pontos (sem o tempo parado) com a mesa em 3D e a linha do rali ao lado,
+12. **Raquete** (no menu do computador; no celular, pelo seu perfil): monte a sua em 3D, veja como ela joga e ache trocas. A tela de explorar
+    abre no estilo que você pôs no perfil. **Guardar como a minha raquete** deixa a montagem na sua conta; só você vê.
+13. **O vídeo do jogo**: abertura com os nomes, só os pontos (sem o tempo parado) com a mesa em 3D e a linha do rali ao lado,
     o rali com mais golpes de novo em câmera lenta, com um rastro de luz na bola, e um resumo com o mapa dos quiques. O resumo também sai como imagem. O placar entra no vídeo depois que você
     confere todos os pontos: com palpite no meio, ele sairia errado. Vai em 4 formatos: vertical, 16:9, tela cheia e quadrado.
     Nada é publicado: quem manda para alguém é você, e o nome do adversário vai junto.
@@ -158,6 +160,8 @@ ponto. Ela guarda tudo em `saida/` e não conversa com as contas.
   da imagem, o nome some. O modelo também sabe desenhar a silhueta de cada um; aqui essa parte é pulada, porque só a
   caixa interessa e assim a busca leva um quinto a menos.
 - `sem_wmi.py` evita uma falha do Python 3.12 no Windows que derrubava o programa com o computador ocupado.
+- `jogo/raquete.py` mostra o montador dentro do site e confere o que chega antes de guardar no perfil. O programa é feito em `montador/`: mudou lá,
+  rode `npm run pronto`, que refaz `raquete.js` e `raquete-busca.js`. Um teste avisa se o catálogo deles ficou velho.
 - **Cada pessoa só acessa o que é dela:** toda busca começa por `dono=request.user` e o que é de outra dá 404.
   `jogo/tests/test_acesso.py` percorre todas as rotas; uma rota nova que não entre nele faz o teste falhar.
 
@@ -246,8 +250,8 @@ para corrigir, coloque "quiques" ou "batidas" no partida.json; "python eventos.p
 (1 é quem está perto da câmera ou à esquerda e 2 é o outro; sem isso, mostra o placar antes do ponto.) Requer o pillow, que já vem com o ultralytics.
 
 ## Montador de raquete
-A pasta `montador/` tem um programa à parte: monta a raquete em 3D, mostra como ela joga e sugere trocas. Para usar, dois cliques em
-`montador/montador-de-raquete.html`. As contas, as fontes dos dados e os testes estão em `montador/README.md`.
+A pasta `montador/` monta a raquete em 3D, mostra como ela joga e sugere trocas. Está no site, em Raquete, e também funciona sozinho, com dois
+cliques em `montador/montador-de-raquete.html`. As contas, as fontes dos dados e os testes estão em `montador/README.md`.
 
 ## Créditos
 tracknet.py segue a arquitetura TrackNetV3 do projeto RacketVision (https://github.com/OrcustD/RacketVision, licença MIT). Os pesos não fazem parte deste repositório.

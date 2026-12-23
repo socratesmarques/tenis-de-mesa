@@ -5,6 +5,9 @@
   {% if perfil.foto %}<img src="{% url 'foto' user.pk %}?v={{ perfil.foto|slice:':8' }}" alt="" width="112" height="112">{% else %}<span class="sem-foto" aria-hidden="true">{{ perfil.nome|first|upper }}</span>{% endif %}
   <div><h1>{{ perfil.nome }}</h1><p>{{ perfil.get_mao_display }}{% if perfil.estilo %}, {{ perfil.get_estilo_display|lower }}{% endif %}{% if perfil.clube %}, {{ perfil.clube }}{% endif %}</p></div>
 </div>
+<section class="folha minha-raquete"><h2>Sua raquete</h2>
+  {% if raquete %}<dl>{% for peca, nome in raquete %}<div><dt>{{ peca }}</dt><dd>{{ nome }}</dd></div>{% endfor %}</dl><a class="botao" href="{% url 'raquete' %}">Abrir no montador</a>
+  {% else %}<p>Monte a sua em 3D, veja como ela joga e ache trocas para o que falta no seu jogo.</p><a class="botao" href="{% url 'raquete' %}">Montar a minha raquete</a>{% endif %}</section>
 {% for v in pedidos %}
 <form method="post" action="{% url 'responder_vinculo' v.pk %}" class="folha pedido">{% csrf_token %}
   <h2>{{ v.adversario.dono.perfil.nome }} diz que jogou contra você</h2>

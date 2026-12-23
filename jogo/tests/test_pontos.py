@@ -180,10 +180,10 @@ class PlacarDoVideo(ComPontos):
         self.assertEqual([(p["set"], p["trocado"], p["placar"], p["sets"]) for p in pontos],
                          [(1, False, [9, 3], [0, 0]), (1, False, [10, 3], [0, 0]), (2, True, [0, 0], [1, 0]), (2, True, [0, 1], [1, 0])])
 
-    def test_ultimo_set_sem_conferir_fica_sem_nomes(self):
+    def test_ultimo_set_avisa_quando_podem_trocar_de_lado(self):
         SetJogado.objects.bulk_create(SetJogado(partida=self.jogo, numero=n, meus=11 * (n % 2), dele=11 * (1 - n % 2)) for n in range(1, 5))
-        cmd, _ = self.filmar(2, [None, None], do_set=5, ate_set=5)
-        self.assertFalse([c for c in cmd if c.startswith(("--nome", "--eu"))])       # aos 5 pontos os dois trocam de lado
+        cmd, _ = self.filmar(2, [None, None], do_set=5, ate_set=5, comeca_meus=2)
+        self.assertIn("--troca-em=3", cmd)                   # aos 5 pontos os dois trocam de lado
         cmd, pontos = self.filmar(2, [True, True], do_set=5, ate_set=5, comeca_meus=4, comeca_dele=1)
-        self.assertIn("--nome1=Ana", cmd)
+        self.assertFalse([c for c in cmd if c.startswith("--troca-em")])
         self.assertEqual([(p["trocado"], p["placar"]) for p in pontos], [(False, [4, 1]), (True, [5, 1])])

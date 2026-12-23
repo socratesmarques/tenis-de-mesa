@@ -131,6 +131,7 @@ def main():
     ap.add_argument("--nome1", default="")
     ap.add_argument("--nome2", default="")
     ap.add_argument("--eu", type=int, choices=[1, 2], help="qual dos dois aparece em primeiro, em amarelo")
+    ap.add_argument("--troca-em", type=int, help="a partir de quantos pontos os dois podem ter trocado de lado: com mais do que isso, o vídeo sai sem nomes")
     ap.add_argument("--legenda", default="", help="frase da abertura, ex.: Set 1, 23 de dezembro")
     ap.add_argument("--pontos", help="antes do rali, ex.: 10-9")
     ap.add_argument("--sets", help="ex.: 1-1")
@@ -249,7 +250,7 @@ def achar_o_resto(a, pasta, cam):
     padrao = ("Perto", "Fundo") if fundo else ("Esquerda", "Direita")
     nomes = [n.strip() or p for n, p in zip((a.nome1, a.nome2), padrao)]
     partida = {"nomes": dict(zip(lados, nomes)),
-               "curtos": {l: curto(n) for l, n in zip(lados, nomes)}, "eu": lados[(a.eu or 1) - 1], "legenda": a.legenda}
+               "curtos": {l: curto(n) for l, n in zip(lados, nomes)}, "eu": lados[(a.eu or 1) - 1], "legenda": a.legenda, "troca_em": a.troca_em}
     if a.pontos:
         try:
             partida["pontos"] = dict(zip(lados, map(int, a.pontos.split("-"))))

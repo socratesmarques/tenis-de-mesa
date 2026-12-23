@@ -16,12 +16,15 @@ mais custam pontos e o vídeo de cada um deles.
    está embaixo da rede, toque em quem é você e diga quais sets o vídeo mostra.
 7. A análise anda sozinha, menos a parte da bola, que usa a placa de vídeo de quem está com a página aberta. Se fechar,
    abra de novo: ela continua de onde parou.
-
 8. **Conferir os pontos**: cada ponto aparece com o vídeo e um palpite de quem ganhou e como terminou. Um toque confirma
    ou corrige. Dá para tocar na mesa e dizer onde a bola caiu, tirar o que não foi ponto, marcar o começo de um set e
    recortar um ponto que a análise não achou.
 9. **Mapa**: onde a última bola caiu nos pontos perdidos e ganhos, com filtros por adversário, período, saque ou recepção
    e set. Toque numa zona para ver os vídeos daqueles pontos. Ao lado, as 3 situações que mais custam pontos.
+10. **O vídeo do jogo**: abertura com os nomes, só os pontos (sem o tempo parado), o rali com mais golpes de novo em câmera
+    lenta e um resumo com o mapa dos quiques. O resumo também sai como imagem. O placar entra no vídeo depois que você
+    confere todos os pontos: com palpite no meio, ele sairia errado. Vai em 4 formatos: vertical, 16:9, tela cheia e quadrado.
+    Nada é publicado: quem manda para alguém é você, e o nome do adversário vai junto.
 
 A primeira vez demora: instala as bibliotecas e baixa o modelo da bola (46 MB).
 Para usar pelo celular (mesmo Wi-Fi): `iniciar.bat --rede` ou `./iniciar.sh --rede`. Sem https o celular não libera a
@@ -97,7 +100,11 @@ ponto. Ela guarda tudo em `saida/` e não conversa com as contas.
   jogadores. Só mostra a mesa como achada se houver linha branca nos 4 lados e a forma for a de uma mesa; senão, pergunta.
 - `trajeto.py` descobre a câmera em metros pelos 4 cantos da mesa e escolhe a bola da mesa certa. `pontos.py` acha os
   quiques, separa os pontos e diz quem sacou e quem perdeu. `jogo/contagem.py` transforma isso nos pontos da partida, com
-  set e lado; `jogo/mapa.py` faz as contas do mapa.
+  set e lado; `jogo/mapa.py` faz as contas do mapa e escreve a frase que abre as telas.
+- `video.py` monta o vídeo e `arte.py` desenha a mesa, o placar, a abertura e o resumo, com as mesmas cores e o mesmo calor
+  de `jogo/static/jogo/mesao.js`: mudou num, mude no outro. O som do jogo entra só nos pontos; abertura, replay e resumo são mudos.
+- `jogadores.py` segue a mesma pessoa do começo ao fim, para o nome não pular para quem está assistindo. Quando o jogador sai
+  da imagem, o nome some.
 - `sem_wmi.py` evita uma falha do Python 3.12 no Windows que derrubava o programa com o computador ocupado.
 - **Cada pessoa só acessa o que é dela:** toda busca começa por `dono=request.user` e o que é de outra dá 404.
   `jogo/tests/test_acesso.py` percorre todas as rotas; uma rota nova que não entre nele faz o teste falhar.
@@ -106,7 +113,7 @@ ponto. Ela guarda tudo em `saida/` e não conversa com as contas.
     python manage.py test jogo          (regras, contas e acesso: segundos)
     python teste_mesa.py                (câmera e rede)
     python teste_olhar.py               (acha a mesa num vídeo que começa sem ela)
-    python teste_placar.py
+    python teste_placar.py              (saque, placar e o nome que acompanha o jogador)
     python teste_pontos.py              (bola, golpes, quiques e pontos: 2 amostras reais e partidas simuladas)
     python teste_sistema.py             (ponta a ponta no sistema novo, com dados temporários)
     python teste_servidor.py            (ponta a ponta no app.py, que precisa estar aberto)
@@ -179,9 +186,9 @@ Sem placa de vídeo é lento: cerca de 1 segundo por quadro em 2 núcleos.
 Copie partida-exemplo.json como partida.json, ajuste nomes e placar e rode (batidas e quiques são automáticos;
 para corrigir, coloque "quiques" ou "batidas" no partida.json; "python eventos.py" mostra o que achou):
 
-    python video.py clip.mp4 --vencedor longe
+    python video.py clip.mp4 --vencedores 2
 
-(--vencedor perto ou longe; sem ele, mostra o placar antes do ponto.) Requer o pillow, que já vem com o ultralytics.
+(1 é quem está perto da câmera ou à esquerda e 2 é o outro; sem isso, mostra o placar antes do ponto.) Requer o pillow, que já vem com o ultralytics.
 
 ## Créditos
 tracknet.py segue a arquitetura TrackNetV3 do projeto RacketVision (https://github.com/OrcustD/RacketVision, licença MIT). Os pesos não fazem parte deste repositório.

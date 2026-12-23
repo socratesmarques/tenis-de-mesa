@@ -292,6 +292,9 @@ def main():
         ralis[0]["batidas"] = P.get("batidas") or ralis[0]["batidas"]
         ralis[0]["quiques"] = P.get("quiques") or ralis[0]["quiques"]
     varios = len(ralis) > 1
+    if P.get("troca_em") and len(ralis) > P["troca_em"]:        # os dois podem ter trocado de lado no meio: melhor sem nome do que no jogador errado
+        nomes = curtos = dict(zip(LADOS, ("Perto", "Fundo") if "PERTO" in LADOS else ("Esquerda", "Direita")))
+        P["eu"] = LADOS[0]
     if marcados:                               # vale exatamente o que a pessoa marcou
         faixas = [(r["ini"], r["fim"], n) for n, r in enumerate(ralis)]
     else:

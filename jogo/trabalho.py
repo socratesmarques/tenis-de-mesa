@@ -78,13 +78,15 @@ def comando(video):
     if video.cantos and (video.mesa_nova or not video.tem("mesa.json")):
         cmd += ["--mesa=" + " ".join(f"{x:.1f},{y:.1f}" for x, y in video.cantos), "--pontas", "--quadro-mesa=olhar_mesa.jpg"]
     placar = pontos_da_pessoa(video)
-    # os dois trocam de lado entre os sets e no meio do último: até tudo ser conferido, o nome poderia ficar no jogador errado
-    pode_trocar = varios or video.ate_set == partida.melhor_de and max(video.comeca_meus, video.comeca_dele) < 5
-    if video.meu_lado and (placar or not pode_trocar):
+    if video.meu_lado:
         nomes = [partida.dono.perfil.nome, partida.adversario.nome_atual]
         if video.meu_lado == 2:
             nomes.reverse()
         cmd += [f"--nome{i}={n}" for i, n in enumerate(nomes, 1)] + [f"--eu={video.meu_lado}"] + placar
+        # os dois trocam de lado entre os sets e aos 5 pontos do último: até tudo ser conferido, o nome poderia ficar no jogador errado
+        ja, ultimo = max(video.comeca_meus, video.comeca_dele), video.do_set == partida.melhor_de
+        if not placar and (varios or ultimo and ja < 5):
+            cmd.append(f"--troca-em={max(1, (5 if ultimo else 11) - ja)}")
     if navegador_pronto() and not video.bola_aqui:
         cmd.append("--bola-fora")
     return cmd

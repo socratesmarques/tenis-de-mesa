@@ -153,9 +153,9 @@ class Mesa(Caso):
             self.assertIn("--bola-fora", cmd)
             self.assertEqual([c for c in cmd if c.startswith("--nome")], ["--nome1=Pedro", "--nome2=Ana"])
             Video.objects.update(situacao="mesa")
-            self.confirmar()                                             # vários sets: os nomes trocariam de lado
-            cmd = trabalho.comando(Video.objects.get())
-            self.assertFalse([c for c in cmd if c.startswith("--nome")])
+            self.assertFalse([c for c in cmd if c.startswith("--troca-em")])
+            self.confirmar(comeca_meus=3)                                # vários sets: depois do 11 os nomes trocariam de lado
+            self.assertIn("--troca-em=8", trabalho.comando(Video.objects.get()))
 
 
 class Bola(Caso):

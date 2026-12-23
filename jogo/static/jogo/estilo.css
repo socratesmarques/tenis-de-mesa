@@ -144,7 +144,6 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--bola);margin:0;fl
 .avisos a:hover{background:var(--mesa-escura)}
 .avisos b{display:block;font-size:21px;line-height:1.1}.avisos span{color:#cfe0f2;min-width:0}.avisos b{color:#fff}
 .bola{display:block;width:22px;height:22px;border-radius:50%;background:var(--bola);flex:none}
-.vazio{max-width:560px;padding:24px 0}.vazio h2{margin-top:26px;font-size:34px}.vazio p{margin-top:6px}.vazio .botao{max-width:320px}
 .ficha{max-width:760px}.ficha>button{margin-top:30px}
 .conhecidos{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.conhecidos button{width:auto;margin:0;padding:9px 14px}
 /* o marcador: a mesma mesa do placar, para preencher set a set */
@@ -248,6 +247,8 @@ fieldset{border:0;min-width:0}
 .resultado{display:grid;gap:24px}
 .resultado video{width:100%;background:#000;max-height:82vh;display:block}
 .resultado .folha:first-child{margin-top:0}
+.lembranca img{display:block;width:auto;max-width:100%;height:auto;max-height:70vh;margin-top:12px}.lembranca .nota{margin-top:10px}
+.assistir form.recado{margin-top:12px}.assistir form.recado button{margin-top:10px}
 @media (min-width:900px){.resultado.vertical,.resultado.quadrado{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}.resultado.vertical .assistir{position:sticky;top:20px}.resultado .formatos{grid-template-columns:1fr 1fr}.resultado.horizontal .formatos,.resultado.transmissao .formatos{grid-template-columns:repeat(4,1fr)}}
 .somando{max-width:720px}
 .contas{width:100%;border-collapse:collapse;margin-top:10px;font-variant-numeric:tabular-nums;font-size:22px}

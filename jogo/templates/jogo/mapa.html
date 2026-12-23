@@ -1,9 +1,9 @@
 {% extends "jogo/base.html" %}{% load static %}
 {% block titulo %}Mapa de calor{% endblock %}
 {% block conteudo %}
+{% if dados.todos or filtros.partida or filtros.contra %}
 <div class="cabeca titulo-do-mapa"><div><h1 id="titulo">{{ dados.perdi.manchete.titulo }}</h1>
 <p class="chamada" id="conta" aria-live="polite">{{ dados.perdi.manchete.texto }}</p></div></div>
-{% if dados.todos or filtros.partida or filtros.contra %}
 <form id="filtros" class="filtros" data-dados="{% url 'dados_do_mapa' %}">
   <fieldset class="escolha moeda"><legend class="so-leitor">Quais pontos</legend><div><label><input type="radio" name="lado" value="perdi" checked><span>Perdi</span></label><label><input type="radio" name="lado" value="ganhei"><span>Ganhei</span></label></div></fieldset>
   {% if partida %}<input type="hidden" name="partida" value="{{ partida.pk }}"><p class="so-desta">Só a partida de {{ partida.data|date:"j \d\e F"|lower }} contra <a href="{% url 'partida' partida.pk %}">{{ partida.adversario }}</a>. <a href="{% url 'mapa' %}">Ver todas</a></p>
@@ -31,7 +31,11 @@
 </div>
 {{ dados|json_script:"dados" }}{{ mao|json_script:"mao" }}
 {% else %}
-<section class="vazio"><h2>O mapa nasce dos seus vídeos</h2><p>Cada ponto perdido acende o lugar da mesa em que a bola caiu.</p><a class="botao" href="{% url 'partidas' %}">Ir para as partidas</a></section>
+<section class="frente"><div class="fala"><h1>Onde você perde pontos?</h1>
+  <p class="chamada">O mapa nasce dos seus vídeos. Cada ponto perdido acende o lugar da mesa em que a bola caiu.</p>
+  <a class="botao" href="{% url 'partidas' %}">Escolher a partida do vídeo</a></div>
+  <div class="palco" aria-hidden="true">{% include "jogo/mesao.html" with calor="calor" %}</div></section>
+<script id="calor" type="application/json">{"lugares": [], "zona": null}</script>
 {% endif %}
 {% endblock %}
-{% block programas %}{% if dados.todos or filtros.partida or filtros.contra %}<script src="{% static 'jogo/mesao.js' %}" defer></script><script src="{% static 'jogo/mapa.js' %}" defer></script>{% endif %}{% endblock %}
+{% block programas %}<script src="{% static 'jogo/mesao.js' %}" defer></script>{% if dados.todos or filtros.partida or filtros.contra %}<script src="{% static 'jogo/mapa.js' %}" defer></script>{% endif %}{% endblock %}

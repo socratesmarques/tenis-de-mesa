@@ -1,9 +1,14 @@
-{% extends "jogo/base.html" %}
+{% extends "jogo/base.html" %}{% load static %}
 {% block titulo %}Adversários{% endblock %}
 {% block conteudo %}
-<h1>Adversários</h1>
-{% if adversarios %}<ul class="rivais">{% for a, c in adversarios %}
+{% if adversarios %}<h1>Adversários</h1>
+<ul class="rivais">{% for a, c in adversarios %}
 <li><a href="{% url 'adversario' a.pk %}"><b>{{ a }}</b><span>{% if a.mao_atual %}{{ a.mao_atual }}{% if a.estilo_atual %}, {{ a.estilo_atual|lower }}{% endif %}{% endif %}</span>
 <span class="duelo" aria-label="{{ c.vitorias }} vitória{{ c.vitorias|pluralize }} sua{{ c.vitorias|pluralize }}, {{ c.derrotas }} dele ou dela"><i class="um">{{ c.vitorias }}</i><i class="dois">{{ c.derrotas }}</i></span></a></li>{% endfor %}</ul>
-{% else %}<section class="vazio"><h2>Ninguém do outro lado da mesa ainda</h2><p>Quem você colocar numa partida aparece aqui, com o confronto direto.</p><a class="botao" href="{% url 'nova_partida' %}">Registrar uma partida</a></section>{% endif %}
+{% else %}<section class="frente"><div class="fala"><h1>Ninguém do outro lado da mesa ainda</h1>
+  <p class="chamada">Quem você colocar numa partida aparece aqui, com as vitórias, as derrotas e onde você perde pontos contra essa pessoa.</p>
+  <a class="botao" href="{% url 'nova_partida' %}">Registrar uma partida</a></div>
+  <div class="palco" aria-hidden="true">{% include "jogo/mesao.html" with calor="calor" lado="ganhei" %}</div></section>
+<script id="calor" type="application/json">{"lugares": [], "zona": null}</script>{% endif %}
 {% endblock %}
+{% block programas %}{% if not adversarios %}<script src="{% static 'jogo/mesao.js' %}" defer></script>{% endif %}{% endblock %}

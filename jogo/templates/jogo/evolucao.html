@@ -1,12 +1,13 @@
 {% extends "jogo/base.html" %}{% load static %}
 {% block titulo %}Evolução{% endblock %}
 {% block conteudo %}
-<h1>Evolução</h1>
 {% if linha|length < 2 %}
-<section class="vazio"><div class="rede vazia" aria-hidden="true"><div class="colunas"><span><i class="a"></i><i class="a"></i><i class="a"></i><i class="b"></i></span></div></div>
-<h2>{% if linha %}Falta mais uma partida com placar{% else %}Nenhuma partida com placar ainda{% endif %}</h2><p>Cada partida vira uma coluna: os sets que você ganhou acima da rede, os que perdeu abaixo.</p>
-<a class="botao" href="{% url 'nova_partida' %}">Registrar uma partida</a></section>
+<section class="frente"><div class="fala"><h1>{% if linha %}Falta mais uma partida para ver a evolução{% else %}Aqui você vai ver o seu jogo mudar{% endif %}</h1>
+  <p class="chamada">Cada partida com placar vira uma coluna: os sets que você ganhou ficam acima da rede e os que perdeu, abaixo.</p>
+  <a class="botao" href="{% url 'nova_partida' %}">Registrar uma partida</a></div>
+  <div class="palco" aria-hidden="true"><div class="rede vazia"><div class="colunas"><span><i class="a"></i><i class="a"></i><i class="a"></i><i class="b"></i></span></div></div></div></section>
 {% else %}
+<h1>Evolução</h1>
 <p class="chamada">{{ contas.vitorias }} vitória{{ contas.vitorias|pluralize }} e {{ contas.derrotas }} derrota{{ contas.derrotas|pluralize }} em {{ todas }} partidas com placar.</p>
 <figure class="rede"><figcaption><span class="um">Sets que ganhei</span><span class="dois">Sets que perdi</span></figcaption>
 <div class="colunas" style="--n:{{ linha|length }}">{% for l in linha %}<a href="{% url 'partida' l.partida.pk %}" data-dica="{{ l.partida.data|date:'j M Y'|lower }}: {{ l.meus }} a {{ l.dele }} contra {{ l.partida.adversario }}" aria-label="{{ l.partida.data|date:'j \d\e F'|lower }}, {{ l.meus }} sets a {{ l.dele }} contra {{ l.partida.adversario }}"><span class="cima">{% for x in l.lista_meus %}<i></i>{% endfor %}</span><span class="baixo">{% for x in l.lista_dele %}<i></i>{% endfor %}</span></a>{% endfor %}</div>

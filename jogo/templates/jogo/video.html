@@ -23,7 +23,7 @@
 <div class="resultado {{ video.formato }}">
   <div class="assistir"><video src="{% url 'arquivo_video' video.pk 'pronto' %}?v={{ video.pronto_em|date:'U' }}"{% if capa %} poster="{% url 'arquivo_video' video.pk 'capa' %}?v={{ video.pronto_em|date:'U' }}"{% endif %} controls playsinline preload="metadata"></video>
     {% if pontos and not faltam and not video.resumo.placar and not video.original_apagado %}<form class="recado" data-acao="formato"><input type="hidden" name="formato" value="{{ video.formato }}">
-      <p>Este vídeo foi feito antes de você conferir os pontos.</p><button>Refazer com o placar</button></form>{% endif %}
+      <p>Este vídeo foi feito antes de você conferir os pontos.</p><button>Refazer com o placar</button></form>{% elif faltam and not video.original_apagado %}<p class="nota">Quando todos os pontos estiverem conferidos, dá para refazer este vídeo com o placar.</p>{% endif %}
     <a class="botao" href="{% url 'arquivo_video' video.pk 'pronto' %}?baixar=1">Baixar o vídeo</a>
     <button type="button" class="fraco" data-compartilhar="{% url 'arquivo_video' video.pk 'pronto' %}" data-nome="raio-x-do-rali.mp4" hidden>Compartilhar o vídeo</button></div>
   <div>

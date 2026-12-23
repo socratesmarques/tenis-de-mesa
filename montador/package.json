@@ -6,8 +6,10 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "pronto": "tsc --noEmit && vite build && node -e \"require('node:fs').copyFileSync('dist/index.html','montador-de-raquete.html')\"",
     "preview": "vite preview",
     "test": "vitest run",
+    "test:navegador": "vite build && node testar-no-navegador.mjs",
     "tipos": "tsc --noEmit"
   },
   "dependencies": {

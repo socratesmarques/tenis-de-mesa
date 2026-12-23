@@ -9,7 +9,7 @@ from django.urls import reverse
 from django.views.decorators.gzip import gzip_page
 from django.views.decorators.http import require_POST
 
-from . import arquivos, mapa
+from . import arquivos, mapa, saque
 from .contagem import recontar
 from .models import Adversario, Partida, Ponto
 from .recortes import comeco, recortar
@@ -151,16 +151,27 @@ def filtros(request):
     return f
 
 
+def para_filtrar(request, f):
+    """O que os campos de filtro mostram."""
+    return {"partida": f["partida"], "contra": f["contra"], "filtros": f, "periodos": mapa.PERIODOS, "sets": range(1, (f["partida"].melhor_de if f["partida"] else 7) + 1),
+            "adversarios": Adversario.objects.filter(dono=request.user, partidas__videos__pontos__vale=True).distinct()}
+
+
 @gzip_page
 @login_required
 def ver_mapa(request):
     f, mao = filtros(request), request.user.perfil.mao
-    return render(request, "jogo/mapa.html", {
-        "dados": mapa.montar(request.user, mao, **f), "partida": f["partida"], "contra": f["contra"], "filtros": f, "periodos": mapa.PERIODOS, "mao": request.user.perfil.get_mao_display().lower(),
-        "adversarios": Adversario.objects.filter(dono=request.user, partidas__videos__pontos__vale=True).distinct(), "sets": range(1, (f["partida"].melhor_de if f["partida"] else 7) + 1)})
+    return render(request, "jogo/mapa.html", {"dados": mapa.montar(request.user, mao, **f), "mao": request.user.perfil.get_mao_display().lower(), **para_filtrar(request, f)})
 
 
 @gzip_page
 @login_required
 def dados_do_mapa(request):
     return JsonResponse(mapa.montar(request.user, request.user.perfil.mao, **filtros(request)))
+
+
+@gzip_page
+@login_required
+def ver_saque(request):
+    f = filtros(request)
+    return render(request, "jogo/saque.html", {"dados": saque.raio_x(request.user, **f), **para_filtrar(request, f)})

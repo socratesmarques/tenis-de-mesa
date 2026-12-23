@@ -245,6 +245,10 @@ para corrigir, coloque "quiques" ou "batidas" no partida.json; "python eventos.p
 
 (1 é quem está perto da câmera ou à esquerda e 2 é o outro; sem isso, mostra o placar antes do ponto.) Requer o pillow, que já vem com o ultralytics.
 
+## Montador de raquete
+A pasta `montador/` tem um programa à parte: monta a raquete em 3D, mostra como ela joga e sugere trocas. Para usar, dois cliques em
+`montador/montador-de-raquete.html`. As contas, as fontes dos dados e os testes estão em `montador/README.md`.
+
 ## Créditos
 tracknet.py segue a arquitetura TrackNetV3 do projeto RacketVision (https://github.com/OrcustD/RacketVision, licença MIT). Os pesos não fazem parte deste repositório.
 O navegador usa o onnxruntime-web, da Microsoft (licença MIT), baixado pelo programa na primeira vez e usado quando o placa.js não serve.

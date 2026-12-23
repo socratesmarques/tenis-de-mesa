@@ -1,0 +1,11 @@
+{
+ "fonte": "Banco Central do Brasil, PTAX de venda, fechamento de 23/12/2026",
+ "url": "https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata/",
+ "data": "2026-12-23",
+ "reais": {
+  "USD": 5.6568,
+  "EUR": 6.0358,
+  "JPY": 0.03494,
+  "BRL": 1
+ }
+}

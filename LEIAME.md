@@ -1,6 +1,7 @@
 # Raio-X do Rali
 
-Registre suas partidas, envie o vídeo e veja o jogo com placar, trajetória da bola e onde ela quicou.
+Registre suas partidas, envie o vídeo e veja onde você perde e ganha pontos: um mapa de calor na mesa, as situações que
+mais custam pontos e o vídeo de cada um deles.
 
 ## Como usar
 
@@ -15,6 +16,12 @@ Registre suas partidas, envie o vídeo e veja o jogo com placar, trajetória da 
 7. A análise anda sozinha, menos a parte da bola, que usa a placa de vídeo de quem está com a página aberta. Se fechar,
    abra de novo: ela continua de onde parou.
 
+8. **Conferir os pontos**: cada ponto aparece com o vídeo e um palpite de quem ganhou e como terminou. Um toque confirma
+   ou corrige. Dá para tocar na mesa e dizer onde a bola caiu, tirar o que não foi ponto, marcar o começo de um set e
+   recortar um ponto que a análise não achou.
+9. **Mapa**: onde a última bola caiu nos pontos perdidos e ganhos, com filtros por adversário, período, saque ou recepção
+   e set. Toque numa zona para ver os vídeos daqueles pontos. Ao lado, as 3 situações que mais custam pontos.
+
 A primeira vez demora: instala as bibliotecas e baixa o modelo da bola (46 MB).
 Para usar pelo celular (mesmo Wi-Fi): `iniciar.bat --rede` ou `./iniciar.sh --rede`. Sem https o celular não libera a
 placa de vídeo, então abra a página do vídeo no computador para a parte da bola.
@@ -23,8 +30,29 @@ Quem segue a bola é a placa de vídeo, de qualquer marca, usada pelo próprio n
 não precisa instalar nada para ela. Sem placa, o processador do servidor pode seguir a bola, mas leva de 1 a 2,5 segundos
 por quadro; em vídeo longo o programa pergunta antes.
 
-O que ainda é estimativa: a contagem de golpes e quiques e a separação dos pontos. Com outras mesas ao fundo, a bola
-pode ser confundida. Quem fez o ponto ainda não é sugerido.
+### O que é medido e o que é palpite
+A tela sempre separa o que você conferiu (cheio) do que é palpite (contorno), e diz o grau de certeza. Abaixo de um
+mínimo de certeza, o sistema não arrisca e pergunta. Com menos de 12 pontos no filtro, o mapa avisa que não dá para
+concluir; e avisa também quando a diferença entre as zonas pode ser acaso. Forehand e backhand são estimativa: contam a
+mão do perfil e o lado em que a bola caiu.
+
+Taxa de acerto de cada detecção, medida em 128 pontos simulados que não foram usados para ajustar nada (4 posições de
+câmera, 24, 30 e 60 quadros/s, com tremor, sumiços e bolas de outras mesas):
+
+| Detecção | Acerto |
+|---|---|
+| Separar os pontos | 128 de 128 |
+| Quem perdeu o ponto | 118 de 128 (92%); com certeza alta, 78 de 79 |
+| Como terminou (rede, fora, não alcançou) | 99 de 128 (77%) |
+
+Em vídeo de verdade só há 2 amostras curtas marcadas à mão, de 1 ponto cada (`exemplos/`): a bola ficou certa em 239 de
+241 e em 119 de 119 quadros, e golpes, quem sacou, quem perdeu e como terminou saíram certos. Repetindo uma
+delas 14 vezes num vídeo só, pelo caminho completo, os 14 pontos saíram com os 18 golpes, quem perdeu e como terminou
+certos; quem sacou, em 8, e nos outros 6 o sistema disse que não viu. **Essas amostras também
+serviram para ajustar o método, então ainda não há taxa de acerto honesta em jogo real.** Ela aparece sozinha conforme
+você confere os pontos: a página do mapa mostra quantos palpites estavam certos.
+
+O que ele ainda não vê: saque direto na rede (marque à mão) e a diferença entre "winner" e "não alcançou".
 
 ### Quanto demora
 Medido em 22/12/2026 num i5-9400F com uma RX 6600, em 720p:
@@ -35,9 +63,14 @@ Medido em 22/12/2026 num i5-9400F com uma RX 6600, em 720p:
 | 3 min a 24 quadros/s | 19 min | 0,7 GB | 490 MB |
 | 8 s a 60 quadros/s | 2 min 7 s | 0,6 GB | 32 MB |
 
+Depois da bola, separar os pontos levou 22 s num vídeo de 3 min a 24 quadros/s, e recortar os 14 pontos, 26 s. Numa partida
+simulada de 15 min a 60 quadros/s, separar os 130 pontos levou 5 min e meio.
+
 A placa segue de 6,4 a 6,7 quadros por segundo, então o que manda é o número de quadros: a 60 quadros/s demora 2,5 vezes
 mais. **Estimativa, ainda não medida**, para uma partida de 25 min: 2 h 40 a 24 quadros/s e de 6 a 7 h a 60, com uns
 4 GB livres no disco. Até isso melhorar, grave a 30 quadros/s e, se puder, um vídeo por set.
+
+Se a rede cair ou o site reiniciar no meio, a página espera e continua de onde parou.
 
 ### Onde ficam as suas coisas
 Tudo em `dados/`, que não vai para o repositório: o banco (`rali.sqlite3`), os vídeos, as fotos, as cópias de segurança e
@@ -45,12 +78,13 @@ os e-mails. Neste computador nenhum e-mail é enviado: a mensagem de recuperar a
 
 - Cópia de segurança do banco: uma por dia de uso, ficam as 14 últimas em `dados/copias`. Para fazer uma agora:
   `python manage.py copia`. Os vídeos não entram na cópia.
+- O vídeo inteiro é apagado sozinho 30 dias depois do envio, e só se cada ponto já tiver o seu recorte. O vídeo resumido,
+  os recortes e os números ficam até você apagar. Para mudar o prazo: `DIAS_DO_ORIGINAL` em `raiox/settings.py`.
 - Para voltar uma cópia: feche o programa, apague `rali.sqlite3-wal` e `rali.sqlite3-shm` e ponha a cópia no lugar de `rali.sqlite3`.
 
 ### O programa antigo, sem contas
 `python app.py` abre a página única de antes, com a correção de pontos à mão, o placar dentro do vídeo e o vídeo de cada
-ponto. Ela guarda tudo em `saida/` e não conversa com as contas. Ainda serve como referência enquanto a correção de
-pontos não chega ao sistema novo.
+ponto. Ela guarda tudo em `saida/` e não conversa com as contas.
 
 `python app.py --servidor` é o modo aberto dela: sem login, cada navegador vê só os próprios vídeos, apagados em 24 horas.
 
@@ -58,6 +92,10 @@ pontos não chega ao sistema novo.
 - `manage.py abrir` prepara o banco e abre dois processos: o site e o trabalhador (`manage.py trabalhador`), que analisa
   um vídeo por vez. Se o computador desligar no meio, a análise continua de onde parou.
 - `raiox/` tem a configuração e `jogo/` tem as telas, os modelos e os testes. A análise continua nos arquivos da raiz.
+- `trajeto.py` descobre a câmera em metros pelos 4 cantos da mesa e escolhe a bola da mesa certa. `pontos.py` acha os
+  quiques, separa os pontos e diz quem sacou e quem perdeu. `jogo/contagem.py` transforma isso nos pontos da partida, com
+  set e lado; `jogo/mapa.py` faz as contas do mapa.
+- `sem_wmi.py` evita uma falha do Python 3.12 no Windows que derrubava o programa com o computador ocupado.
 - **Cada pessoa só acessa o que é dela:** toda busca começa por `dono=request.user` e o que é de outra dá 404.
   `jogo/tests/test_acesso.py` percorre todas as rotas; uma rota nova que não entre nele faz o teste falhar.
 
@@ -65,6 +103,7 @@ pontos não chega ao sistema novo.
     python manage.py test jogo          (regras, contas e acesso: segundos)
     python teste_mesa.py                (câmera e rede)
     python teste_placar.py
+    python teste_pontos.py              (bola, golpes, quiques e pontos: 2 amostras reais e partidas simuladas)
     python teste_sistema.py             (ponta a ponta no sistema novo, com dados temporários)
     python teste_servidor.py            (ponta a ponta no app.py, que precisa estar aberto)
 
@@ -78,7 +117,10 @@ do texto de privacidade. O servidor **não precisa de placa de vídeo**.
 - No Linux, instale antes o PyTorch só de processador, bem menor:
   `pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu`
 - **Licença:** os jogadores são achados com o Ultralytics YOLO, que é AGPL-3.0. Num site aberto, ela pede que você
-  ofereça o código aos visitantes ou tenha a licença comercial deles.
+  ofereça o código aos visitantes ou tenha a licença comercial deles, que não tem preço publicado (é por orçamento).
+  Existe troca: o YOLOX-tiny, de licença livre (Apache 2.0). Medido em 180 quadros de 3 vídeos, os dois acharam os dois
+  jogadores em todos e escolheram a mesma pessoa em 359 de 360 vezes; na que faltou, o YOLOX estava certo. Ele leva
+  uns 130 ms por quadro no processador, contra 90 do atual. A troca ainda não foi feita.
 
 As seções abaixo explicam as etapas por dentro, para quem quiser rodar uma de cada vez.
 
@@ -106,9 +148,6 @@ Coloque o vídeo aqui como game.mp4.
 Abra bola_teste.mp4 (câmera lenta) e veja se o rastro segue a bola.
 
 Ao trocar de vídeo, apague mesa.json e jogadores.json e rode os passos de novo.
-
-## Falta
-Achar os pontos pelo som e dizer sozinho quem fez cada um.
 
 ## Câmera atrás de um jogador
 Use "python mesa.py clip.mp4 --fundo". Os jogadores passam a ser PERTO e LONGE.

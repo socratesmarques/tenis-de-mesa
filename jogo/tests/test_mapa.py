@@ -98,7 +98,7 @@ class Zonas(SimpleTestCase):
         self.assertEqual(mapa.titulo("curta", "meio", "D", False), "Bola curta no meio")
 
 
-class Mapa(ComPontos):
+class ComMapa(ComPontos):
     def criar(self, n, ganhou=False, u=0.1, v=0.9, saquei=False, filme=None, **outros):
         """n pontos em que estou no lado 0; a última bola caiu do lado de quem perdeu."""
         perdeu = 1 if ganhou else 0
@@ -108,6 +108,8 @@ class Mapa(ComPontos):
     def resumo(self, **filtros):
         return mapa.montar(self.ana, "D", **filtros)
 
+
+class Mapa(ComMapa):
     def test_as_tres_situacoes(self):
         self.criar(7)
         self.criar(4, u=0.9, v=0.1, saquei=True, como_visto="rede")
@@ -170,3 +172,89 @@ class Mapa(ComPontos):
     def test_sem_nenhum_ponto_a_tela_explica(self):
         self.entrar(self.ana)
         self.assertContains(self.client.get(reverse("mapa")), "O mapa nasce dos seus vídeos")
+
+
+class Manchete(ComMapa):
+    """A frase que abre as telas só afirma o que os números deixam."""
+    def dita(self, lado="perdi", **filtros):
+        return self.resumo(**filtros)[lado]["manchete"]
+
+    def test_diz_o_lugar_quando_ele_se_destaca(self):
+        self.criar(9)
+        self.criar(3, u=0.9, v=0.1, ganhei=False)
+        self.assertEqual(self.dita(), {"titulo": "Você perde mais em bola longa no seu backhand", "zona": "longa-esquerda", "texto": "9 dos 12 pontos que você perdeu. Contando 9 palpites."})
+
+    def test_nao_afirma_com_pouco_ou_espalhado(self):
+        self.assertEqual(self.dita()["titulo"], "Onde você perde pontos?")
+        self.criar(5)
+        self.assertEqual((self.dita()["titulo"], self.dita()["zona"]), ("O mapa está começando: 5 pontos", ""))
+        self.assertIn("Com mais 7 pontos", self.dita()["texto"])
+        self.criar(4, u=0.5, v=0.5)
+        self.criar(4, u=0.9, v=0.1)
+        self.assertEqual((self.dita()["titulo"], self.dita()["zona"]), ("Você perde pontos pela mesa toda", ""))
+
+    def test_quando_nenhum_foi_perdido(self):
+        self.criar(3, certeza=0.1)
+        self.assertEqual(self.dita()["titulo"], "Falta dizer quem ganhou os pontos")
+        Ponto.objects.all().delete()
+        self.criar(3, ganhou=True)
+        self.assertEqual(self.dita()["texto"], "Pelos palpites, você ganhou todos. Confira os pontos para ter certeza.")
+
+    def test_erro_no_saque_tambem_vira_frase(self):
+        self.criar(12, quiques=[quicou(0, 0.5, 0.5)], saquei=True, ganhei=False)
+        self.assertEqual(self.dita(), {"titulo": "Você perde mais errando o próprio saque", "zona": "saque", "texto": "12 dos 12 pontos que você perdeu. Todos conferidos por você."})
+
+    def test_a_entrada_a_partida_e_o_confronto_usam_so_os_pontos_da_pessoa(self):
+        self.criar(12)
+        beto = self.conta("beto@teste.com", "Beto")
+        do_beto = self.partida(beto, "Ana")
+        filme = self.video(do_beto, "pronto", meu_lado=1)
+        self.criar(15, u=0.9, v=0.1, filme=filme)
+        frase = "Você perde mais em bola longa no seu backhand"
+        self.entrar(self.ana)
+        for tela in (reverse("partidas"), reverse("partida", args=[self.jogo.pk]), reverse("mapa")):
+            r = self.client.get(tela)
+            self.assertContains(r, frase)
+        self.assertEqual(len(self.client.get(reverse("partidas")).context["calor"]["lugares"]), 12)
+        self.assertContains(self.client.get(reverse("adversario", args=[self.jogo.adversario_id])), f"Contra {self.jogo.adversario}, você perde mais em bola longa no seu backhand")
+        self.entrar(beto)
+        self.assertEqual(len(self.client.get(reverse("partidas")).context["calor"]["lugares"]), 15)
+
+
+class AntesEAgora(ComMapa):
+    def em(self, dias, n, **como):
+        """n pontos perdidos numa partida de tantos dias atrás."""
+        jogo = Partida.objects.create(dono=self.ana, adversario=self.jogo.adversario, data=date.today() - timedelta(days=dias))
+        self.criar(n, filme=self.video(jogo, "pronto", meu_lado=1), **como)
+
+    def test_so_diz_que_mudou_quando_nao_parece_acaso(self):
+        self.em(90, 14)
+        self.em(60, 4, u=0.5, v=0.5)
+        self.em(20, 16, u=0.9, v=0.1)
+        d = mapa.antes_e_agora(self.ana, "D")
+        self.assertEqual([(p["nome"], p["partidas"], p["total"]) for p in d["partes"]], [("antes", 2, 18), ("agora", 1, 16)])
+        self.assertIn(d["titulo"], ("Bola curta no seu forehand: de 0% para 100%",))
+        self.assertIn("Esse ponto fraco cresceu.", d["texto"])
+
+    def test_diferenca_pequena_nao_vira_afirmacao(self):
+        self.em(90, 8), self.em(80, 6, u=0.5, v=0.5)
+        self.em(20, 6), self.em(10, 8, u=0.5, v=0.5)
+        self.assertEqual(mapa.antes_e_agora(self.ana, "D")["titulo"], "Ainda não dá para dizer que mudou")
+
+    def test_sem_pontos_dos_dois_lados_nao_compara(self):
+        self.assertIsNone(mapa.antes_e_agora(self.ana, "D"))
+        self.em(90, 5), self.em(20, 40)
+        self.assertIsNone(mapa.antes_e_agora(self.ana, "D"))
+
+    def test_a_tela_mostra_as_duas_mesas(self):
+        self.em(90, 14), self.em(20, 14, u=0.9, v=0.1)
+        for p in Partida.objects.filter(dono=self.ana, sets=None):
+            SetJogado.objects.create(partida=p, numero=1, meus=5, dele=11)
+        self.entrar(self.ana)
+        r = self.client.get(reverse("evolucao"))
+        self.assertContains(r, 'data-calor="calor-antes"')
+        self.assertContains(r, 'data-calor="calor-agora"')
+
+    def test_conta_do_acaso(self):
+        self.assertAlmostEqual(mapa.trocou_por_acaso(3, 4, 1, 4), 0.4857, places=3)          # exemplo clássico do teste de Fisher (as xícaras de chá)
+        self.assertEqual(mapa.trocou_por_acaso(5, 10, 5, 10), 1.0)

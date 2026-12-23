@@ -125,6 +125,36 @@ def resumir(pontos, ganhei, mao):
             "pontos": [{**cartao(p), "zona": ERRO_NO_SAQUE if p.erro_de_saque else "-".join(onde[p.pk]) if p.pk in onde else "", "lugar": p.caiu} for p in meus]}
 
 
+def manchete(lado, ganhei=False, todos=0, sem_palpite=0, por_conferir=0):
+    """A frase que abre as telas: o lugar em que mais pontos se perdem (ou se ganham), dita só até onde os números deixam."""
+    verbo, feito = ("ganha", "ganhou") if ganhei else ("perde", "perdeu")
+    total, conta = lado["total"], f"{lado['total']} ponto{'s' * (lado['total'] != 1)}"
+    if not total and sem_palpite:
+        return {"titulo": "Falta dizer quem ganhou os pontos", "zona": "",
+                "texto": f"Em {sem_palpite} ponto{'s' * (sem_palpite != 1)} a imagem não mostrou quem ganhou. Confira um por um e o mapa aparece."}
+    if not total and todos:
+        return {"titulo": f"Nenhum ponto {'ganho' if ganhei else 'perdido'} até aqui", "zona": "",
+                "texto": f"Pelos palpites, {'o adversário' if ganhei else 'você'} ganhou todos. Confira os pontos para ter certeza." if por_conferir else f"{'O adversário' if ganhei else 'Você'} ganhou todos."}
+    if not total:
+        return {"titulo": f"Onde você {verbo} pontos?", "texto": "Envie o vídeo de uma partida para começar o mapa.", "zona": ""}
+    if not lado["conclui"]:
+        n = lado["faltam"]
+        return {"titulo": f"O mapa está começando: {conta}", "zona": "",
+                "texto": f"Com mais {n} ponto{'s' * (n != 1)} que você {feito}, dá para dizer onde você {verbo} mais. Antes disso seria chute."}
+    palpites = total - lado["conferidos"]
+    base = f"{'Contando' if palpites < total else 'Tudo ainda é'} {palpites if palpites < total else ''} palpite{'s' * (1 < palpites < total)}".replace("  ", " ") if palpites else "Todos conferidos por você"
+    if not lado["destaca"]:
+        return {"titulo": f"Você {verbo} pontos pela mesa toda", "texto": f"Em {conta}, nenhum lugar se destaca: a diferença ainda pode ser acaso.", "zona": ""}
+    s = lado["situacoes"][0]
+    onde = ("com o saque errado do adversário" if ganhei else "errando o próprio saque") if s["zona"] == ERRO_NO_SAQUE else f"em {s['titulo'][0].lower()}{s['titulo'][1:]}"
+    return {"titulo": f"Você {verbo} mais {onde}", "texto": f"{s['n']} dos {conta} que você {feito}. {base}.", "zona": s["zona"]}
+
+
+def miniatura(lado):
+    """O que a mesa de olhar precisa: onde as bolas caíram e a zona que a frase cita."""
+    return {"lugares": [p["lugar"] for p in lado["pontos"] if p["lugar"]], "zona": lado["manchete"]["zona"]}
+
+
 def cartao(p):
     """O que aparece na lista de vídeos."""
     nome = p.video.partida.adversario.nome_atual
@@ -148,5 +178,55 @@ def acerto(conta):
 
 def montar(conta, mao, **filtros):
     pontos = buscar(conta, **filtros)
-    return {"perdi": resumir(pontos, False, mao), "ganhei": resumir(pontos, True, mao_dele(pontos)),
-            "sem_palpite": sum(p.ganhou is None for p in pontos), "todos": len(pontos), "por_conferir": sum(not p.conferido for p in pontos), "acerto": acerto(conta)}
+    perdi, ganhei = resumir(pontos, False, mao), resumir(pontos, True, mao_dele(pontos))
+    sem, conferir = sum(p.ganhou is None for p in pontos), sum(not p.conferido for p in pontos)
+    return {"perdi": {**perdi, "manchete": manchete(perdi, False, len(pontos), sem, conferir)}, "ganhei": {**ganhei, "manchete": manchete(ganhei, True, len(pontos), sem, conferir)},
+            "sem_palpite": sem, "todos": len(pontos), "por_conferir": conferir, "acerto": acerto(conta)}
+
+
+def trocou_por_acaso(a, de, b, em):
+    """A chance de ver uma diferença destas (a em `de` antes, b em `em` agora) sem nada ter mudado. Teste exato de Fisher."""
+    juntos = a + b
+    chance = {x: comb(de, x) * comb(em, juntos - x) / comb(de + em, juntos) for x in range(max(0, juntos - em), min(de, juntos) + 1)}
+    return min(1.0, sum(c for c in chance.values() if c <= chance[a] * (1 + 1e-9)))
+
+
+def antes_e_agora(conta, mao):
+    """As partidas com pontos separados em duas partes, as antigas e as novas, com perto da mesma quantidade de pontos perdidos em cada uma.
+    Só diz que algo mudou quando a diferença não parece acaso. None: ainda não há pontos para comparar."""
+    por_partida = {}
+    for p in reversed(buscar(conta)):                       # da mais antiga para a mais nova
+        por_partida.setdefault(p.video.partida_id, []).append(p)
+    grupos = list(por_partida.values())
+    perdidos = [sum(p.ganhou is False for p in g) for g in grupos]
+    if len(grupos) < 2:
+        return None
+    corte = min(range(1, len(grupos)), key=lambda k: abs(sum(perdidos[:k]) - sum(perdidos[k:])))
+    if min(sum(perdidos[:corte]), sum(perdidos[corte:])) < MINIMO_PARA_CONCLUIR:
+        return None
+    partes = []
+    for nome, quais in (("antes", grupos[:corte]), ("agora", grupos[corte:])):
+        r = resumir([p for g in quais for p in g], False, mao)
+        datas = [g[0].video.partida.data for g in quais]
+        partes.append({"nome": nome, "de": datas[0], "ate": datas[-1], "partidas": len(quais), "total": r["total"], "resumo": r,
+                       "calor": {"lugares": [p["lugar"] for p in r["pontos"] if p["lugar"]], "zona": ""}})
+    antes, agora = (p["resumo"] for p in partes)
+    quantos = lambda r, z: r["erros_de_saque"] if z == ERRO_NO_SAQUE else r["zonas"].get(z, {"n": 0})["n"]
+    lugares = [f"{f}-{a}" for f in FUNDURAS for a in ALAS] + [ERRO_NO_SAQUE]
+    chances = {z: trocou_por_acaso(quantos(antes, z), antes["total"], quantos(agora, z), agora["total"]) for z in lugares}
+    z = min(chances, key=chances.get)
+    if chances[z] * len(lugares) >= 0.05:                   # olhar 10 lugares ao mesmo tempo sempre acha alguma diferença: por isso a conta é 10 vezes mais exigente
+        return {"partes": partes, "titulo": "Ainda não dá para dizer que mudou",
+                "texto": "A diferença entre as partidas antigas e as novas cabe no acaso. Mais partidas com vídeo deixam isso claro."}
+    era, ficou = (round(100 * quantos(r, z) / r["total"]) for r in (antes, agora))
+    nome = "Erro no seu saque" if z == ERRO_NO_SAQUE else titulo(*z.split("-"), mao, False)
+    for p in partes:
+        p["calor"]["zona"] = z
+    return {"partes": partes, "titulo": f"{nome}: de {era}% para {ficou}%",
+            "texto": f"Era {era}% dos pontos que você perdia e hoje é {ficou}%. " + ("Esse ponto fraco diminuiu." if ficou < era else "Esse ponto fraco cresceu.")}
+
+
+# a mesa da página de apresentação: pontos inventados, e a página diz que é um exemplo
+EXEMPLO = {"zona": "longa-esquerda", "lugares": [{"u": u, "v": v} for u, v in (
+    (.13, .84), (.19, .9), (.24, .79), (.1, .74), (.27, .88), (.17, .8), (.22, .94), (.3, .82), (.14, .91), (.2, .72), (.08, .86),
+    (.45, .7), (.55, .84), (.5, .52), (.72, .3), (.8, .24), (.76, .42), (.4, .4), (.62, .6), (.85, .7), (.3, .5), (.9, .5), (.6, .2), (.2, .25))]}

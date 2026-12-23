@@ -10,7 +10,7 @@ from django.utils import timezone
 
 MAOS = [("D", "Destro"), ("C", "Canhoto")]
 ESTILOS = [("ataque", "Ataque"), ("defesa", "Defesa"), ("all-round", "All-round")]
-VERSAO_PRIVACIDADE = "2026-12-22.2"    # muda quando o texto da página de privacidade mudar
+VERSAO_PRIVACIDADE = "2026-12-23.1"    # muda quando o texto da página de privacidade mudar
 
 
 class ContaManager(BaseUserManager):
@@ -299,3 +299,15 @@ class Ponto(models.Model):
     @property
     def capa(self):
         return self.clipe.with_suffix(".jpg")
+
+
+class Treino(models.Model):
+    """O treino de uma semana: o lugar da mesa escolhido e os dias em que a pessoa disse que treinou (treino.py)."""
+    dono = models.ForeignKey(Conta, models.CASCADE, related_name="treinos")
+    foco = models.CharField(max_length=20)                  # a zona, como "longa-esquerda", ou "saque"
+    comecou = models.DateField(default=timezone.localdate)
+    terminou = models.DateField(null=True, blank=True)      # começou outro ou parou este
+    feitos = models.JSONField(default=list)                 # ["2026-12-23"]
+
+    class Meta:
+        ordering = ["-comecou", "-pk"]

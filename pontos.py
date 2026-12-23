@@ -9,6 +9,7 @@ import cv2
 import numpy as np
 from trajeto import COMP, LARG, Camera, escolher
 
+VERSAO = 2                                # muda quando a separação dos pontos melhora: quem foi analisado antes é separado de novo ao refazer o vídeo
 G, RAIO, ARRASTO = 9.81, 0.02, 0.12       # gravidade, raio da bola (m) e freio do ar (1/m)
 
 # O que se espera de uma bola de tênis de mesa: (pesos das incógnitas, valor, folga). Segura o ajuste quando a câmera não
@@ -208,6 +209,7 @@ def do_quique(q):
     return [q["x"], q["y"], RAIO]
 
 
+LANCE, LANCE_CERTO = 0.4, 0.5              # segundos: um voo liso mais longo que isto, no começo do ponto, é a bola lançada para o saque
 PRESO = (3.0, 1.5, 1.5)                   # quanto a velocidade medida no quique ainda pode mudar com o voo inteiro
 SOLTO = (15.0, 5.0, 8.0)                  # depois de uma raquetada, quase tudo pode
 
@@ -252,6 +254,82 @@ def achar_saque(camera, pos, fps, q, sigma):
             break
         h = f
     return float(max(h, q["quadro"] - 0.3 * fps))
+
+
+def achar_lancamento(camera, pos, fps, de, ate, sigma, segundo):
+    """A bola jogada para o alto antes do saque: uma subida e descida lisa, quase no mesmo lugar, mais longa do que qualquer voo da troca de
+    bola. Procura entre os quadros `de` e `ate`. `segundo`: quando cada quadro foi filmado. Devolve
+    (último quadro dela no ar, primeiro quadro fora desse caminho, segundos que durou) ou None."""
+    quadros = [f for f in range(int(np.ceil(de)), int(ate) + 1) if f in pos]
+    if len(quadros) < 4:
+        return None
+    chao, alto = camera.ver([[COMP / 2, LARG / 2, 0], [COMP / 2, LARG / 2, 1]])
+    metro = float(np.hypot(*(alto - chao)))
+    baixo, quando = (chao - alto) / metro, segundo(np.float64(quadros))
+    # cada lugar em dois números: quanto desceu e quanto andou para o lado. Numa gravação de tela o instante de cada quadro é incerto,
+    # e a bola caindo rápido parece tremer
+    lugares = np.float64([pos[f] for f in quadros]) @ np.float64([[baixo[0], -baixo[1]], [baixo[1], baixo[0]]])
+    incerto = np.float64([np.hypot(sigma, 3 * metro * np.std(np.diff(segundo(np.arange(quadros[0], quadros[-1] + 1.0))))), sigma])
+    queda = G * metro / 2
+
+    def caminho(i, j):
+        """Para baixo, a curva é a da gravidade, com folga para a distância da câmera e o freio do ar (s ao cubo); para o lado a bola anda
+        reto. É a raquetada que muda o rumo."""
+        s, dura = quando[i:j + 1] - quando[i], quando[j] - quando[i]
+        B, x = lambda s: np.column_stack([np.ones_like(s), s, s * s, s ** 3]), []
+        for eixo, (curva, folga, freio) in enumerate(((queda, 0.2, 0.15), (0, 0.03, 0.01))):
+            firme = np.diag([0, 0, 1 / (folga * queda), dura / (freio * queda)])[2:]
+            x.append(np.linalg.lstsq(np.vstack([B(s) / incerto[eixo], firme]), np.concatenate([lugares[i:j + 1, eixo] / incerto[eixo], [curva / (folga * queda), 0]]), rcond=None)[0])
+        x = np.stack(x, 1)
+        fora = lambda k: float(np.hypot(*(((B(quando[k:k + 1] - quando[i]) @ x)[0] - lugares[k]) / incerto)))
+        desvio = np.hypot(*((B(s) @ x - lugares[i:j + 1]) / incerto).T)
+        return x, fora, np.sqrt((desvio ** 2).mean()) < 1.5 and desvio.max() < 4
+
+    # a primeira que serve: o lançamento vem antes de tudo, e um voo comprido no meio da troca de bola fica para trás
+    for i in range(len(quadros)):
+        j = next((j for j in range(i, len(quadros)) if quando[j] - quando[i] >= LANCE), None)
+        if j is None:
+            return None
+        if j - i + 1 < 0.5 * LANCE * fps or np.diff(quando[i:j + 1]).max() > 0.15 or not caminho(i, j)[2]:
+            continue
+        while j + 1 < len(quadros) and quando[j + 1] - quando[j] <= 0.15 and caminho(i, j + 1)[2]:
+            j += 1
+        x, dura = caminho(i, j)[0], quando[j] - quando[i]
+        anda, sobe = x[1] * dura + x[2] * dura ** 2 + x[3] * dura ** 3, -float(x[1, 0]) / queda / 2
+        # solta e rebatida quase no mesmo lugar, sem atravessar a mesa, e com o alto do voo dentro dele
+        if np.hypot(*anda) < 0.75 * metro and 0.1 * dura < sobe < 1.1 * dura:
+            break
+    else:
+        return None
+    # o fim exato: com o caminho medido sem o finzinho, até onde a bola ainda está nele
+    k = max((k for k in range(i, j + 1) if quando[k] <= quando[j] - 0.1), default=j)
+    fora = caminho(i, k)[1]
+    while (nela := [n for n in range(k + 1, min(k + 4, len(quadros))) if quando[n] - quando[k] <= 0.25 and fora(n) < 2.5]):      # um quadro repetido no meio não acaba com ele
+        k = nela[0]
+    return quadros[k], quadros[k + 1] if k + 1 < len(quadros) else quadros[k] + 1, dura
+
+
+def do_lancamento_em_diante(camera, pos, fps, corrente, sigma, segundo):
+    """A bola na mão e a jogada para o alto também parecem quicar. Tira da `corrente` o que veio antes da raquetada do saque e devolve
+    (corrente, quadro da raquetada ou None se o lançamento não foi visto)."""
+    de, ate = corrente[0]["quadro"] - 1.6 * fps, corrente[min(3, len(corrente) - 1)]["quadro"]
+    lance = achar_lancamento(camera, pos, fps, de, ate, sigma, segundo)
+    # a mão que balança a bola antes de sacar também engana: se nada quicou logo depois, o lançamento de verdade ainda vem
+    while lance and not any(0.03 * fps < q["quadro"] - lance[0] <= 0.45 * fps for q in corrente):
+        lance = achar_lancamento(camera, pos, fps, lance[1], ate, sigma, segundo)
+    if not lance:
+        return corrente, None
+    # um quique com a bola ainda no caminho do lançamento nunca existiu
+    resto = [q for q in corrente if q["quadro"] > lance[0] + 0.03 * fps]
+    if len(resto) < 2 or resto[0]["lado"] == resto[1]["lado"] or resto[0]["quadro"] - lance[0] > 0.45 * fps:
+        return corrente, None
+    if len(resto) < len(corrente):
+        if lance[2] < LANCE_CERTO:                         # curto demais para desmentir um quique
+            return corrente, None
+        resto = [{**resto[0], "como": "comeco", "chega": False}, {**resto[1], "como": "saque"}, *resto[2:]]
+    elif corrente[0]["chega"]:                             # o primeiro quique já é o do outro lado: o de quem sacou não foi visto
+        return corrente, None
+    return resto, float(min((lance[0] + min(lance[1], lance[0] + 0.25 * fps)) / 2, resto[0]["quadro"] - 0.04 * fps))
 
 
 def quique_escondido(camera, pos, fps, a, b, sigma):
@@ -350,15 +428,17 @@ def vista_do_jogador(camera, q):
             "v": round(float(np.clip(abs(q["x"] - COMP / 2) / (COMP / 2), 0, 1)), 3)}
 
 
-def achar_pontos(candidatas, camera, fps, cortes=()):
+def achar_pontos(candidatas, camera, fps, cortes=(), tempos=()):
     """Tudo junto. Devolve (posições escolhidas, pontos). Lado 0 é a ponta da mesa em x = 0 (perto da câmera, ou à esquerda).
     Cada ponto: ini, fim, saca, batidas [[quadro, lado]], quiques [{quadro, x, y, u, v, lado, visto}], perdeu, como, certeza."""
     pos = escolher(candidatas, camera, fps, cortes)
     sigma = 0.8 * camera.largura / 512
+    segundo = lambda f: np.interp(f, np.arange(len(tempos)), tempos) if len(tempos) > max(pos, default=0) else f / fps
     pontos, correntes = [], ligar(notas_de_quique(pos, camera, fps), pos, fps, cortes)
     correntes = [c for c in correntes if len(c) >= 3 or any(q["como"] == "saque" for q in c)]
     for n, corrente in enumerate(correntes):
-        quiques, batidas = [], []
+        corrente, raquetada = do_lancamento_em_diante(camera, pos, fps, corrente, sigma, segundo)
+        correntes[n], quiques, batidas = corrente, [], []
         for q in corrente:
             if q["como"] == "escondido":
                 achado = quique_escondido(camera, pos, fps, quiques[-1], q, sigma)
@@ -372,7 +452,7 @@ def achar_pontos(candidatas, camera, fps, cortes=()):
             elif q["como"] == "troca":
                 batidas.append([achar_golpe(camera, pos, fps, quiques[-1], q, sigma), quiques[-1]["lado"]])
             elif q["como"] == "comeco" and not q["chega"]:
-                batidas.append([achar_saque(camera, pos, fps, q, sigma), q["lado"]])
+                batidas.append([max(achar_saque(camera, pos, fps, q, sigma), raquetada or 0.0), q["lado"]])
             quiques.append(q)
         # o último "quique" perto da rede pode ser só a bola que bateu nela e caiu
         bateu_na_rede = False
@@ -401,22 +481,29 @@ def achar_pontos(candidatas, camera, fps, cortes=()):
     return pos, pontos
 
 
+def desatualizados(caminho):
+    """Os pontos deste arquivo foram separados por uma versão antiga da conta?"""
+    with open(caminho) as f:
+        return json.load(f).get("versao", 1) < VERSAO
+
+
 def main():
     """Na pasta do vídeo: lê bola.json e mesa.json e grava pontos.json."""
     with open("bola.json") as f:
         bola = json.load(f)
     with open("mesa.json") as f:
         mesa = json.load(f)
-    cortes = []
+    cortes, tempos = [], []
     if os.path.isfile("clip.json"):
         with open("clip.json") as f:
-            cortes = json.load(f).get("cortes", [])
+            clipe = json.load(f)
+        cortes, tempos = clipe.get("cortes", []), clipe.get("tempos") or []
     cap = cv2.VideoCapture("clip.mp4")
     fps, largura, altura = cap.get(cv2.CAP_PROP_FPS) or 30, int(cap.get(3)), int(cap.get(4))
     camera = Camera(mesa["pontos"], largura, altura)
-    pos, pontos = achar_pontos({int(k): v for k, v in bola["candidatas"].items()}, camera, fps, cortes)
+    pos, pontos = achar_pontos({int(k): v for k, v in bola["candidatas"].items()}, camera, fps, cortes, tempos)
     with open("pontos.json.part", "w") as f:
-        json.dump({"fps": fps, "posicoes": pos, "pontos": pontos}, f)
+        json.dump({"versao": VERSAO, "fps": fps, "posicoes": pos, "pontos": pontos}, f)
     os.replace("pontos.json.part", "pontos.json")
     print(f"{len(pontos)} ponto(s) encontrado(s).")
 

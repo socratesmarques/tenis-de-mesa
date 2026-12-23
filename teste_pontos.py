@@ -1,6 +1,7 @@
 """Confere os pontos em dois vídeos reais marcados à mão (exemplos/) e em partidas inventadas em 3D (partida_falsa.py).
 Uso: python teste_pontos.py"""
 import json
+import tempfile
 import unittest
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -8,7 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from partida_falsa import conferir, partida
-from pontos import achar_pontos, ligar, notas_dos_quadros
+from pontos import achar_pontos, desatualizados, ligar, notas_dos_quadros
 from trajeto import Camera, escolher
 
 AQUI = Path(__file__).resolve().parent
@@ -23,6 +24,18 @@ def simular(caso):
     vista, fps, semente = caso
     camera, manchas, verdade, _ = partida(semente, vista, 6, fps)
     return caso, conferir(verdade, achar_pontos(manchas, camera, fps)[1], fps)
+
+
+def simular_saques(caso):
+    """[(sacou quem devia, segundos entre a raquetada achada e a de verdade)] com a bola jogada bem alto, de uma mão que se mexe."""
+    vista, fps, semente = caso
+    camera, manchas, verdade, _ = partida(semente, vista, 7, fps, alto=(3.5, 5.5))
+    achados, saida = achar_pontos(manchas, camera, fps)[1], []
+    for v in verdade:
+        ini, fim = v["golpes"][0][0], max(v["golpes"][-1][0], v["quiques"][-1][0])
+        p = max(achados, key=lambda p: min(fim, p["fim"]) - max(ini, p["ini"]))
+        saida.append((p["saca"] == v["saca"], (p["batidas"][0][0] - ini) / fps))
+    return saida
 
 
 class Reais(unittest.TestCase):
@@ -47,6 +60,24 @@ class Reais(unittest.TestCase):
                 self.assertEqual([q["lado"] + 1 for q in p["quiques"]], [l for _, l in d["quiques"]])
                 vistos = [abs(q["quadro"] - f) for q, (f, _) in zip(p["quiques"], d["quiques"]) if q["visto"]]
                 self.assertLessEqual(max(vistos), 2)
+
+    def test_a_bola_jogada_para_o_alto_nao_e_o_saque(self):
+        """Nestes dois a análise contava a bola ainda na mão, ou no ar, como saque e como golpe; num deles trocava quem sacou."""
+        d = json.loads((AQUI / "exemplos" / "lancamentos.json").read_text(encoding="utf-8"))
+        camera = Camera(d["mesa"], d["largura"], d["altura"])
+        for n, s in enumerate(d["saques"]):
+            p = achar_pontos({int(k): v for k, v in s["candidatas"].items()}, camera, d["fps"], (), s["tempos"])[1][0]
+            self.assertEqual(p["saca"], s["saca"], n)
+            self.assertLessEqual(abs(p["batidas"][0][0] - s["raquetada"]), 3, n)
+            self.assertGreater(p["quiques"][0]["quadro"], s["raquetada"], n)
+            self.assertEqual([q["lado"] for q in p["quiques"][:2]], [s["saca"], 1 - s["saca"]], n)
+
+    def test_versao_antiga_e_separada_de_novo(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            arquivo = Path(pasta) / "pontos.json"
+            for conteudo, velho in (({"pontos": []}, True), ({"versao": 1}, True), ({"versao": 99}, False)):
+                arquivo.write_text(json.dumps(conteudo))
+                self.assertEqual(desatualizados(arquivo), velho)
 
     def test_esquerda_e_direita_de_quem_joga(self):
         # ginásio: o quique do quadro 73 foi no canto direito e fundo de quem está perto da câmera
@@ -90,6 +121,15 @@ class Inventadas(unittest.TestCase):
         self.assertGreaterEqual(soma["lugar_do_saque_ok"] / soma["lugar_do_saque"], 0.9)      # a menos de 20 cm do lugar certo
         self.assertLess(np.median(soma["desvio"]), 0.08)
         self.assertGreaterEqual(soma["perdeu"] / soma["achados"], 0.7)
+
+    def test_saque_com_a_bola_jogada_alto(self):
+        with ProcessPoolExecutor(4) as varios:
+            saques = [x for r in varios.map(simular_saques, [("alta", 30, 1), ("fundo", 60, 12), ("tv", 30, 3), ("tv", 60, 2)]) for x in r]
+        certo, atraso = np.array(saques, float).T
+        print(f"\nsaques: quem sacou {certo.mean():.0%}, raquetada a {1000 * np.median(np.abs(atraso)):.0f} ms da de verdade, adiantada em {np.mean(atraso < -0.08):.0%}")
+        self.assertGreaterEqual(certo.mean(), 0.9)
+        self.assertLessEqual(np.mean(atraso < -0.08), 0.05)
+        self.assertLess(np.median(np.abs(atraso)), 0.05)
 
     def test_sem_bola_nao_inventa_ponto(self):
         camera, *_ = partida(1, "diagonal", 1, 30)

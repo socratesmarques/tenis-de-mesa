@@ -1,0 +1,138 @@
+// Segue a bola no computador de quem está usando a página (roda num Worker).
+// Mesmas contas do tracknet.py: fundo + 4 quadros entram, sai um mapa de calor da bola.
+const L = 512, A = 288, N = 4, PLANO = L * A, QUADRO = PLANO * 3;
+const codigo = new URL(self.location).searchParams.get("c") || "";
+const url = (rota, extra = {}) => rota + "?" + new URLSearchParams({...extra, c: codigo});
+
+async function abrirModelo() {
+  // sem acesso à placa, a conta aqui levaria mais de 10 s por quadro: melhor deixar com o servidor
+  if (!navigator.gpu || !await navigator.gpu.requestAdapter() || typeof VideoDecoder === "undefined") throw new Error("sem placa");
+  const ort = await import("./ort/ort.webgpu.min.mjs");
+  ort.env.wasm.wasmPaths = new URL("./ort/", self.location).href;
+  ort.env.wasm.numThreads = 1;
+  const modelo = new Uint8Array(await (await pedir(url("modelo"))).arrayBuffer());
+  const sessao = await ort.InferenceSession.create(modelo, {executionProviders: ["webgpu"]});
+  // há placas e versões em que a conta sai errada sem avisar: compara com um resultado conhecido
+  const prova = await (await pedir(url("prova"))).json();
+  const cena = new Float32Array(QUADRO * (N + 1));       // a mesma cena de navegador.py
+  for (let k = 0; k <= N; k++) for (let y = 0; y < A; y++) for (let x = 0; x < L; x++) {
+    const bola = k && (x - 200 - 14 * (k - 1)) ** 2 + (y - 150 + 5 * (k - 1)) ** 2 <= 16;
+    const v = bola ? 1 : ((x >> 5) + (y >> 5)) % 2 ? 0.35 : 0.25;
+    for (let c = 0; c < 3; c++) cena[k * QUADRO + c * PLANO + y * L + x] = v;
+  }
+  const mapa = await calcular(ort, sessao, cena);
+  const erro = Math.max(...prova.pontos.map((p, i) => Math.abs(mapa[p] - prova.saida[i])));
+  if (!(erro < 0.03)) throw new Error("a placa errou a conta de conferência: " + erro.toFixed(3));
+  return {ort, sessao};
+}
+async function pedir(u) {
+  const r = await fetch(u);
+  if (!r.ok) throw new Error("não consegui baixar " + u.split("?")[0]);
+  return r;
+}
+async function calcular(ort, sessao, dados) {
+  const saida = await sessao.run({x: new ort.Tensor("float32", dados, [1, 3 * (N + 1), A, L])});
+  const mapa = (await saida.y.getData()).slice((N - 1) * PLANO, N * PLANO);
+  saida.y.dispose();
+  return mapa;
+}
+
+// A maior mancha do mapa de calor é a bola.
+const pilha = new Int32Array(PLANO), visto = new Uint8Array(PLANO);
+function acharBola(mapa) {
+  visto.fill(0);
+  let melhor = null, area = 0;
+  for (let i = 0; i < PLANO; i++) {
+    if (visto[i] || mapa[i] <= 0.5) continue;
+    let topo = 0, x1 = L, x2 = 0, y1 = A, y2 = 0;
+    pilha[topo++] = i; visto[i] = 1;
+    while (topo) {
+      const p = pilha[--topo], x = p % L, y = (p - x) / L;
+      if (x < x1) x1 = x; if (x > x2) x2 = x; if (y < y1) y1 = y; if (y > y2) y2 = y;
+      for (let b = Math.max(0, y - 1); b <= Math.min(A - 1, y + 1); b++)
+        for (let a = Math.max(0, x - 1); a <= Math.min(L - 1, x + 1); a++) {
+          const v = b * L + a;
+          if (!visto[v] && mapa[v] > 0.5) { visto[v] = 1; pilha[topo++] = v; }
+        }
+    }
+    const l = x2 - x1 + 1, h = y2 - y1 + 1;
+    if (l * h > area) { area = l * h; melhor = [x1 + l / 2, y1 + h / 2]; }
+  }
+  return melhor;
+}
+
+// Azul, verde e vermelho em planos separados, de 0 a 1, como o modelo aprendeu.
+function planos(rgba, destino) {
+  for (let i = 0, p = 0; i < PLANO; i++, p += 4) {
+    destino[i] = rgba[p + 2] / 255; destino[i + PLANO] = rgba[p + 1] / 255; destino[i + 2 * PLANO] = rgba[p] / 255;
+  }
+  return destino;
+}
+
+// Separa o H.264 cru em quadros: cada um começa com a marca 00 00 01 09.
+async function* quadrosH264(corpo) {
+  const leitor = corpo.getReader();
+  let resto = new Uint8Array(0), de = 4;
+  const marca = (b, i) => b[i] === 0 && b[i + 1] === 0 && b[i + 2] === 1 && (b[i + 3] & 31) === 9;
+  while (true) {
+    const {done, value} = await leitor.read();
+    if (done) { if (resto.length) yield resto; return; }
+    const b = new Uint8Array(resto.length + value.length);
+    b.set(resto); b.set(value, resto.length);
+    let ini = 0;
+    for (let i = de; i + 3 < b.length; i++) if (marca(b, i)) {
+      const corte = b[i - 1] === 0 ? i - 1 : i;
+      yield b.slice(ini, corte);
+      ini = corte; i += 4;
+    }
+    resto = b.slice(ini);
+    de = Math.max(4, resto.length - 3);
+  }
+}
+const chave = b => { for (let i = 0; i + 3 < b.length; i++) if (b[i] === 0 && b[i + 1] === 0 && b[i + 2] === 1 && (b[i + 3] & 31) === 5) return true; return false; };
+
+async function seguir(id) {
+  const info = await (await pedir(url("bola_info", {id}))).json();
+  const {ort, sessao} = await abrirModelo();
+  const cru = new Uint8Array(await (await pedir(url("bola_fundo", {id}))).arrayBuffer());
+  const entrada = new Float32Array(QUADRO * (N + 1));
+  for (let i = 0; i < PLANO; i++) for (let k = 0; k < 3; k++) entrada[k * PLANO + i] = cru[i * 3 + k] / 255;
+
+  const prontos = [];
+  let falha = null, avisar = () => {};
+  const decod = new VideoDecoder({output: q => { prontos.push(q); avisar(); }, error: e => { falha = e; avisar(); }});
+  decod.configure({codec: "avc1.64001F", optimizeForLatency: true});
+  const tela = new OffscreenCanvas(L, A), g = tela.getContext("2d", {willReadFrequently: true});
+  const posicoes = {}, inicio = performance.now();
+  let n = 0;
+
+  async function processar(q) {
+    g.drawImage(q, 0, 0, L, A);
+    q.close();
+    const px = g.getImageData(0, 0, L, A).data;
+    if (n === 0) for (let k = 1; k <= N; k++) planos(px, entrada.subarray(QUADRO * k, QUADRO * (k + 1)));
+    else {
+      entrada.copyWithin(QUADRO, QUADRO * 2);
+      planos(px, entrada.subarray(QUADRO * N));
+    }
+    const bola = acharBola(await calcular(ort, sessao, entrada));
+    if (bola) posicoes[n] = [+(bola[0] * info.largura / L).toFixed(2), +(bola[1] * info.altura / A).toFixed(2)];
+    if (++n % 5 === 0) postMessage({tipo: "progresso", feito: n, total: info.quadros});
+  }
+  let t = 0;
+  for await (const b of quadrosH264((await pedir(url("bola_video", {id}))).body)) {
+    decod.decode(new EncodedVideoChunk({type: chave(b) ? "key" : "delta", timestamp: t++ * 33333, data: b}));
+    while (!falha && (prontos.length || decod.decodeQueueSize > 8)) {      // poucos quadros na memória
+      if (prontos.length) await processar(prontos.shift());
+      else await new Promise(r => { avisar = r; });
+    }
+    if (falha) throw falha;
+  }
+  await decod.flush();
+  while (prontos.length) await processar(prontos.shift());
+  if (n !== info.quadros) throw new Error(`li ${n} de ${info.quadros} quadros`);
+  const r = await fetch(url("bola", {id}), {method: "POST", headers: {"X-Rali": "1"}, body: JSON.stringify(posicoes)});
+  if (!r.ok) throw new Error("não consegui entregar o resultado");
+  postMessage({tipo: "pronto", segundos: (performance.now() - inicio) / 1000});
+}
+onmessage = e => seguir(e.data).catch(x => postMessage({tipo: "erro", texto: String(x && x.message || x)}));

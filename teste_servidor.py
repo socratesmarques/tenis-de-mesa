@@ -8,19 +8,22 @@ import numpy as np
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8000"
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
 
+VERDADE = {}      # onde a bola está em cada quadro do vídeo artificial
+
 
 def video(pasta):
     mudo, som, final = (os.path.join(pasta, n) for n in ("mudo.mp4", "som.wav", "jogo teste ção.mp4"))
     mesa = np.int32([[300, 520], [980, 520], [940, 440], [340, 440]])
     out = cv2.VideoWriter(mudo, cv2.VideoWriter_fourcc(*"mp4v"), 30, (1280, 720))
     x, y, vx, vy = 330.0, 300.0, 18.0, -4.0
-    for _ in range(90):
+    for n in range(90):
         vy += 1.8
         x, y = x + vx, y + vy
         if y > 480 and vy > 0:
             y, vy = 480, -max(vy * 0.97, 18)
         if (x > 950 and vx > 0) or (x < 330 and vx < 0):
             vx, vy = -vx, -14.0
+        VERDADE[n] = [round(x, 1), round(y, 1)]
         q = np.full((720, 1280, 3), 60, np.uint8)
         cv2.fillPoly(q, [mesa], (110, 60, 20))
         cv2.polylines(q, [mesa], True, (255, 255, 255), 5)
@@ -42,10 +45,21 @@ def pedir(rota, dados=None, post=False, **q):
         return resposta.read()
 
 
-def esperar(ident, limite=1500):
-    fim = time.time() + limite
+def esperar(ident, limite=1500, bola=None):
+    """Faz o papel da página. Sem `bola`, diz que o navegador não consegue; com ela, entrega as posições."""
+    fim, entregue = time.time() + limite, False
     while time.time() < fim:
         e = json.loads(pedir("estado", id=ident))
+        if e["pede_bola"] and not entregue:
+            entregue = True
+            if bola is None:
+                pedir("bola_aqui", post=True, id=ident)
+            else:
+                pedir("bola", json.dumps(bola).encode(), id=ident)
+            continue
+        if e["estado"] == "bola":
+            time.sleep(1)
+            continue
         if e["estado"] not in ("fila", "rodando"):
             return e
         time.sleep(3)
@@ -101,6 +115,26 @@ with socket.create_connection((porta.hostname, porta.port)) as s:      # envio q
     s.shutdown(socket.SHUT_WR)
     resposta = s.recv(4096).decode("utf-8", "replace")
 conferir(" 400 " in resposta and len(json.loads(pedir("historico"))) == antes, "envio interrompido", resposta)
+
+nav = json.loads(pedir("enviar", bytes_video, nome="navegador.mp4", formato="horizontal"))["id"]
+e = esperar(nav, bola=VERDADE)
+if e["estado"] == "mesa":
+    pedir("mesa", post=True, id=nav, cantos="300,520 980,520 940,440 340,440")
+    e = esperar(nav, bola=VERDADE)
+conferir(e["estado"] == "pronto" and e["resumo"]["ralis"][0]["golpes"] >= 1 and e["resumo"]["formato"] == "horizontal",
+         "bola seguida pelo navegador, vídeo 16:9", e)
+with open(final, "wb") as f:
+    f.write(pedir("video", id=nav))
+info = subprocess.run([FFMPEG, "-hide_banner", "-i", final], capture_output=True, encoding="utf-8", errors="replace").stderr
+conferir("1920x1080" in info, "tamanho do vídeo horizontal", info)
+for formato, tamanho in (("quadrado", "1080x1080"), ("transmissao", "1920x1080")):
+    pedir("refazer", post=True, id=nav, nome1="", formato=formato)
+    e = esperar(nav)
+    with open(final, "wb") as f:
+        f.write(pedir("video", id=nav))
+    info = subprocess.run([FFMPEG, "-hide_banner", "-i", final], capture_output=True, encoding="utf-8", errors="replace").stderr
+    conferir(e["estado"] == "pronto" and tamanho in info, "trocar para " + formato, info)
+pedir("apagar", post=True, id=nav)
 
 outro = json.loads(pedir("enviar", bytes_video, nome="outro.mp4"))["id"]
 time.sleep(8)

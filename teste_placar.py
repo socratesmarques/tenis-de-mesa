@@ -20,3 +20,17 @@ e = estatisticas(ralis, {1}, [1, 2], ["PERTO", "PERTO"], lugar, {5: 0, 12: 0}, L
 assert e["PERTO"] == {"pontos": 1, "golpes": 1, "curtas": 0, "medias": 0, "longas": 1, "saques": 1, "saques_ganhos": 1}
 assert e["LONGE"]["curtas"] == 1 and e["LONGE"]["pontos"] == 0        # o ponto fora do vídeo não conta
 print("OK    saque e estatísticas")
+
+# posições vindas do navegador: só entra o que faz sentido
+import json, os, tempfile
+from app import receber_bola
+with tempfile.TemporaryDirectory() as pasta:
+    with open(os.path.join(pasta, "bola_info.json"), "w") as f:
+        json.dump({"quadros": 10, "largura": 100, "altura": 50, "fps": 30}, f)
+    t = {"pasta": pasta}
+    for ruim in (b"", b"[]", b"[1]", b'{"10": [1, 1]}', b'{"-1": [1, 1]}', b'{"1": [NaN, 1]}', b'{"1": [101, 1]}', b'{"1": [1]}',
+                 b'{"x": [1, 1]}', b'{"1": null}', b"[" * 100000, b"\xff"):
+        assert not receber_bola(t, ruim), ruim[:30]
+    assert not os.path.exists(os.path.join(pasta, "bola.json"))
+    assert receber_bola(t, b'{"3": [5, 6.5]}') and receber_bola(t, b"{}")
+print("OK    posições do navegador")

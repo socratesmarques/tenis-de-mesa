@@ -2,7 +2,7 @@
 github.com/OrcustD/RacketVision). Pesos: balltrack_best.pth, do repositório
 linfeng302/RacketVision-Models no Hugging Face. Gera bola.json.
 Uso: python tracknet.py clip.mp4"""
-import argparse, json, os
+import argparse, json, os, warnings
 import cv2
 import numpy as np
 import torch
@@ -85,6 +85,17 @@ def carregar(caminho):
     return m.eval()
 
 
+def exportar(pesos, arquivo):
+    """Converte os pesos para ONNX, o formato que roda em qualquer placa e no navegador."""
+    parte = arquivo + ".part"
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        torch.onnx.export(carregar(pesos), torch.zeros(1, 3 * (N + 1), A, L), parte, input_names=["x"],
+                          output_names=["y"], dynamic_axes={"x": {0: "n"}, "y": {0: "n"}},
+                          opset_version=17, dynamo=False)
+    os.replace(parte, arquivo)
+
+
 def na_placa(pesos):
     """Modelo rodando em placa AMD, Intel ou NVIDIA pelo DirectML do Windows, ou None se não der.
     Na primeira vez converte os pesos para ONNX (fica ao lado deles)."""
@@ -94,11 +105,7 @@ def na_placa(pesos):
             return None
         arquivo = os.path.splitext(pesos)[0] + ".onnx"
         if not os.path.isfile(arquivo):
-            parte = arquivo + ".part"
-            torch.onnx.export(carregar(pesos), torch.zeros(1, 3 * (N + 1), A, L), parte, input_names=["x"],
-                              output_names=["y"], dynamic_axes={"x": {0: "n"}, "y": {0: "n"}},
-                              opset_version=17, dynamo=False)
-            os.replace(parte, arquivo)
+            exportar(pesos, arquivo)
         op = ort.SessionOptions()
         op.enable_mem_pattern = False               # exigência do DirectML
         op.log_severity_level = 3

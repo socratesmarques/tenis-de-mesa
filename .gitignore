@@ -12,3 +12,7 @@ eventos.json
 partida.json
 previa.png
 saida/
+ort/
+bola_navegador.json
+*.h264
+fundo.raw

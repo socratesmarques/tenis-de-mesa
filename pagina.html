@@ -4,50 +4,114 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Raio-X do Rali</title>
+<meta name="theme-color" content="#96302a">
 <style>
-  :root{--fundo:#0b0f1c;--cartao:#171e30;--linha:#2e3850;--texto:#f6f8fc;--fraco:#8e9ab2;--azul:#40aaff;--amarelo:#ffd12e}
+  @font-face{font-family:"Barlow Condensed";font-weight:500;src:url(fontes/BarlowCondensed-Medium.ttf);font-display:swap}
+  @font-face{font-family:"Barlow Condensed";font-weight:600;src:url(fontes/BarlowCondensed-SemiBold.ttf);font-display:swap}
+  /* as cores do ginásio: piso, mesa, linhas e bola */
+  :root{--piso:#96302a;--sombra:#701f1d;--mesa:#165494;--linha:#fff;--bola:#ff9628;--tinta:#1c1416;--claro:#f4d0c8;--um:#ffcd3c;--dois:#96ebd7}
   *{box-sizing:border-box}
-  body{margin:0;background:radial-gradient(900px 500px at 50% -100px,#1d2c55,var(--fundo));background-color:var(--fundo);color:var(--texto);font:16px/1.45 system-ui,"Segoe UI",Roboto,sans-serif;min-height:100vh}
-  main{max-width:520px;margin:0 auto;padding:28px 16px 48px}
-  h1{margin:0;font-size:28px;text-align:center}
-  p{color:var(--fraco);text-align:center;margin:8px 0 22px}
-  .cartao{background:var(--cartao);border:1px solid var(--linha);border-radius:18px;padding:18px;margin-bottom:14px}
-  #soltar{display:block;border:2px dashed var(--linha);border-radius:18px;padding:40px 16px;text-align:center;cursor:pointer;background:var(--cartao)}
-  #soltar:hover,#soltar.sobre,#soltar:focus-within{border-color:var(--azul)}
-  #soltar b{display:block;font-size:19px}
+  body{margin:0;background:var(--piso);color:#fff;font:500 19px/1.4 "Barlow Condensed","Arial Narrow",sans-serif;min-height:100vh}
+  main{max-width:1080px;margin:0 auto;padding:36px 20px 64px}
+  h1{margin:0;font-weight:600;font-size:clamp(44px,9vw,84px);line-height:.95;letter-spacing:-.01em}
+  h2{margin:0 0 4px;font-weight:600;font-size:28px;line-height:1.1}
+  p{margin:0;color:var(--claro);max-width:60ch}
+  .chamada{margin:10px 0 28px;font-size:22px}
+  a{color:var(--um)}
+
+  /* a mesa: solte o vídeo em cima dela */
+  #soltar{position:relative;display:grid;place-items:center;text-align:center;aspect-ratio:2.74/1.525;max-height:520px;width:100%;
+    background:linear-gradient(var(--linha),var(--linha)) center/100% 2px no-repeat,var(--mesa);border:6px solid var(--linha);cursor:pointer}
+  #soltar::after{content:"";position:absolute;left:50%;top:-20px;bottom:-20px;width:6px;margin-left:-3px;background:var(--linha)}
+  #soltar span.convite{position:relative;z-index:1;background:var(--mesa);padding:18px 28px;max-width:88%}
+  #soltar b{display:block;font-weight:600;font-size:clamp(26px,5vw,44px);line-height:1.05}
+  #soltar small{font-size:19px;color:#cfe0f2}
+  #soltar .bola{display:block;width:34px;height:34px;border-radius:50%;background:var(--bola);margin:0 auto 14px;transition:transform .18s}
+  #soltar:hover .bola,#soltar.sobre .bola{transform:translateY(-10px)}
+  #soltar.sobre{outline:6px solid var(--bola);outline-offset:4px}
+  #soltar:focus-within{outline:4px solid var(--um);outline-offset:4px}
   #soltar input{position:absolute;opacity:0;width:1px;height:1px}
-  details{margin-top:14px} summary{cursor:pointer;color:var(--fraco)}
-  .duas{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
-  label.campo{font-size:13px;color:var(--fraco);display:block}
-  input[type=text],input[type=number],select{width:100%;margin-top:4px;background:var(--fundo);color:var(--texto);border:1px solid var(--linha);border-radius:10px;padding:10px;font:inherit}
-  button,.botao{display:block;width:100%;border:0;border-radius:14px;padding:14px;font:600 17px system-ui,sans-serif;background:var(--azul);color:#06101f;cursor:pointer;text-align:center;text-decoration:none;margin-top:12px}
-  button.fraco{background:transparent;color:var(--fraco);border:1px solid var(--linha)}
+
+  fieldset{border:0;padding:0;margin:34px 0 0}
+  legend{padding:0;font-weight:600;font-size:22px;margin-bottom:10px}
+  .formatos{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .formatos label{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:10px;min-height:118px;padding:14px 6px 10px;background:var(--sombra);cursor:pointer;text-align:center;line-height:1.1}
+  .formatos input{position:absolute;opacity:0}
+  .formatos i{display:block;border:3px solid var(--claro)}
+  .formatos .v{width:32px;height:56px;border-top-width:22px}.formatos .h{width:74px;height:42px;border-right-width:22px}
+  .formatos .t{width:74px;height:42px;background:linear-gradient(var(--claro),var(--claro)) 6px calc(100% - 6px)/28px 9px no-repeat}
+  .formatos .q{width:48px;height:48px;border-bottom-width:20px}
+  .formatos label:has(:checked){background:#fff;color:var(--tinta)}
+  .formatos label:has(:checked) i{border-color:var(--mesa)}
+  .formatos label:has(:checked) .t{background-image:linear-gradient(var(--mesa),var(--mesa))}
+  .formatos label:has(:focus-visible){outline:4px solid var(--um);outline-offset:2px}
+
+  .folha{background:var(--sombra);padding:20px;margin-top:20px}
+  details summary{cursor:pointer;font-weight:600;font-size:21px}
+  .duas{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+  label.campo{color:var(--claro);display:block}
+  input[type=text],input[type=number],select{width:100%;margin-top:4px;background:#fff;color:var(--tinta);border:0;border-radius:0;padding:10px 12px;font:inherit;min-height:46px}
+  button,.botao{display:block;width:100%;border:0;border-radius:0;padding:13px 16px;font:600 22px/1.2 "Barlow Condensed","Arial Narrow",sans-serif;background:var(--bola);color:var(--tinta);cursor:pointer;text-align:center;text-decoration:none;margin-top:12px}
+  button:hover,.botao:hover{background:#ffab52}
+  button.fraco{background:transparent;color:#fff;box-shadow:inset 0 0 0 2px var(--claro);font-size:19px}
+  button.fraco:hover{background:rgba(255,255,255,.12)}
   button:disabled{opacity:.45;cursor:default}
-  progress{width:100%;height:12px;accent-color:var(--amarelo)}
-  video{width:100%;border-radius:18px;background:#000;max-height:80vh}
-  canvas{width:100%;border-radius:12px;cursor:crosshair;touch-action:manipulation}
-  pre{white-space:pre-wrap;font-size:12px;color:var(--fraco);max-height:200px;overflow:auto}
-  .ponto{display:grid;grid-template-columns:96px 1fr;gap:10px;padding:10px 0;border-top:1px solid var(--linha);align-items:center}
-  .ponto img{width:96px;border-radius:8px;cursor:pointer;display:block}
-  .ponto label{display:flex;gap:8px;align-items:center;font-weight:600}
-  .ponto small{color:var(--fraco);display:block}
-  table{width:100%;border-collapse:collapse;margin-top:10px;font-variant-numeric:tabular-nums}
-  th,td{padding:8px 4px;border-top:1px solid var(--linha);text-align:center;overflow-wrap:anywhere}
-  th:first-child,td:first-child{text-align:left;font-weight:400;color:var(--fraco)}
-  .ponto a{color:var(--azul);font-size:14px;display:inline-block;padding:6px 0}
-  :focus-visible{outline:2px solid var(--amarelo);outline-offset:2px}
+  .linha{display:grid;grid-template-columns:1fr 56px;gap:8px}
+  .linha button:first-child{text-align:left;overflow-wrap:anywhere}
+
+  /* a bola atravessa a mesa conforme o trabalho anda */
+  .travessia{position:relative;height:64px;margin:26px 17px 6px}
+  .travessia::before{content:"";position:absolute;left:-17px;right:-17px;bottom:0;height:10px;background:var(--mesa);border-top:3px solid #fff}
+  .travessia::after{content:"";position:absolute;left:50%;bottom:10px;width:4px;height:24px;margin-left:-2px;background:#fff}
+  .travessia span{position:absolute;bottom:13px;left:0;width:34px;height:34px;margin-left:-17px;border-radius:50%;background:var(--bola);transition:left .5s linear;z-index:1}
+  .travessia.sem span{animation:vaivem 1.8s ease-in-out infinite alternate}
+  @keyframes vaivem{to{left:100%}}
+  progress{position:absolute;width:1px;height:1px;opacity:0}
+
+  video{width:100%;background:#000;max-height:82vh;display:block}
+  #pronto{display:grid;gap:28px}
+  @media (min-width:900px){#pronto{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}#pronto .assistir{position:sticky;top:20px}#pronto.largo{grid-template-columns:1fr}#pronto.largo .assistir{position:static}}
+  #pronto .ajustes>.folha:first-child{margin-top:0}
+  canvas{width:100%;cursor:crosshair;touch-action:manipulation;margin-top:12px}
+  pre{white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.4 Consolas,monospace;color:var(--claro);max-height:200px;overflow:auto}
+  .ponto{display:grid;grid-template-columns:112px 1fr;gap:14px;padding:14px 0;border-top:2px solid var(--piso);align-items:start}
+  .ponto img{width:112px;display:block}
+  .ponto .ver{padding:0;margin:0;background:none}
+  .ponto label{display:flex;gap:8px;align-items:center;font-weight:600;font-size:21px}
+  .ponto input[type=checkbox]{width:20px;height:20px;accent-color:var(--bola)}
+  .ponto small{color:var(--claro);display:block;font-size:17px}
+  .ponto a{display:inline-block;padding:8px 0}
+  table{width:100%;border-collapse:collapse;margin-top:10px;font-variant-numeric:tabular-nums;font-size:21px}
+  th,td{padding:8px 6px;border-top:2px solid var(--piso);text-align:center;overflow-wrap:anywhere;font-weight:600}
+  th[scope=row],tr:first-child td:first-child{text-align:left;font-weight:500;color:var(--claro)}
+  th[scope=col]:nth-child(2){box-shadow:inset 0 -5px var(--um)}th[scope=col]:nth-child(3){box-shadow:inset 0 -5px var(--dois)}
+  .nota{font-size:17px;margin-top:12px}
+  :focus-visible{outline:4px solid var(--um);outline-offset:2px}
   [hidden]{display:none!important}
+  @media (max-width:560px){body{font-size:18px}.formatos{grid-template-columns:1fr 1fr}main{padding:24px 14px 48px}}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}.travessia.sem span{animation:none;left:50%}}
 </style>
 </head>
 <body>
 <main>
   <h1>Raio-X do Rali</h1>
-  <p>Coloque o vídeo e pronto: ele começa sozinho.</p>
+  <p class="chamada">Solte o vídeo na mesa. Ele volta com placar, trajetória da bola e onde ela quicou.</p>
 
   <section id="inicio">
-    <label id="soltar"><b id="escolhido">Escolher ou soltar o vídeo</b><span style="color:var(--fraco)">MP4, MOV e outros</span>
+    <label id="soltar"><span class="convite"><span class="bola" aria-hidden="true"></span><b>Solte o vídeo aqui</b><small>ou toque para escolher. Começa na hora.</small></span>
       <input id="arquivo" type="file" accept="video/*,.mkv,.avi"></label>
-    <details class="cartao" id="placar">
+    <div id="lugar-formato">
+    <fieldset id="escolha-formato">
+      <legend>Formato do vídeo pronto</legend>
+      <div class="formatos">
+        <label><input type="radio" name="formato" value="vertical" checked><i class="v"></i>Vertical 9:16</label>
+        <label><input type="radio" name="formato" value="horizontal"><i class="h"></i>Horizontal 16:9</label>
+        <label><input type="radio" name="formato" value="transmissao"><i class="t"></i>Tela cheia 16:9</label>
+        <label><input type="radio" name="formato" value="quadrado"><i class="q"></i>Quadrado 1:1</label>
+      </div>
+    </fieldset>
+    </div>
+    <details class="folha" id="placar">
       <summary>Nomes e placar (opcional, dá para preencher depois)</summary>
       <div class="duas">
         <label class="campo">Jogador 1 (perto ou esquerda)<input type="text" id="nome1" maxlength="40"></label>
@@ -60,54 +124,59 @@
         <label class="campo" id="campo-vencedor">Quem fez o ponto<select id="vencedor"><option value="">Não informar</option><option value="1">Jogador 1</option><option value="2">Jogador 2</option></select></label>
       </div>
     </details>
-    <div id="historico" class="cartao" style="margin-top:22px" hidden><b>Vídeos anteriores</b><div id="anteriores"></div></div>
+    <div id="historico" class="folha" hidden><h2>Vídeos anteriores</h2><p id="prazo" hidden></p><div id="anteriores"></div></div>
   </section>
 
-  <section id="andamento" class="cartao" hidden>
-    <b id="etapa">Enviando</b>
-    <p id="detalhe" style="text-align:left;margin:6px 0">Pode levar alguns minutos.</p>
+  <section id="andamento" class="folha" aria-live="polite" hidden>
+    <h2 id="etapa">Enviando</h2>
+    <p id="detalhe">Pode levar alguns minutos.</p>
+    <div class="travessia sem" id="travessia" aria-hidden="true"><span></span></div>
     <progress id="barra"></progress>
     <button id="cancelar" class="fraco">Cancelar</button>
   </section>
 
-  <section id="mesa" class="cartao" hidden>
-    <b>Toque nos 4 cantos da mesa</b>
-    <p style="text-align:left;margin:6px 0 10px">Em qualquer ordem. Só o tampo.</p>
+  <section id="mesa" class="folha" hidden>
+    <h2>Toque nos 4 cantos da mesa</h2>
+    <p>Em qualquer ordem. Só o tampo.</p>
     <canvas id="tela"></canvas>
     <button id="confirmar" disabled>Usar estes cantos</button>
     <button id="limpar" class="fraco">Marcar de novo</button>
   </section>
 
   <section id="pronto" hidden>
-    <video id="video" controls playsinline></video>
-    <a id="baixar" class="botao">Baixar o vídeo</a>
-    <div id="pontos" class="cartao" style="margin-top:14px" hidden>
-      <b>Pontos encontrados</b>
-      <p style="text-align:left;margin:6px 0 10px">Desmarque o que não deve entrar e diga quem fez cada um.</p>
-      <div id="lista"></div>
-      <div id="lugar-placar"></div>
-      <button id="refazer">Gerar de novo com essas escolhas</button>
+    <div class="assistir">
+      <video id="video" controls playsinline></video>
+      <a id="baixar" class="botao">Baixar o vídeo</a>
+      <button id="outro" class="fraco">Enviar outro vídeo</button>
     </div>
-    <div id="numeros" class="cartao" style="margin-top:14px" hidden>
-      <b>Estatísticas</b>
-      <table id="tabela"></table>
-      <p style="text-align:left;font-size:13px;margin:10px 0 0">Curta, média e longa: onde a bola quicou, da rede ao fim da mesa. São estimativas pela imagem.</p>
-      <a id="planilha" class="botao">Baixar planilha</a>
+    <div class="ajustes">
+      <div id="pontos" class="folha" hidden>
+        <h2>Pontos encontrados</h2>
+        <p>Desmarque o que não deve entrar e diga quem fez cada um.</p>
+        <div id="lista" style="margin-top:12px"></div>
+        <div id="lugar-placar"></div>
+        <button id="refazer">Gerar de novo</button>
+      </div>
+      <div id="numeros" class="folha" hidden>
+        <h2>Estatísticas</h2>
+        <table id="tabela"></table>
+        <p class="nota">Curta, média e longa: onde a bola quicou, da rede ao fim da mesa. São estimativas pela imagem.</p>
+        <a id="planilha" class="botao">Baixar planilha</a>
+      </div>
+      <details id="corrigir" class="folha">
+        <summary>Os pontos saíram errados? Marque na mão</summary>
+        <video id="fonte" controls playsinline preload="metadata" style="margin-top:14px"></video>
+        <div class="duas"><button id="comeco" class="fraco">Começo do ponto</button><button id="final" class="fraco" disabled>Fim do ponto</button></div>
+        <div id="marcados"></div>
+        <button id="aplicar">Usar estes pontos</button>
+        <button id="automatico" class="fraco">Voltar ao automático</button>
+      </details>
+      <button id="ajustar" class="fraco">A mesa saiu errada? Marcar na mão</button>
     </div>
-    <details id="corrigir" class="cartao" style="margin-top:14px">
-      <summary>Ele errou os pontos? Marque na mão</summary>
-      <video id="fonte" controls playsinline preload="metadata" style="margin-top:10px"></video>
-      <div class="duas"><button id="comeco" class="fraco">Começo do ponto</button><button id="final" class="fraco" disabled>Fim do ponto</button></div>
-      <div id="marcados"></div>
-      <button id="aplicar">Usar estes pontos</button>
-      <button id="automatico" class="fraco">Voltar ao automático</button>
-    </details>
-    <button id="ajustar" class="fraco">A mesa saiu errada? Marcar na mão</button>
-    <button id="outro" class="fraco">Enviar outro vídeo</button>
   </section>
 
-  <section id="erro" class="cartao" hidden>
-    <b id="titulo-erro">Não deu certo</b><pre id="log"></pre>
+  <section id="erro" class="folha" hidden>
+    <h2 id="titulo-erro">Não deu certo</h2><pre id="log"></pre>
     <button id="continuar" hidden>Continuar de onde parou</button>
     <button id="voltar">Tentar outro vídeo</button>
   </section>
@@ -135,11 +204,14 @@ for (const ev of ["dragover", "dragleave", "drop"]) $("soltar").addEventListener
 
 function informado() {
   const par = (a, b) => $(a).value !== "" || $(b).value !== "" ? `${$(a).value || 0}-${$(b).value || 0}` : "";
-  return {nome1: $("nome1").value, nome2: $("nome2").value, pontos: par("p1", "p2"), sets: par("s1", "s2"), saca: $("saca").value};
+  return {formato: document.querySelector("[name=formato]:checked").value, nome1: $("nome1").value, nome2: $("nome2").value, pontos: par("p1", "p2"), sets: par("s1", "s2"), saca: $("saca").value};
 }
 function preencher(c = {}) {
   // depois de pronto, o mesmo formulário vai para junto da lista de pontos
-  $("lugar-placar").append($("placar"));
+  $("lugar-placar").append($("escolha-formato"), $("placar"));
+  const f = document.querySelector(`[name=formato][value="${c.formato || "vertical"}"]`);
+  if (f) f.checked = true;
+  $("pronto").classList.toggle("largo", ["horizontal", "transmissao"].includes(c.formato));
   $("campo-vencedor").hidden = true;
   const [p1 = "", p2 = ""] = (c.pontos || "").split("-"), [s1 = "", s2 = ""] = (c.sets || "").split("-");
   const valores = {nome1: c.nome1 || "", nome2: c.nome2 || "", p1, p2, s1, s2, saca: c.saca || ""};
@@ -165,12 +237,13 @@ function enviar() {
   const x = new XMLHttpRequest();
   x.open("POST", url("enviar", dados));
   x.setRequestHeader("X-Rali", "1");
-  x.upload.onprogress = e => { $("barra").max = e.total; $("barra").value = e.loaded; };
+  x.upload.onprogress = e => andar(e.loaded, e.total);
   x.onload = () => {
     let r = {};
     try { r = JSON.parse(x.responseText); } catch {}
     if (x.status !== 200) return falhar(r.erro || "O envio falhou.");
     id = r.id;
+    lembrar(id);
     acompanhar();
   };
   x.onerror = () => falhar("Não consegui falar com o programa. Ele ainda está aberto?");
@@ -180,6 +253,37 @@ function enviar() {
 function falhar(texto, titulo = "Não deu certo", continua = false) {
   $("log").textContent = texto; $("titulo-erro").textContent = titulo; $("continuar").hidden = !continua; mostrar("erro");
 }
+
+function andar(feito, total) {
+  $("travessia").classList.toggle("sem", !total);
+  $("travessia").firstElementChild.style.left = total ? 100 * feito / total + "%" : "";
+  if (total) { $("barra").max = total; $("barra").value = feito; } else $("barra").removeAttribute("value");
+}
+
+// A bola é seguida aqui, na placa de vídeo de quem está usando. Se não der, o servidor faz.
+let bola = null;
+function seguirBola(qual) {
+  if (bola && bola.id === qual) return;
+  if (bola) bola.obra.terminate();
+  const obra = new Worker(url("bola.js"), {type: "module"});
+  bola = {id: qual, obra, progresso: ""};
+  const acabar = falhou => {
+    obra.terminate();
+    if (bola && bola.obra === obra) bola.fim = true;
+    if (falhou) fetch(url("bola_aqui", {id: qual}), {method: "POST", headers: {"X-Rali": "1"}});
+  };
+  let vigia;                                      // placa travada não avisa: sem notícia por 90 s, passa para o servidor
+  const esperar = () => { clearTimeout(vigia); vigia = setTimeout(() => acabar(true), 90000); };
+  esperar();
+  obra.onerror = () => { clearTimeout(vigia); acabar(true); };
+  obra.onmessage = e => {
+    esperar();
+    if (e.data.tipo === "progresso") bola.progresso = `${e.data.feito}/${e.data.total}`;
+    else { clearTimeout(vigia); if (e.data.tipo === "erro") console.warn(e.data.texto); acabar(e.data.tipo === "erro"); }
+  };
+  obra.postMessage(qual);
+}
+addEventListener("beforeunload", e => { if (bola && !bola.fim) e.preventDefault(); });
 
 async function acompanhar() {
   let t;
@@ -194,14 +298,22 @@ async function acompanhar() {
     preparar(t.resumo);
     return mostrar("pronto");
   }
+  if (t.pede_bola) seguirBola(id);
   if (t.estado === "mesa") return marcar();
   if (t.estado === "cancelado") return falhar("", "Processamento cancelado", true);
   if (t.estado === "erro" || t.erro) return falhar((t.log || [t.erro]).join("\n"));
   mostrar("andamento");
-  $("etapa").textContent = t.estado === "fila" ? "Na fila" : t.etapa;
-  $("detalhe").textContent = restante(t);
+  if (bola && bola.id === id && !bola.fim) { t.etapa = "Seguindo a bola neste aparelho"; t.progresso = bola.progresso; }
+  else if (t.estado === "bola") { t.etapa = "Preparando a bola"; t.progresso = ""; }
+  if (t.estado === "fila") {
+    $("etapa").textContent = "Na fila";
+    $("detalhe").textContent = t.na_frente ? `${t.na_frente} ${t.na_frente > 1 ? "vídeos" : "vídeo"} na frente.` : "Já vai começar.";
+  } else {
+    $("etapa").textContent = t.etapa;
+    $("detalhe").textContent = restante(t) + (bola && bola.id === id && !bola.fim ? " Deixe esta página aberta." : "");
+  }
   const m = /(\d+)\/(\d+)/.exec(t.progresso || "");
-  if (m) { $("barra").max = +m[2]; $("barra").value = +m[1]; } else $("barra").removeAttribute("value");
+  andar(m && +m[1], m && +m[2]);
   setTimeout(acompanhar, 1200);
 }
 
@@ -214,8 +326,9 @@ function listar(r) {
   $("pontos").hidden = !r;
   if (!r) return;
   $("lista").replaceChildren(...r.ralis.map((p, i) => {
-    const img = el("img", {src: url("ponto", {id, n: i + 1, v: Date.now()}), alt: "Ver o ponto " + (i + 1)});
-    img.onclick = () => {
+    const img = el("img", {src: url("ponto", {id, n: i + 1, v: Date.now()}), alt: ""});
+    const ver = el("button", {className: "ver", ariaLabel: "Ver o ponto " + (i + 1)}, img);
+    ver.onclick = () => {
       if (p.inicio === null) return;
       $("video").currentTime = p.inicio; $("video").play(); $("video").scrollIntoView({behavior: "smooth"});
     };
@@ -224,7 +337,7 @@ function listar(r) {
       el("option", {value: "0"}, "Quem fez o ponto?"),
       ...r.nomes.map((n, k) => el("option", {value: String(k + 1)}, "Ponto de " + n)));
     quem.value = String(r.vencedores[i] || 0);
-    return el("div", {className: "ponto"}, img, el("div", {},
+    return el("div", {className: "ponto"}, ver, el("div", {},
       el("label", {}, entra, "Ponto " + (i + 1)),
       el("small", {}, `${p.golpes} golpes · ${p.duracao} s`), quem,
       ...(p.no_video ? [el("a", {href: url("clipe", {id, n: i + 1, baixar: 1})}, "Baixar só este ponto")] : [])));
@@ -266,7 +379,7 @@ function pintar() {
     const tirar = el("button", {className: "fraco", ariaLabel: "Remover o ponto " + (i + 1)}, "✕");
     tirar.onclick = () => { marcados.splice(i, 1); pintar(); };
     const linha = el("div", {}, ver, tirar);
-    linha.style.cssText = "display:grid;grid-template-columns:1fr 56px;gap:8px";
+    linha.className = "linha";
     return linha;
   }));
   $("aplicar").disabled = !marcados.length;
@@ -291,15 +404,23 @@ async function refazer(extra) {
 }
 $("aplicar").onclick = () => refazer({trechos: marcados.map(p => p.map(v => v.toFixed(2)).join("-")).join(",")});
 $("automatico").onclick = () => refazer({trechos: ""});
-$("cancelar").onclick = () => pedir("cancelar");
-$("continuar").onclick = () => refazer({});
+$("cancelar").onclick = () => {
+  if (bola && !bola.fim) { bola.obra.terminate(); bola.fim = true; }
+  pedir("cancelar");
+};
+$("continuar").onclick = () => { bola = null; refazer({}); };
 
+// No site aberto, a lista de vídeos fica só neste navegador.
+const guardados = () => { try { return JSON.parse(localStorage.getItem("ralis")) || []; } catch { return []; } };
+function lembrar(novo) { try { localStorage.setItem("ralis", JSON.stringify([novo, ...guardados()].slice(0, 20))); } catch {} }
 async function historico() {
-  const itens = await (await fetch(url("historico"))).json();
+  const r = await fetch(url("historico", {ids: guardados().join(",")})), itens = await r.json(), horas = +r.headers.get("X-Rali-Horas");
+  $("prazo").hidden = !horas;
+  $("prazo").textContent = `Cada vídeo é apagado ${horas} horas depois do envio.`;
   $("historico").hidden = !itens.length;
   $("anteriores").replaceChildren(...itens.map(t => {
     const b = el("button", {className: "fraco"},
-      `${t.nome} · ${new Date(t.quando * 1000).toLocaleString("pt-BR")}`);
+      `${t.nome}, ${new Date(t.quando * 1000).toLocaleString("pt-BR", {dateStyle: "short", timeStyle: "short"})}`);
     b.onclick = () => { id = t.id; mostrar("andamento"); acompanhar(); };
     const x = el("button", {className: "fraco", ariaLabel: "Apagar " + t.nome}, "✕");
     x.onclick = async () => {
@@ -308,7 +429,7 @@ async function historico() {
       historico();
     };
     const linha = el("div", {}, b, x);
-    linha.style.cssText = "display:grid;grid-template-columns:1fr 56px;gap:8px";
+    linha.className = "linha";
     return linha;
   }));
 }
@@ -317,7 +438,7 @@ historico().catch(() => {});
 function desenhar() {
   const c = $("tela"), g = c.getContext("2d");
   g.drawImage(imagem, 0, 0);
-  g.fillStyle = g.strokeStyle = "#ffd12e";
+  g.fillStyle = g.strokeStyle = "#ff9628";
   g.lineWidth = c.width / 500;
   for (const [x, y] of cantos) { g.beginPath(); g.arc(x, y, c.width / 150, 0, 7); g.fill(); }
   $("confirmar").disabled = cantos.length !== 4;

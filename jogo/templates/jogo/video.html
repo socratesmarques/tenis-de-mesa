@@ -58,6 +58,7 @@
 {% else %}
 <section id="andamento" class="andamento" data-estado="{% url 'estado_video' video.pk %}" data-id="{{ video.pk }}" data-obra="{% url 'bola_js' %}" data-agora="{% url 'arquivo_video' video.pk 'agora' %}">
   <div class="telao"><canvas id="palco" role="img" aria-label="O que a análise está olhando agora"></canvas>
+    <button type="button" class="animar" id="animar"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="ir" d="M8 5v14l11-7z"/><path class="parar" d="M7 5h3.500v14H7zm6.500 0H17v14h-3.500z"/></svg><span></span></button>
     <div class="travessia baixa sem" aria-hidden="true"><span></span></div><progress id="barra" aria-label="Andamento da análise"></progress></div>
   <div class="contando">
   <div class="agora-em"><div aria-live="polite"><h2 id="etapa">{{ video.get_situacao_display }}</h2></div><b id="quanto" aria-hidden="true"></b></div>

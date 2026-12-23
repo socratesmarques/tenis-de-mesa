@@ -227,6 +227,12 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--marinho);margin:0
 /* a bola atravessa a mesa conforme o trabalho anda */
 .andamento{max-width:1180px;margin-top:22px}.andamento h2{font-size:clamp(32px,7vw,42px);line-height:1}.andamento #detalhe{margin-top:8px;min-height:3em}
 .andamento .fraco{max-width:260px;margin-top:24px}
+.telao{position:relative}
+.animar{position:absolute;z-index:3;right:10px;top:10px;display:flex;align-items:center;gap:7px;width:auto;min-height:44px;margin:0;padding:0 18px 0 12px;background:rgba(13,21,43,.78);color:var(--papel);font-size:16px}
+.animar:hover{background:var(--marinho)}.animar svg{width:24px;height:24px;fill:currentColor}
+.animado .animar{width:44px;padding:0;justify-content:center}.animado .animar span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.animado .ir,.calmo .parar{display:none}
+.calmo *,.calmo .etapas::before{transition:none!important}.calmo .travessia.sem span{animation:none;left:0}
 .telao canvas{display:block;width:100%;aspect-ratio:4/3;border-radius:var(--raio);background:var(--marinho)}
 .contando{margin-top:12px}.agora-em{display:flex;justify-content:space-between;align-items:baseline;gap:16px}
 #quanto{font:600 clamp(32px,7vw,42px)/1 var(--titulo);font-variant-numeric:tabular-nums}
@@ -493,5 +499,5 @@ button[aria-pressed=true].fraco{background:var(--marinho);color:var(--papel)}
 .fora svg{width:100%;max-width:380px;margin-bottom:22px;display:block}
 .texto h2{margin:34px 0 8px}.texto ul{list-style:disc;padding-left:1.2em;color:var(--suave);max-width:62ch}.texto li{margin:5px 0}.texto li::marker{color:var(--ouro)}
 .conta-tela form{margin-top:10px}.conta-tela ::placeholder{color:transparent}
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}.travessia.sem span{animation:none;left:0}.voo,.quiques circle{animation:none}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}:not(.animado *){transition:none!important}.travessia.sem span:not(.animado *){animation:none;left:0}.voo,.quiques circle{animation:none}}
 @media (max-width:480px){.abas{width:100%;gap:2px;justify-content:space-between}.abas button{padding:9px 11px;font-size:15px}.jogo{grid-template-columns:100px minmax(0,1fr) auto;gap:0 12px}.contra b{font-size:23px;overflow-wrap:break-word}.jogo .duelo i{min-width:31px;font-size:23px}.grade>b{font-size:19px}}

@@ -1,11 +1,12 @@
 // O palco da tela de espera mostra o trabalho de verdade: a imagem do próprio vídeo, com o que a análise acabou de ver.
-// A rede varre a tela de uma imagem para a outra, como no vídeo pronto. Enquanto não há imagem, a mesa joga sozinha.
-function abrirPalco(tela) {
+// A rede varre a tela de uma imagem para a outra, como no vídeo pronto. Se a próxima demora, a rede percorre a imagem de um
+// lado para o outro, como um raio-x. Enquanto não há imagem nenhuma, a mesa joga sozinha.
+// `calmo`: sem movimento, para quem pediu isso ao aparelho ou parou a animação no botão da tela.
+function abrirPalco(tela, calmo) {
   const c = tela.getContext("2d"), OURO = "255,176,0", PAPEL = "246,244,241", VARRER = 800;
-  const calmo = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const camada = () => Object.assign(document.createElement("canvas"), {width: tela.width, height: tela.height});
   const suave = t => t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2;
-  let k = 1, atual = null, antiga = null, virou = 0, laco = 0, mesa = null, fonte = null, vivo = null, rastro = [], fechando = null, carregando = false;
+  let k = 1, atual = null, antiga = null, virou = 0, laco = 0, mesa = null, fonte = null, vivo = null, rastro = [], fechando = null, carregando = false, chegou = 0;
 
   // ---- a imagem inteira, com as sobras preenchidas por ela mesma, bem desfocada
   function por(d, img) {
@@ -29,7 +30,19 @@ function abrirPalco(tela) {
       virou = performance.now();
     }
     atual = nova;
+    chegou = performance.now();
     andar();
+  }
+  function raioX(ha) {                                                  // ha: há quanto tempo esta imagem está na tela, em ms
+    const W = tela.width, H = tela.height, volta = ha / 3400 % 2, indo = volta < 1, x = W * (.04 + .92 * suave(indo ? volta : 2 - volta));
+    const forca = Math.min(1, ha / 700), para = indo ? -1 : 1, largo = W * .2;
+    const luz = c.createLinearGradient(x, 0, x + para * largo, 0);
+    luz.addColorStop(0, `rgba(${OURO},${.24 * forca})`); luz.addColorStop(1, `rgba(${OURO},0)`);
+    c.fillStyle = luz; c.fillRect(Math.min(x, x + para * largo), 0, largo, H);
+    c.fillStyle = `rgba(${PAPEL},${.85 * forca})`; c.fillRect(x - 1.5 * k, 0, 3 * k, H);
+    c.globalAlpha = forca;
+    bolinha(x, H * (.86 - .3 * Math.abs(Math.sin(ha / 1000 * Math.PI))), 9 * k);
+    c.globalAlpha = 1;
   }
 
   // ---- a mesa jogando sozinha
@@ -117,6 +130,8 @@ function abrirPalco(tela) {
     const W = tela.width, H = tela.height;
     if (!atual) jogar(calmo ? 1.05 : agora / 1000);
     else c.drawImage(atual, 0, 0);
+    const varrendo = atual && !vivo && !calmo && !fechando, ha = agora - chegou - VARRER - 900;
+    if (varrendo && ha > 0) raioX(ha);
     const v = antiga ? (agora - virou) / VARRER : 1;
     if (v < 1) {
       const x = Math.round(-30 * k + (W + 60 * k) * suave(Math.max(0, v))), corte = Math.min(W, Math.max(0, x));
@@ -132,7 +147,7 @@ function abrirPalco(tela) {
       c.fillStyle = `rgb(${OURO})`; c.beginPath(); c.arc(W / 2, H / 2, 12 * k + f ** 2.4 * Math.hypot(W, H) * .56, 0, 7); c.fill();
       if (f >= 1) return fechando.pronto();
     }
-    if (antiga || fechando || !atual && !calmo) andar();
+    if (antiga || fechando || varrendo || !atual && !calmo) andar();
   }
   const andar = () => { laco = laco || requestAnimationFrame(passo); };
 
@@ -149,6 +164,7 @@ function abrirPalco(tela) {
   medir();
 
   return {
+    animar(sim) { calmo = !sim; antiga = null; andar(); },
     // a imagem que o servidor está olhando
     async foto(endereco) {
       if (carregando || fechando) return;

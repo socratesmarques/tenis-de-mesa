@@ -695,7 +695,7 @@ def main():
         for i in range(de, ate):
             tela = quadro_pronto(roteiro[i])
             saida.write(tela)
-            if roteiro[i][0] == "jogo":
+            if roteiro[i][0] == "jogo" and roteiro[i][3] >= max(cortina, passagem):      # parada no meio da abertura ou da troca, a imagem parece um defeito
                 ao_vivo.mostrar(tela, rgb=True)
             if (i - de) % 10 == 9:
                 print("feitos 10", flush=True)

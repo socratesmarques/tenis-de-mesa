@@ -8,6 +8,7 @@ import cv2
 import numpy as np
 import torch
 import torch.nn as nn
+import ao_vivo
 from bola import quiques
 
 L, A, N = 512, 288, 4   # largura, altura e quadros por entrada do modelo
@@ -161,13 +162,15 @@ def main():
     conta, onde, lote = preparar(a.pesos)
     print(f"Usando {'a placa de vídeo' if onde == 'placa' else 'o processador'}.", flush=True)
 
-    def pequenos():
+    def pequenos(mostrar=False):
         """Quadros já reduzidos, um de cada vez (vídeo longo não cabe na memória)."""
         c = cv2.VideoCapture(a.video)
         while True:
             ok, q = c.read()
             if not ok:
                 return
+            if mostrar:
+                ao_vivo.mostrar(q)
             yield cv2.resize(q, (L, A))
 
     passo = max(1, total // 60)
@@ -191,7 +194,7 @@ def main():
         fila.clear()
 
     janela = []
-    for i, q in enumerate(pequenos()):
+    for i, q in enumerate(pequenos(mostrar=True)):
         t = tensor(q)
         janela = (janela or [t] * (N - 1))[-(N - 1):] + [t]
         n = i + 1

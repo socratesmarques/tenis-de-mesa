@@ -251,6 +251,7 @@ def main(entrada, saida):
         out = cv2.VideoWriter(saida, cv2.VideoWriter_fourcc(*"mp4v"), fps_real, (int(cap.get(3)), int(cap.get(4))))
         for n, q in enumerate(em_paralelo(lambda x: levar(*x), com_matriz())):
             avanco(90 if faltam else 75, 100, n, len(escolhidos))
+            ao_vivo.mostrar(q)
             out.write(q)
         out.release()
     inteiro = not repetidos and len(trechos) == 1

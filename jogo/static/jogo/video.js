@@ -66,7 +66,16 @@ if (inteiro) {
 
 if (caixa) {
   const id = caixa.dataset.id;
-  const palco = abrirPalco($("palco"));
+  // quem pediu menos movimento ao aparelho começa com tudo parado; o botão liga ou desliga, e o navegador lembra
+  let animado = localStorage.animacao ? localStorage.animacao === "sim" : !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const palco = abrirPalco($("palco"), !animado);
+  function mostrarSeAnima() {
+    caixa.classList.toggle("animado", animado);
+    caixa.classList.toggle("calmo", !animado);
+    $("animar").querySelector("span").textContent = animado ? "Parar a animação" : "Ligar a animação";
+  }
+  $("animar").onclick = () => { animado = !animado; localStorage.animacao = animado ? "sim" : "nao"; palco.animar(animado); mostrarSeAnima(); };
+  mostrarSeAnima();
   let bola = null, trava = null, situacao = null, ritmo = {}, longe = 0, paradas = 0, vista = null;
 
   // a tela apagada para a placa de vídeo do celular
@@ -118,7 +127,8 @@ if (caixa) {
     if (!total) return "Pode levar alguns minutos.";
     const agora = Date.now();
     if (ritmo.etapa !== etapa || feito < ritmo.feito) ritmo = {etapa, feito, quando: agora};
-    if (feito === ritmo.feito) return "Calculando o tempo.";
+    // o começo de uma etapa é sempre mais lento do que o resto: só arrisca depois de ver um pedaço de verdade
+    if (agora - ritmo.quando < 5000 || feito - ritmo.feito < total * .03 && agora - ritmo.quando < 60000 || feito === ritmo.feito) return "Calculando o tempo.";
     const s = (agora - ritmo.quando) / (feito - ritmo.feito) * (total - feito) / 1000;
     return `Faltam cerca de ${s < 90 ? Math.ceil(s) + " s" : s < 5400 ? Math.ceil(s / 60) + " min" : (s / 3600).toFixed(1).replace(".", ",") + " h"} nesta etapa.`;
   }

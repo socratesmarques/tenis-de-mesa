@@ -60,25 +60,25 @@ você confere os pontos: a página do mapa mostra quantos palpites estavam certo
 O que ele ainda não vê: saque direto na rede (marque à mão) e a diferença entre "winner" e "não alcançou".
 
 ### Quanto demora
-Medido em 23/12/2026 num i5-9400F com uma RX 6600. Cada etapa de um vídeo de 3 min a 24 quadros/s, em 720p, com 14 pontos:
+Medido em 23/12/2026 num i5-9400F com uma RX 6600, do envio ao vídeo pronto, pelo site. Vídeo de 3 min a 24 quadros/s, em
+720p, com 14 pontos:
 
-| Etapa | Antes | Agora |
-|---|---|---|
-| Preparar o vídeo | 4 min 19 s | 1 min 56 s |
-| Seguir a bola, na placa | 12 min | 9 min 20 s |
-| Procurar os jogadores, ao mesmo tempo que a bola | 12 min 45 s | 2 a 3 min |
-| Separar os pontos | 21 s | 18 s |
-| Montar o vídeo | 7 min 37 s | 1 min 53 s |
-| Recortar os pontos | 29 s | 29 s |
+| Etapa | No começo | Antes | Agora |
+|---|---|---|---|
+| Preparar o vídeo | 4 min 19 s | 1 min 56 s | 1 min 12 s |
+| Seguir a bola, na placa, e procurar os jogadores ao mesmo tempo | 12 min 45 s | 9 min 20 s | 3 min 7 s |
+| Separar os pontos | 21 s | 18 s | 17 s |
+| Montar o vídeo | 7 min 37 s | 1 min 53 s | 1 min 43 s |
+| Recortar os pontos | 29 s | 29 s | 17 s |
+| **Tudo** | **perto de 26 min** | **perto de 14 min** | **6 min 38 s** |
 
-Somando, uns 14 min. Usa cerca de 0,7 GB de memória e 0,5 GB de disco no pico. A bola e os jogadores andam juntos, e os tempos
-deles vêm da velocidade medida por quadro. Um vídeo de um ponto só leva de 1 a 2 min. Numa partida simulada de 15 min a
-60 quadros/s, separar os 130 pontos levou 5 min e meio.
+As duas primeiras colunas somam etapas medidas uma a uma; a última é uma análise inteira, do começo ao fim. Usa cerca de 0,7 GB
+de memória e 0,5 GB de disco no pico. Numa partida simulada de 15 min a 60 quadros/s, separar os 130 pontos levou 5 min e meio.
 
-A placa segue 8,5 quadros por segundo, então o que manda é o número de quadros: a 60 quadros/s demora 2,5 vezes mais.
-**Estimativa, ainda não medida**, para uma partida de 25 min: perto de 2 h a 24 quadros/s e de 4 a 5 h a 60, com uns 4 GB
-livres no disco. Até isso melhorar, grave a 30 quadros/s e, se puder, um vídeo por set. A análise roda com prioridade baixa:
-se o computador estiver ocupado com outros programas, ela espera a vez e pode demorar várias vezes mais.
+O que manda é o número de quadros: a placa segue 31 por segundo sozinha e 24 enquanto o processador procura os jogadores. Em outra
+placa o número muda. **Estimativa, ainda não medida**, para uma partida de 25 min: perto de 1 h a 24 quadros/s e de 2 h a 2 h 30 a
+60, com uns 4 GB livres no disco. Se puder, grave a 30 quadros/s. A análise roda com prioridade baixa: se o computador estiver
+ocupado com outros programas, ela espera a vez e pode demorar várias vezes mais.
 
 Se a rede cair ou o site reiniciar no meio, a página espera e continua de onde parou.
 
@@ -126,12 +126,16 @@ ponto. Ela guarda tudo em `saida/` e não conversa com as contas.
   sem gravar de novo. O resultado é o mesmo, bit a bit, de quem monta tudo de uma vez.
 - `estabilizar.py` tira o tremor da câmera. Com o celular apoiado, segue uns 190 cantos da imagem e mede o tremor de cada
   quadro; só compara a imagem inteira se a câmera andou. Se o celular nem tremeu, o vídeo não é gravado de novo.
-- `navegador.py` prepara o modelo da bola para o navegador com menos contas e a mesma resposta. O `bola.js` confere a placa com
-  uma conta de resposta conhecida antes de começar.
+- `bola.js` segue a bola no navegador, com um de dois motores. O `placa.js` faz as contas direto na placa: os filtros 3x3 do
+  modelo saem pelo método de Winograd, com 4 vezes menos multiplicações. Se ele não abrir, errar ou parar no meio, entra a
+  biblioteca onnxruntime-web, de onde o vídeo estava. **Os dois passam por uma conta de resposta conhecida antes de começar.**
+- `navegador.py` prepara o que os dois usam: o modelo com menos contas e a mesma resposta (`bola_leve.onnx`) e só os pesos dele
+  (`bola_pesos.bin`). Trocou o modelo, mude o desenho da rede no começo do `placa.js`.
 - `ao_vivo.py` guarda a imagem do momento (`agora.jpg`), que a página do vídeo mostra durante a análise. Só o dono vê, e ela é
   apagada no fim. Quem desenha a espera é `jogo/static/jogo/palco.js`.
 - `jogadores.py` segue a mesma pessoa do começo ao fim, para o nome não pular para quem está assistindo. Quando o jogador sai
-  da imagem, o nome some.
+  da imagem, o nome some. O modelo também sabe desenhar a silhueta de cada um; aqui essa parte é pulada, porque só a
+  caixa interessa e assim a busca leva um quinto a menos.
 - `sem_wmi.py` evita uma falha do Python 3.12 no Windows que derrubava o programa com o computador ocupado.
 - **Cada pessoa só acessa o que é dela:** toda busca começa por `dono=request.user` e o que é de outra dá 404.
   `jogo/tests/test_acesso.py` percorre todas as rotas; uma rota nova que não entre nele faz o teste falhar.
@@ -143,6 +147,7 @@ ponto. Ela guarda tudo em `saida/` e não conversa com as contas.
     python teste_placar.py              (saque, placar e o nome que acompanha o jogador)
     python teste_pontos.py              (bola, golpes, quiques e pontos: 2 amostras reais e partidas simuladas)
     python teste_video.py               (alinhamento, montagem em pedaços e modelo da bola: mais rápido, com o mesmo resultado)
+    python teste_placa.py               (os dois motores da bola num navegador de verdade, e as falhas do primeiro; precisa de placa de vídeo)
     python teste_sistema.py             (ponta a ponta no sistema novo, com dados temporários)
     python teste_servidor.py            (ponta a ponta no app.py, que precisa estar aberto; com o site na 8000, abra o app.py
                                         com --porta 8013 e passe http://127.0.0.1:8013)
@@ -221,5 +226,6 @@ para corrigir, coloque "quiques" ou "batidas" no partida.json; "python eventos.p
 
 ## Créditos
 tracknet.py segue a arquitetura TrackNetV3 do projeto RacketVision (https://github.com/OrcustD/RacketVision, licença MIT). Os pesos não fazem parte deste repositório.
-O navegador usa o onnxruntime-web, da Microsoft (licença MIT), baixado na primeira vez.
+O navegador usa o onnxruntime-web, da Microsoft (licença MIT), baixado pelo programa na primeira vez e usado quando o placa.js não serve.
+As matrizes do método de Winograd no placa.js são as que o ncnn, da Tencent (licença BSD), documenta.
 Letras: Barlow Condensed, de Jeremy Tribby (licença OFL, em fontes/OFL.txt).

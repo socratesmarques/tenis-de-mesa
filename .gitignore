@@ -6,6 +6,7 @@ __pycache__/
 *.pt
 *.npz
 bola.json
+pontos.json
 jogadores.json
 mesa.json
 eventos.json

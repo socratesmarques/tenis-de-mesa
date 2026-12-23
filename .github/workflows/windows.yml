@@ -28,7 +28,7 @@ jobs:
           # o primeiro uso baixa e prepara o modelo da bola; os testes esperam para não preparar duas vezes
           foreach ($i in 1..120) { if (Test-Path bola_navegador.json) { break }; Start-Sleep 5 }
           if (-not (Test-Path bola_navegador.json)) { Get-Content servidor.log; exit 1 }
-          foreach ($t in 'teste_placar.py', 'teste_mesa.py', 'teste_olhar.py', 'teste_pontos.py', 'teste_video.py', 'teste_sistema.py') {
+          foreach ($t in 'teste_placar.py', 'teste_mesa.py', 'teste_olhar.py', 'teste_pontos.py', 'teste_velocidade.py', 'teste_som.py', 'teste_video.py', 'teste_sistema.py') {
             .venv\Scripts\python $t
             if ($LASTEXITCODE -ne 0) { Get-Content servidor.log; exit 1 }
           }

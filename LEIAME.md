@@ -29,8 +29,10 @@ mais custam pontos, o vídeo de cada um deles, qual saque seu rende mais e um tr
     vídeo, a tela mostra quantos pontos em cada 100 você perdia ali e quantos perde agora.
 12. **Raquete** (no menu do computador; no celular, pelo seu perfil): monte a sua em 3D, veja como ela joga e ache trocas. A tela de explorar
     abre no estilo que você pôs no perfil. **Guardar como a minha raquete** deixa a montagem na sua conta; só você vê.
-13. **O vídeo do jogo**: abertura com os nomes, só os pontos (sem o tempo parado) com a mesa em 3D e a linha do rali ao lado,
-    o rali com mais golpes de novo em câmera lenta, com um rastro de luz na bola, e um resumo com o mapa dos quiques. O resumo também sai como imagem. O placar entra no vídeo depois que você
+13. **O vídeo do jogo**: abertura com os nomes e só os pontos (sem o tempo parado), com a câmera perto dos jogadores, a mesa em 3D e a
+    velocidade da bola em cada golpe. Os maiores ralis passam de novo em câmera lenta logo depois do ponto (um num vídeo curto, até três
+    numa partida inteira), e no fim vem um resumo com os números dos dois e o mapa dos quiques. Tem efeitos sonoros junto com o som do jogo.
+    A velocidade é uma estimativa pela imagem: quando a medida não fica boa, o golpe sai sem número. O resumo também sai como imagem. O placar entra no vídeo depois que você
     confere todos os pontos: com palpite no meio, ele sairia errado. Vai em 4 formatos: vertical, 16:9, tela cheia e quadrado.
     Nada é publicado: quem manda para alguém é você, e o nome do adversário vai junto.
 
@@ -142,8 +144,12 @@ ponto. Ela guarda tudo em `saida/` e não conversa com as contas.
   set e lado; `jogo/mapa.py` faz as contas do mapa e escreve a frase que abre as telas. `jogo/saque.py` faz as do saque e
   `jogo/treino.py` tem os exercícios, a escolha do ponto fraco e a medida de quanto mudou.
 - `video.py` monta o vídeo e `arte.py` desenha a mesa, o placar, a abertura e o resumo, com as mesmas cores e o mesmo calor
-  de `jogo/static/jogo/mesao.js`: mudou num, mude no outro. O som do jogo entra só nos pontos; abertura, replay e resumo são mudos.
-  Cada quadro é desenhado sem depender do anterior, então um processo por núcleo monta um pedaço e no fim eles são colados
+  de `jogo/static/jogo/mesao.js`: mudou num, mude no outro. `som.py` põe o som do jogo nos pontos e os efeitos, todos feitos por conta
+  (nenhum arquivo de fora), nos instantes que o `video.py` anotou.
+- `velocidade.py` mede a bola na saída da raquete pelo voo até o quique, com a margem de erro de cada medida. Acima de 18% de margem não
+  há número; de 10% a 18%, ele sai arredondado de 5 em 5. Em partidas simuladas, 8 em cada 10 golpes têm número, com erro típico de 3%, e 9
+  em cada 10 números erram menos de 10%. **Ainda não foi comparada com um radar em jogo de verdade.**
+- Na montagem, cada quadro é desenhado sem depender do anterior, então um processo por núcleo monta um pedaço e no fim eles são colados
   sem gravar de novo. O resultado é o mesmo, bit a bit, de quem monta tudo de uma vez.
 - O mapa de calor tem 3 desenhos da mesma conta: bolas, bolinhas e manchas. Quem escolhe é a pessoa, na tela do mapa; a escolha
   fica guardada no aparelho e vale para todas as mesas do site. Nos vídeos o calor é sempre em bolas.
@@ -171,7 +177,9 @@ ponto. Ela guarda tudo em `saida/` e não conversa com as contas.
     python teste_olhar.py               (acha a mesa num vídeo que começa sem ela)
     python teste_placar.py              (saque, placar e o nome que acompanha o jogador)
     python teste_pontos.py              (bola, golpes, quiques e pontos: 2 amostras reais e partidas simuladas)
-    python teste_video.py               (alinhamento, montagem em pedaços e modelo da bola: mais rápido, com o mesmo resultado)
+    python teste_velocidade.py          (velocidade da bola, comparada com a verdadeira em partidas simuladas)
+    python teste_som.py                 (efeitos e corte do som do jogo)
+    python teste_video.py               (alinhamento, arrumação da tela, montagem em pedaços e modelo da bola: mais rápido, com o mesmo resultado)
     python teste_placa.py               (os dois motores da bola num navegador de verdade, e as falhas do primeiro; precisa de placa de vídeo)
     python teste_sistema.py             (ponta a ponta no sistema novo, com dados temporários)
     python teste_servidor.py            (ponta a ponta no app.py, que precisa estar aberto; com o site na 8000, abra o app.py

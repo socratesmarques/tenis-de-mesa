@@ -219,6 +219,23 @@ def montar(cantos, tam=None, em_ordem=False):
     return dados
 
 
+def levar_cantos(cantos, de, para):
+    """Cantos marcados na imagem `de` -> os mesmos lugares na imagem `para` (o alinhamento pode ter deslocado a cena).
+    Se as duas não casarem com folga, devolve os cantos só ajustados ao tamanho."""
+    cantos = np.float64(cantos) * [para.shape[1] / de.shape[1], para.shape[0] / de.shape[0]]
+    de = cv2.resize(de, (para.shape[1], para.shape[0]))
+    orb = cv2.ORB_create(3000)
+    (ka, da), (kb, db) = (orb.detectAndCompute(cv2.cvtColor(q, cv2.COLOR_BGR2GRAY), None) for q in (de, para))
+    par = cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=True).match(da, db) if da is not None and db is not None else []
+    if len(par) < 60:
+        return cantos.tolist()
+    H, dentro = cv2.findHomography(np.float32([ka[p.queryIdx].pt for p in par]), np.float32([kb[p.trainIdx].pt for p in par]), cv2.RANSAC, 2)
+    if H is None or dentro.sum() < 60:
+        return cantos.tolist()
+    novos = cv2.perspectiveTransform(np.float64([cantos]), H)[0]
+    return (novos if np.abs(novos - cantos).max() > 1.5 else cantos).tolist()       # câmera parada: fica como foi marcado
+
+
 def main(video):
     img = fundo_limpo(video)
     nota, cantos = procurar(img)

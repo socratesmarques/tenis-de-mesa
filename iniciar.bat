@@ -9,17 +9,7 @@ if not exist .venv\Scripts\python.exe (
   pause
   exit /b 1
 )
-rem Placa NVIDIA: instala o PyTorch que usa a placa (baixa uns 2,5 GB na primeira vez).
-where nvidia-smi >nul 2>nul
-if errorlevel 1 goto bibliotecas
-.venv\Scripts\python -c "import torch,sys; sys.exit(0 if torch.cuda.is_available() else 1)" >nul 2>nul
-if not errorlevel 1 goto bibliotecas
-set CUDA=cu126
-nvidia-smi --query-gpu=name --format=csv,noheader | findstr /c:"RTX 50" >nul && set CUDA=cu128
-echo Instalando o suporte a placa de video. Pode demorar.
-.venv\Scripts\python -m pip uninstall -y -q torch torchvision >nul 2>nul
-.venv\Scripts\python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/%CUDA% || echo Nao deu para usar a placa; seguindo com o processador.
-:bibliotecas
+rem A placa de video, de qualquer marca, e usada pelo navegador: nao precisa instalar nada para ela.
 .venv\Scripts\python -m pip install -q -r requirements.txt || (pause & exit /b 1)
 .venv\Scripts\python app.py %*
 pause

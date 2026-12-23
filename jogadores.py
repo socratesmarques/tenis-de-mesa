@@ -36,17 +36,29 @@ def escolher_fundo(caixas, pontos_mesa):
     return {lado: v[0] for lado, v in escolha.items()}
 
 
-def main(video):
+def suavizar(saida):
+    """Preenche os quadros entre duas buscas, para o nome andar junto com o jogador."""
+    vistos = sorted(saida)
+    for a, b in zip(vistos, vistos[1:]):
+        for n in range(a + 1, b):
+            t = (n - a) / (b - a)
+            saida[n] = {lado: {"caixa": [u + (v - u) * t for u, v in zip(p["caixa"], saida[b].get(lado, p)["caixa"])]}
+                        for lado, p in saida[a].items()}
+    return dict(sorted(saida.items()))
+
+
+def main(video, quieto=False):
     from ultralytics import YOLO
     mesa = json.load(open("mesa.json"))
     modelo = YOLO(os.path.join(os.path.dirname(os.path.abspath(__file__)), "yolo11n-seg.pt"))
     cap = cv2.VideoCapture(video)
     saida, n = {}, 0
+    passo = max(2, round((cap.get(cv2.CAP_PROP_FPS) or 30) / 10))      # 10 vezes por segundo
     while True:
         ok, quadro = cap.read()
         if not ok:
             break
-        if n % 2 == 0:
+        if n % passo == 0:
             r = modelo(quadro, classes=[0], verbose=False)[0]
             caixas = r.boxes.xyxy.cpu().numpy().tolist()
             saida[n] = {}
@@ -54,11 +66,11 @@ def main(video):
             for lado, i in separar(caixas, mesa["pontos"]).items():
                 saida[n][lado] = {"caixa": caixas[i]}
         n += 1
-        if n % 30 == 0:
+        if n % 30 == 0 and not quieto:
             print(f"progresso {n}/{int(cap.get(cv2.CAP_PROP_FRAME_COUNT))}", flush=True)
-    json.dump(saida, open("jogadores.json", "w"))
+    json.dump(suavizar(saida), open("jogadores.json", "w"))
     print("Salvo em jogadores.json")
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "clip.mp4")
+    main(sys.argv[1] if len(sys.argv) > 1 else "clip.mp4", "--quieto" in sys.argv)

@@ -1,17 +1,33 @@
 """Página no navegador: envie o vídeo e receba o vídeo pronto.
 
     python app.py            abre no próprio computador
-    python app.py --rede     libera também para o celular no mesmo Wi-Fi"""
+    python app.py --rede     libera também para o celular no mesmo Wi-Fi
+    python app.py --servidor  para publicar num site: cada pessoa vê só os próprios vídeos
+
+A bola, a única etapa que pede placa de vídeo, é seguida pelo navegador de quem está usando (bola.js).
+Se ele não conseguir, o processador daqui faz."""
 import argparse, json, os, queue, re, secrets, shutil, signal, socket, subprocess, sys, threading, time, uuid, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
+import navegador
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 SAIDA = os.path.join(AQUI, "saida")
 EXTENSOES = {".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm", ".3gp", ".wmv", ".mpg", ".mpeg", ".ts"}
 LIMITE = 8 << 30                      # 8 GB (partida inteira)
 CODIGO = ""                           # exigido quando --rede
+SERVIDOR = False                      # --servidor: site aberto, sem lista geral de vídeos
+HORAS = 24                            # com --servidor, os vídeos são apagados depois disso
+FILA_MAXIMA = 30
+navegador_ok, navegador_pronto = False, threading.Event()
+FORMATOS = ("vertical", "horizontal", "transmissao", "quadrado")
+FIXOS = {"/bola.js": ("bola.js", "text/javascript; charset=utf-8"),
+         "/fontes/BarlowCondensed-SemiBold.ttf": ("fontes/BarlowCondensed-SemiBold.ttf", "font/ttf"),
+         "/fontes/BarlowCondensed-Medium.ttf": ("fontes/BarlowCondensed-Medium.ttf", "font/ttf"),
+         **{f"/ort/{a}": (f"ort/{a}.gz", "application/wasm" if a.endswith("wasm") else "text/javascript")
+            for a in navegador.ORT_ARQUIVOS}}
 trabalhos, fila = {}, queue.Queue()
+trava, trava_clipe = threading.Lock(), threading.Lock()
 
 
 def opcoes(q):
@@ -26,12 +42,19 @@ def opcoes(q):
     for campo in ("saca", "vencedor"):
         if q.get(campo) in ("1", "2"):
             args.append(f"--{campo}={q[campo]}")
+    if q.get("formato") in FORMATOS:
+        args.append(f"--formato={q['formato']}")
     return args
+
+
+def campos_de(args):
+    """O caminho de volta: argumentos -> campos, para a página mostrar o que foi informado."""
+    return dict(a[2:].split("=", 1) for a in args if "=" in a)
 
 
 def guardar(t):
     """O histórico sobrevive a fechar o programa."""
-    dados = {k: t.get(k) for k in ("nome", "quando", "args", "video", "estado", "vencedores", "fora", "trechos", "mesa")}
+    dados = {k: t.get(k) for k in ("nome", "quando", "args", "video", "estado", "vencedores", "fora", "trechos", "mesa", "bola_aqui")}
     dados["video"] = os.path.basename(t["video"])
     with open(os.path.join(t["pasta"], "job.json"), "w", encoding="utf-8") as f:
         json.dump(dados, f, ensure_ascii=False)
@@ -62,6 +85,88 @@ def resumo_de(t):
         return None
 
 
+def clipe(t, n):
+    """Corta um ponto do vídeo pronto. Refaz se o vídeo mudou desde o último corte."""
+    r = resumo_de(t)
+    ralis = r["ralis"] if r else []
+    if not 1 <= n <= len(ralis) or not ralis[n - 1].get("no_video"):
+        return None
+    inicio = ralis[n - 1]["inicio"]
+    origem, final = (os.path.join(t["pasta"], nome) for nome in ("vertical.mp4", f"ponto_{n}.mp4"))
+    with trava_clipe:
+        if os.path.isfile(final) and os.path.getmtime(final) >= os.path.getmtime(origem):
+            return final
+        from rastrear import ffmpeg
+        exe, parte = ffmpeg(), final + ".parte.mp4"
+        if not exe:
+            return None
+        ok = subprocess.run([exe, "-v", "error", "-y", "-ss", str(inicio), "-i", origem, "-t", str(ralis[n - 1]["no_video"]),
+                             "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac",
+                             "-movflags", "+faststart", parte]).returncode == 0
+        if ok:
+            os.replace(parte, final)
+        elif os.path.exists(parte):
+            os.remove(parte)
+        return final if ok else None
+
+
+def tem(t, nome):
+    return os.path.isfile(os.path.join(t["pasta"], nome))
+
+
+def pede_bola(t):
+    """O navegador já pode (e deve) seguir a bola deste vídeo?"""
+    return navegador_ok and not t.get("bola_aqui") and tem(t, "bola.h264") and not tem(t, "bola.json")
+
+
+def receber_bola(t, corpo):
+    """Confere as posições mandadas pelo navegador e grava o bola.json. Devolve False se não prestarem."""
+    try:
+        with open(os.path.join(t["pasta"], "bola_info.json")) as f:
+            info = json.load(f)
+        posicoes = {}
+        for quadro, (x, y) in json.loads(corpo).items():
+            n, x, y = int(quadro), float(x), float(y)
+            if not (0 <= n < info["quadros"] and 0 <= x <= info["largura"] and 0 <= y <= info["altura"]):
+                return False
+            posicoes[n] = [x, y]
+    except (OSError, ValueError, TypeError, AttributeError, RecursionError):
+        return False
+    parte = os.path.join(t["pasta"], f"bola.{uuid.uuid4().hex}.part")
+    with open(parte, "w") as f:
+        json.dump({"fps": info["fps"], "posicoes": posicoes, "quiques": []}, f)
+    os.replace(parte, os.path.join(t["pasta"], "bola.json"))
+    return True
+
+
+def retomar(ident, t):
+    """A bola chegou (ou ficou com o servidor): se o vídeo estava só esperando por ela, volta para a fila."""
+    with trava:
+        if t["estado"] == "bola":
+            t["estado"] = "fila"
+            fila.put(ident)
+        guardar(t)
+
+
+def limpar():
+    """No site aberto, apaga os vídeos velhos de hora em hora."""
+    while True:
+        for ident, t in list(trabalhos.items()):
+            with trava:
+                velho = time.time() - (t.get("quando") or 0) > HORAS * 3600 and t["estado"] not in ("fila", "rodando")
+                if velho:
+                    trabalhos.pop(ident, None)
+            if velho:
+                shutil.rmtree(t["pasta"], ignore_errors=True)
+        time.sleep(3600)
+
+
+def preparar_navegador():
+    global navegador_ok
+    navegador_ok = navegador.preparar()
+    navegador_pronto.set()
+
+
 def parar(p):
     """Encerra o processamento e os programas que ele abriu."""
     if os.name == "nt":
@@ -76,19 +181,27 @@ def parar(p):
 def processar():
     """Um vídeo de cada vez."""
     while True:
-        t = trabalhos.get(fila.get())
-        if not t or t["estado"] != "fila":          # cancelado ou apagado enquanto esperava
-            continue
-        t.update(estado="rodando", etapa="Começando", progresso="", log=[])
+        ident = fila.get()
+        t = trabalhos.get(ident)
+        navegador_pronto.wait()                     # só demora na primeira vez, enquanto baixa o modelo
+        with trava:
+            if not t or t["estado"] != "fila":      # cancelado ou apagado enquanto esperava
+                continue
+            t.update(estado="rodando", etapa="Começando", progresso="", log=[])
         extra = [f"--mesa={t.pop('mesa')}"] if t.get("mesa") else []
         for campo in ("vencedores", "fora", "trechos"):
             if t.get(campo):
                 extra.append(f"--{campo}={t[campo]}")
+        if navegador_ok and not t.get("bola_aqui"):
+            extra.append("--bola-fora")
         cmd = [sys.executable, os.path.join(AQUI, "rastrear.py"), t["video"], f"--pasta={t['pasta']}", *t["args"], *extra]
         ambiente = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=ambiente,
                              encoding="utf-8", errors="replace", start_new_session=True)
-        t["processo"] = p
+        with trava:
+            t["processo"] = p
+            if t.get("cancelar"):                   # cancelado enquanto o programa abria
+                parar(p)
         for linha in p.stdout:
             linha = linha.rstrip()
             if linha.startswith("=== "):
@@ -98,11 +211,15 @@ def processar():
             elif linha:
                 t["log"] = (t["log"] + [linha])[-30:]
         codigo = p.wait()
-        t.pop("processo", None)
-        if t.pop("cancelar", False):
-            t["estado"] = "cancelado"
-        else:
-            t["estado"] = "pronto" if codigo == 0 else "mesa" if codigo == 3 else "erro"
+        with trava:
+            t.pop("processo", None)
+            if t.pop("cancelar", False):
+                t["estado"] = "cancelado"
+            else:
+                t["estado"] = {0: "pronto", 3: "mesa", 4: "bola"}.get(codigo, "erro")
+                if codigo == 4 and (t.get("bola_aqui") or tem(t, "bola.json")):     # chegou bem na hora de sair
+                    t["estado"] = "fila"
+                    fila.put(ident)
         guardar(t)
 
 
@@ -121,6 +238,8 @@ class Pagina(BaseHTTPRequestHandler):
         self.wfile.write(corpo)
 
     def permitido(self, q):
+        if SERVIDOR:
+            return True
         if CODIGO:
             return secrets.compare_digest(q.get("c", ""), CODIGO)
         host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
@@ -129,31 +248,57 @@ class Pagina(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(url.query).items()}
+        if url.path in FIXOS:                              # programa e letras: iguais para todos, sem segredo
+            nome, tipo = FIXOS[url.path]
+            if not os.path.isfile(os.path.join(AQUI, nome)):
+                return self.responder(404, {"erro": "não encontrado"})
+            with open(os.path.join(AQUI, nome), "rb") as f:
+                guarda = "no-cache" if nome.endswith(".js") else "public, max-age=2592000"
+                return self.responder(200, f.read(), tipo, [("Cache-Control", guarda)]
+                                      + ([("Content-Encoding", "gzip")] if nome.endswith(".gz") else []))
         if not self.permitido(q):
             return self.responder(403, {"erro": "Acesso negado. Abra pelo endereço mostrado no programa."})
         if url.path == "/":
             with open(os.path.join(AQUI, "pagina.html"), "rb") as f:
                 return self.responder(200, f.read(), "text/html; charset=utf-8")
+        if url.path in ("/modelo", "/prova") and navegador_ok:
+            with open(navegador.MODELO if url.path == "/modelo" else navegador.PROVA, "rb") as f:
+                return self.responder(200, f.read(), "application/octet-stream", [("Cache-Control", "private, max-age=2592000")])
         if url.path == "/historico":
-            feitos = sorted(trabalhos.items(), key=lambda x: x[1].get("quando") or 0, reverse=True)
+            meus = set(q.get("ids", "").split(","))      # no site aberto, só o que esta pessoa enviou
+            feitos = sorted(((i, t) for i, t in list(trabalhos.items()) if not SERVIDOR or i in meus), key=lambda x: x[1].get("quando") or 0, reverse=True)
             return self.responder(200, [{"id": i, "nome": t.get("nome"), "quando": t.get("quando"),
-                                         "estado": t["estado"]} for i, t in feitos[:20]])
+                                         "estado": t["estado"]} for i, t in feitos[:20]],
+                                  extra=[("X-Rali-Horas", str(HORAS if SERVIDOR else 0))])
         t = trabalhos.get(q.get("id", ""))
         if not t:
             return self.responder(404, {"erro": "não encontrado"})
         if url.path == "/estado":
             dados = {k: t.get(k) for k in ("estado", "etapa", "progresso", "log")}
+            dados["pede_bola"] = pede_bola(t)
+            if t["estado"] == "fila":
+                dados["na_frente"] = sum(o["estado"] == "rodando" or (o["estado"] == "fila" and (o.get("quando") or 0) < (t.get("quando") or 0))
+                                         for o in list(trabalhos.values()) if o is not t)
             if t["estado"] == "pronto":
                 dados["resumo"] = resumo_de(t)
+                dados["campos"] = campos_de(t["args"])
             return self.responder(200, dados)
         arquivo = {"/quadro": ("quadro.jpg", "image/jpeg"), "/video": ("vertical.mp4", "video/mp4"),
-                   "/fonte": ("fonte.mp4", "video/mp4")}.get(url.path)
+                   "/fonte": ("fonte.mp4", "video/mp4"),
+                   "/bola_info": ("bola_info.json", "application/json"),
+                   "/bola_fundo": ("fundo.raw", "application/octet-stream"),
+                   "/bola_video": ("bola.h264", "application/octet-stream"),
+                   "/planilha": ("estatisticas.csv", "text/csv; charset=utf-8")}.get(url.path)
         if url.path == "/ponto" and re.fullmatch(r"\d{1,4}", q.get("n", "")):
             arquivo = (f"rali_{int(q['n'])}.jpg", "image/jpeg")
+        if url.path == "/clipe" and t["estado"] == "pronto" and re.fullmatch(r"\d{1,4}", q.get("n", "")):
+            feito = clipe(t, int(q["n"]))
+            arquivo = feito and (os.path.basename(feito), "video/mp4")
         caminho = arquivo and os.path.join(t["pasta"], arquivo[0])
         if not caminho or not os.path.isfile(caminho):
             return self.responder(404, {"erro": "não encontrado"})
-        self.enviar_arquivo(caminho, arquivo[1], "baixar" in q)
+        nome = {"/clipe": f"ponto-{q.get('n')}.mp4", "/planilha": "estatisticas.csv"}.get(url.path, "rali.mp4")
+        self.enviar_arquivo(caminho, arquivo[1], nome if "baixar" in q else None)
 
     def enviar_arquivo(self, caminho, tipo, baixar):
         """Com suporte a pedaços (Range), que o iPhone exige para tocar vídeo."""
@@ -176,7 +321,7 @@ class Pagina(BaseHTTPRequestHandler):
         if status == 206:
             self.send_header("Content-Range", f"bytes {ini}-{fim}/{total}")
         if baixar:
-            self.send_header("Content-Disposition", 'attachment; filename="rali.mp4"')
+            self.send_header("Content-Disposition", f'attachment; filename="{baixar}"')
         self.end_headers()
         with open(caminho, "rb") as f:
             f.seek(ini)
@@ -194,43 +339,68 @@ class Pagina(BaseHTTPRequestHandler):
         # o cabeçalho próprio impede que outra página envie pedidos por conta própria
         if not self.permitido(q) or self.headers.get("X-Rali") != "1":
             return self.responder(403, {"erro": "Acesso negado."})
-        tamanho = int(self.headers.get("Content-Length") or 0)
+        try:
+            tamanho = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            return self.responder(400, {"erro": "Pedido inválido."})
         if url.path == "/enviar":
             ext = os.path.splitext(q.get("nome", ""))[1].lower()
             if ext not in EXTENSOES:
                 return self.responder(400, {"erro": "Envie um arquivo de vídeo."})
             if not 0 < tamanho <= LIMITE:
-                return self.responder(413, {"erro": "Vídeo vazio ou maior que 8 GB."})
-            ident = uuid.uuid4().hex[:12]
+                return self.responder(413, {"erro": f"Vídeo vazio ou maior que {LIMITE >> 20} MB."})
+            if SERVIDOR and sum(t["estado"] in ("fila", "rodando") for t in list(trabalhos.values())) >= FILA_MAXIMA:
+                return self.responder(503, {"erro": "Há muita gente na fila agora. Tente de novo em alguns minutos."})
+            ident = uuid.uuid4().hex                       # é a chave de acesso ao vídeo: não dá para adivinhar
             pasta = os.path.join(SAIDA, ident)
             os.makedirs(pasta)
             video = os.path.join(pasta, "original" + ext)
-            with open(video, "wb") as f:
-                while tamanho > 0 and (bloco := self.rfile.read(min(tamanho, 1 << 20))):
-                    f.write(bloco)
-                    tamanho -= len(bloco)
+            try:
+                with open(video, "wb") as f:
+                    while tamanho > 0 and (bloco := self.rfile.read(min(tamanho, 1 << 20))):
+                        f.write(bloco)
+                        tamanho -= len(bloco)
+            except OSError:                             # conexão caiu ou disco cheio
+                pass
             if tamanho:
-                return self.responder(400, {"erro": "O envio foi interrompido."})
+                shutil.rmtree(pasta, ignore_errors=True)     # não deixa vídeo pela metade ocupando disco
+                self.close_connection = True
+                try:
+                    return self.responder(400, {"erro": "O envio foi interrompido ou o disco está cheio."})
+                except OSError:
+                    return
             trabalhos[ident] = {"pasta": pasta, "video": video, "args": opcoes(q), "estado": "fila", "log": [],
                                 "nome": os.path.basename(q["nome"])[:80], "quando": int(time.time())}
             guardar(trabalhos[ident])
             fila.put(ident)
             return self.responder(200, {"id": ident})
         t = trabalhos.get(q.get("id", ""))
+        if url.path == "/bola" and t and pede_bola(t):
+            if not 0 < tamanho <= 64 << 20 or not receber_bola(t, self.rfile.read(tamanho)):
+                return self.responder(400, {"erro": "Posições inválidas."})
+            retomar(q["id"], t)
+            return self.responder(200, {"id": q["id"]})
+        if url.path == "/bola_aqui" and t and not tem(t, "bola.json"):     # o navegador não conseguiu
+            t["bola_aqui"] = True
+            retomar(q["id"], t)
+            return self.responder(200, {"id": q["id"]})
         if url.path == "/mesa" and t and t["estado"] in ("mesa", "pronto", "erro"):
             cantos = q.get("cantos", "")
             if not re.fullmatch(r"(\d{1,5},\d{1,5} ){3}\d{1,5},\d{1,5}", cantos):
                 return self.responder(400, {"erro": "Marque os 4 cantos."})
             t.update(mesa=cantos, estado="fila")
+            guardar(t)
             fila.put(q["id"])
             return self.responder(200, {"id": q["id"]})
-        if url.path == "/cancelar" and t and t["estado"] in ("fila", "rodando"):
-            if t.get("processo"):
-                t["cancelar"] = True
-                parar(t["processo"])
-            else:
-                t["estado"] = "cancelado"
-                guardar(t)
+        if url.path == "/cancelar" and t and t["estado"] in ("fila", "rodando", "bola"):
+            with trava:
+                if t["estado"] in ("fila", "bola"):
+                    t["estado"] = "cancelado"
+                    guardar(t)
+                elif t["estado"] == "rodando":
+                    t["cancelar"] = True
+                    if t.get("processo"):
+                        parar(t["processo"])
             return self.responder(200, {"id": q["id"]})
         if url.path == "/apagar" and t and t["estado"] not in ("fila", "rodando"):
             shutil.rmtree(t["pasta"], ignore_errors=True)      # a pasta deste vídeo, em saida/
@@ -247,6 +417,8 @@ class Pagina(BaseHTTPRequestHandler):
                 t["trechos"] = trechos
             if "vencedores" in q or "fora" in q or trechos is not None:
                 t.update(vencedores=vencedores, fora=fora)
+            if "nome1" in q:                            # nomes e placar corrigidos depois de pronto
+                t["args"] = opcoes({**q, "vencedor": campos_de(t["args"]).get("vencedor", "")})
             t["estado"] = "fila"
             guardar(t)
             fila.put(q["id"])
@@ -266,23 +438,34 @@ def meu_ip():
 
 
 def main():
-    global CODIGO
+    global CODIGO, SERVIDOR, LIMITE, HORAS
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--rede", action="store_true")
     ap.add_argument("--porta", type=int, default=8000)
     ap.add_argument("--sem-abrir", action="store_true")
+    ap.add_argument("--servidor", action="store_true", help="site aberto: use atrás de um endereço https")
+    ap.add_argument("--limite-mb", type=int, help="maior vídeo aceito (padrão: 8192; com --servidor, 500)")
+    ap.add_argument("--horas", type=int, default=24, help="com --servidor, apaga os vídeos depois disso")
     a = ap.parse_args()
-    CODIGO = secrets.token_urlsafe(6) if a.rede else ""
-    servidor = ThreadingHTTPServer(("0.0.0.0" if a.rede else "127.0.0.1", a.porta), Pagina)
+    SERVIDOR, HORAS = a.servidor, a.horas
+    LIMITE = (a.limite_mb or (500 if SERVIDOR else 8192)) << 20
+    CODIGO = secrets.token_urlsafe(6) if a.rede and not SERVIDOR else ""
+    if os.name == "nt":                     # no Windows, sem isto dois programas abertos dividem a mesma porta
+        ThreadingHTTPServer.allow_reuse_address = False
+    try:
+        servidor = ThreadingHTTPServer(("0.0.0.0" if a.rede or SERVIDOR else "127.0.0.1", a.porta), Pagina)
+    except OSError:
+        sys.exit(f"A porta {a.porta} já está em uso. O programa já está aberto? Senão, tente --porta {a.porta + 1}.")
     recuperar()
-    threading.Thread(target=processar, daemon=True).start()
+    for tarefa in (preparar_navegador, processar) + ((limpar,) if SERVIDOR else ()):
+        threading.Thread(target=tarefa, daemon=True).start()
     local = f"http://127.0.0.1:{a.porta}/" + (f"?c={CODIGO}" if CODIGO else "")
     print(f"Abra no navegador: {local}")
-    if a.rede:
+    if CODIGO:
         print(f"No celular (mesmo Wi-Fi): http://{meu_ip()}:{a.porta}/?c={CODIGO}")
         print("Quem tiver esse endereço consegue enviar vídeos; use só em rede de confiança.")
     print("Para encerrar: Ctrl+C")
-    if not a.sem_abrir:
+    if not a.sem_abrir and not SERVIDOR:
         webbrowser.open(local)
     try:
         servidor.serve_forever()

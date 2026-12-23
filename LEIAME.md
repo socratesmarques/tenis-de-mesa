@@ -27,7 +27,7 @@ mais custam pontos, o vídeo de cada um deles, qual saque seu rende mais e um tr
 11. **Treino**: o lugar em que você mais perdeu pontos nos últimos 3 meses, com um exercício para fazer com parceiro ou sozinho. Dá para
     escolher outro lugar na mesa. Comece a semana, marque os dias em que treinou (a sugestão é 3) e, nas partidas seguintes em
     vídeo, a tela mostra quantos pontos em cada 100 você perdia ali e quantos perde agora.
-12. **Raquete** (no menu do computador; no celular, pelo seu perfil): monte a sua em 3D, veja como ela joga e ache trocas. A tela de explorar
+12. **Raquete**: monte a sua em 3D, veja como ela joga e ache trocas. A tela de explorar
     abre no estilo que você pôs no perfil. **Guardar como a minha raquete** deixa a montagem na sua conta; só você vê.
 13. **O vídeo do jogo**: abertura com os nomes e só os pontos (sem o tempo parado), com a câmera perto dos jogadores, a mesa em 3D e a
     velocidade da bola em cada golpe. Os maiores ralis passam de novo em câmera lenta logo depois do ponto (um num vídeo curto, até três
@@ -261,8 +261,20 @@ para corrigir, coloque "quiques" ou "batidas" no partida.json; "python eventos.p
 A pasta `montador/` monta a raquete em 3D, mostra como ela joga e sugere trocas. Está no site, em Raquete, e também funciona sozinho, com dois
 cliques em `montador/montador-de-raquete.html`. As contas, as fontes dos dados e os testes estão em `montador/README.md`.
 
+## O desenho do site
+Tudo está em `jogo/static/jogo/estilo.css`, com os valores no começo do arquivo. O montador segue o mesmo desenho em `montador/src/estilo.css`.
+- **O produto aparece, a interface some.** O produto aqui é a mesa, o vídeo e a raquete. O azul da mesa e o dourado da bola só existem
+  dentro dele, iguais aos dos vídeos.
+- **Azul (`--acao`) é só o que se toca.** Não há segunda cor de destaque: eu sou a cor forte do texto, o adversário é o cinza.
+- **Faixas de beirada a beirada**, claras e escuras. A troca de cor separa uma da outra: sem linha, sombra ou degradê.
+- **Uma sombra só**, a da mesa em cima da faixa. Cartão, botão e texto não têm sombra.
+- **Formas:** pílula para a ação e as opções, 18 px nos cartões, 8 px nos campos e nas imagens dentro deles, nada nas faixas.
+- **Letras do aparelho**, com peso 600 nos títulos e 400 no texto, que tem 17 px.
+- **Duas barras no alto:** a preta com os lugares do site e a de vidro fosco com o lugar atual e a ação principal. Até 833 px, os lugares
+  vão para o menu de dois traços.
+
 ## Créditos
 tracknet.py segue a arquitetura TrackNetV3 do projeto RacketVision (https://github.com/OrcustD/RacketVision, licença MIT). Os pesos não fazem parte deste repositório.
 O navegador usa o onnxruntime-web, da Microsoft (licença MIT), baixado pelo programa na primeira vez e usado quando o placa.js não serve.
 As matrizes do método de Winograd no placa.js são as que o ncnn, da Tencent (licença BSD), documenta.
-Letras: Barlow Condensed, de Jeremy Tribby (licença OFL, em fontes/OFL.txt).
+Letras dos vídeos: Barlow Condensed, de Jeremy Tribby (licença OFL, em fontes/OFL.txt). O site usa as letras do próprio aparelho.

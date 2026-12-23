@@ -3,6 +3,7 @@ import sem_wmi  # noqa: F401  (primeiro de todos)
 import json, os, sys
 import cv2
 import numpy as np
+import ao_vivo
 
 
 def candidatos(caixas, pontos_mesa, fundo=False):
@@ -83,13 +84,14 @@ def main(video, quieto=False):
     cap = cv2.VideoCapture(video)
     vistos, n, fundo = {}, 0, mesa.get("vista") == "fundo"
     passo = max(2, round((cap.get(cv2.CAP_PROP_FPS) or 30) / 10))      # 10 vezes por segundo
-    while True:
-        ok, quadro = cap.read()
-        if not ok:
-            break
-        if n % passo == 0:
+    while cap.grab():
+        if n % passo == 0:                             # só abre as imagens que vai olhar
+            ok, quadro = cap.retrieve()
+            if not ok:
+                break
             caixas = modelo(quadro, classes=[0], verbose=False)[0].boxes.xyxy.cpu().numpy().tolist()
             vistos[n] = {lado: [caixas[i] for i in quais[:5]] for lado, quais in candidatos(caixas, mesa["pontos"], fundo).items()}
+            ao_vivo.mostrar(quadro, caixas=[lado[0] for lado in vistos[n].values()])
         n += 1
         if n % 30 == 0 and not quieto:
             print(f"progresso {n}/{int(cap.get(cv2.CAP_PROP_FRAME_COUNT))}", flush=True)

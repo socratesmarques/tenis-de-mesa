@@ -83,13 +83,13 @@ def arrumar(formato, proporcao, pes, vista_de_tras, com_placar):
         vl = par(vl)
         x = vl + 34
         larg = min(560, W - 44 - x)
-        return {"video": (0, (H - va) // 2, vl, va), "some": None, "placar": (x + 6, 60, larg - 12, 190 if com_placar else 150), "golpes": (x, 300, 150),
-                "velocidade": (x + round(larg * 0.42), 300, 150), "barras": (x, 500, larg, 110), "mesa": (x - 12, 650, larg + 24, 390)}
+        return {"video": (0, (H - va) // 2, vl, va), "some": None, "placar": (x + 6, 60, larg - 12, 190 if com_placar else 150), "velocimetro": (x, 268, larg, 290),
+                "golpes": (x + 6, 566, 76), "mesa": (x - 12, 656, larg + 24, 384)}
     if formato == "transmissao":
         hp = 168 if com_placar else 92
-        y = H - 56 - hp - 40 - 126
-        return {"video": (0, 0, W, H), "some": None, "placar": (64, H - 56 - hp, 560, hp), "chapa": (64, y - 18, 560, 158), "golpes": (88, y, 126), "velocidade": (212, y, 126),
-                "barras": (416, y + 8, 186, 104), "mesa": (W - 56 - 450, H - 40 - 300, 450, 300)}
+        y = H - 56 - hp - 22 - 206
+        return {"video": (0, 0, W, H), "some": None, "placar": (64, H - 56 - hp, 560, hp), "chapa": (64, y, 560, 206), "golpes": (92, y + 40, 126),
+                "velocimetro": (262, y + 8, 346, 190), "mesa": (W - 56 - 450, H - 40 - 300, 450, 300)}
     maior, sobe, painel = (1460, 260, 650) if formato == "vertical" else (900, 150, 292 if com_placar else 252)
     va = min(maior, W / proporcao)
     vl, va = par(min(W, va * proporcao)), par(va)
@@ -98,13 +98,13 @@ def arrumar(formato, proporcao, pes, vista_de_tras, com_placar):
     if formato == "quadrado":
         hp = 140 if com_placar else 88
         alto = min(126, H - 44 - hp - 26 - y)
-        return {**onde, "placar": (50, H - 44 - hp, 548, hp), "golpes": (44, y, alto), "velocidade": (44 + round(alto * 1.45), y, alto),
-                "barras": (44 + round(alto * 3.3), y + 10, 560 - round(alto * 3.3), alto - 22), "mesa": (640, y, 400, H - 36 - y)}
+        return {**onde, "placar": (50, H - 44 - hp, 548, hp), "golpes": (50, y, alto), "velocimetro": (250, y - 14, 330, alto + 26),
+                "mesa": (640, y, 400, H - 36 - y)}
     hp = 184 if com_placar else 104
     onde["placar"], y = (70, y, W - 140, hp), y + hp + 44
     if vista_de_tras and H - y < 700:                      # a mesa vista de trás é quase quadrada: cabe ao lado dos números
-        return {**onde, "golpes": (64, y, 150), "velocidade": (250, y, 150), "barras": (64, y + 196, 400, min(200, H - 80 - y - 196)), "mesa": (490, y - 10, 550, H - 60 - y)}
-    return {**onde, "golpes": (64, y, 160), "velocidade": (270, y, 160), "barras": (510, y + 12, W - 510 - 64, 138), "mesa": (50, y + 200, W - 100, H - 70 - y - 200)}
+        return {**onde, "velocimetro": (64, y - 14, 400, min(330, H - 190 - y)), "golpes": (74, min(y + 336, H - 178), 112), "mesa": (490, y - 10, 550, H - 60 - y)}
+    return {**onde, "velocimetro": (64, y - 18, 430, 262), "golpes": (640, y + 34, 160), "mesa": (50, y + 256, W - 100, H - 70 - y - 256)}
 
 
 def escolher_replays(ralis, fora, mais_rapidas):
@@ -537,17 +537,21 @@ def main():
     nomes_no_ar = rotulos(jog, LADOS, total)
 
     def medir_velocidades():
-        """Os km/h de cada golpe de cada ponto; None onde não deu para medir bem. A montagem em pedaços lê o que já foi medido."""
+        """Os km/h de cada golpe e os de cada quadro, ponto por ponto. A montagem em pedaços lê o que já foi medido."""
         if a.pedaco and os.path.isfile("velocidades.json"):
             with open("velocidades.json") as fh:
                 return json.load(fh)
-        nada = [[None] * len(r["batidas"]) for r in ralis]
+        nada = {"golpes": [[None] * len(r["batidas"]) for r in ralis], "quadros": [None] * len(ralis)}
         if achados and not marcados:
             try:
                 camera = Camera(mesa["pontos"], largura, altura)
                 segundo = (lambda f: np.interp(f, np.arange(len(tempos)), tempos)) if len(tempos) >= total > 1 else (lambda f: np.float64(f) / fps)
-                nada = [[m and m["kmh"] for m in velocidade.dos_golpes(camera, pos, segundo, fps, [(f, ponta_de(n, l)) for f, l in r["batidas"]], [(q, *onde[q]) for q in r["quiques"] if q in onde])]
-                        for n, r in enumerate(ralis)]
+                for n, r in enumerate(ralis):
+                    golpes, voos = velocidade.medir_ponto(camera, pos, segundo, fps, [(f, ponta_de(n, l)) for f, l in r["batidas"]], [(q, *onde[q]) for q in r["quiques"] if q in onde])
+                    ate = min(total - 1, r["fim"] + round(1.2 * fps))
+                    marca = velocidade.curva(voos, segundo, fps, r["ini"], ate) if r["batidas"] and ate > r["ini"] else None
+                    nada["golpes"][n] = [m and m["kmh"] for m in golpes]
+                    nada["quadros"][n] = marca and [[round(float(v), 2) for v in c] for c in marca]
             except (cv2.error, TypeError, ValueError, np.linalg.LinAlgError):
                 pass
         if not a.pedaco:
@@ -556,9 +560,21 @@ def main():
             os.replace("velocidades.json.part", "velocidades.json")
         return nada
 
-    kmh = medir_velocidades()
+    medidas = medir_velocidades()
+    kmh, marcas = medidas["golpes"], [q and np.float64(q) for q in medidas["quadros"]]
+    # a escala do velocímetro serve para o vídeo inteiro: vai até a dezena par logo acima da bola mais rápida
+    pico = max([float(q[0].max()) for n, q in enumerate(marcas) if q is not None and n not in fora], default=0)
+    teto = max(60, 20 * math.ceil((pico + 2) / 20))
+
+    def marcando(n, t):
+        """O que o velocímetro mostra no ponto `n`, no quadro `t`: (km/h agora, a maior até aqui, quanto a medida é firme)."""
+        if marcas[n] is None:
+            return 0.0, 0.0, 0.0
+        i, (v, firme) = t - ralis[n]["ini"], marcas[n]
+        em = lambda x: float(np.interp(i, np.arange(len(x)), x, left=0, right=0))
+        return em(v), float(v[:int(max(0, min(i, len(v) - 1))) + 1].max()) if i >= 0 else 0.0, em(firme)
+
     mais_rapidas = [max([v for v in vs if v], default=0) for vs in kmh]
-    mais_rapida = max([v for n, v in enumerate(mais_rapidas) if n not in fora], default=0)
 
     def camera_da_mesinha():
         """A mesa desenhada fica no ângulo em que a câmera do vídeo vê a de verdade, só um pouco mais do alto. Em pé, no formato
@@ -700,18 +716,9 @@ def main():
         virada = (ORDEM.index(ganhou(atual)), (f - rali["fim"]) / fps) if depois and not replay and ganhou(atual) else None
         arte.placar_na_mesa(tela, l_placar, linhas(atual, depois), tem_placar, virada)
         arte.numero(tela, *L["golpes"], str(len(dados)), "golpe" if len(dados) == 1 else "golpes", ultimo, arte.salto(desde))
-        if mais_rapida:                            # sem nenhuma medida boa no vídeo inteiro, nem se fala em velocidade
-            v = kmh[atual][len(dados) - 1] if dados else None
-            if v:
-                arte.numero(tela, *L["velocidade"], str(v), "km/h estimados", ultimo, arte.salto(desde), min(1.0, desde / 0.08))
-                f_batida = dados[-1][0]
-                saiu = next((pos[f_batida + d] for d in (0, 1, -1, 2, -2, 3, 4) if f_batida + d in pos), None)
-                if saiu is not None:
-                    segue = [b[0] for b in rali["batidas"] if b[0] > t][:1]
-                    dura = min(1.1, (segue[0] - f_batida) / fps - 0.04 if segue else 1.1)
-                    arte.velocidade_na_bola(tela, *na_tela(saiu)[0], v, ultimo, desde, dura, max(44, round(va / 17)), lugar)
-            arte.barras(tela, L["barras"], [(v, COR[b[1]]) for v, b in zip(kmh[atual], dados)], desde, max(40, mais_rapida))
-
+        if pico:                             # sem nenhuma medida boa no vídeo inteiro, nem se fala em velocidade
+            agora, maior, firme = marcando(atual, t)
+            arte.velocimetro(tela, L["velocimetro"], agora, maior, teto, ultimo, firme)
         if varios:
             arte.fita(tela, (vx + 28, topo + 22, vl - 56, 8), [COR[ganhou(n)] if ganhou(n) else None for n in em_ordem], em_ordem.index(atual), 1.0 if replay else (f - ini) / max(1, fim - ini))
         frase = (("Replay do maior rali" if varios and atual == replays[0] else "Replay") if replay else f"Set {rali['set']}, ponto {sum(rali['placar']) + 1}" if rali.get("placar")

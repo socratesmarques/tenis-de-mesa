@@ -1,7 +1,7 @@
 // A faixa de cima do Refinar: as três peças, a raquete em 3D e como ela joga.
-import {useMemo, useState} from "react";
+import {Fragment, useMemo, useState} from "react";
 import {EXPLICA, NOMES} from "../busca/explicar.ts";
-import {emDinheiro, precoLa, reais} from "../dados/catalogo.ts";
+import {emDinheiro, precoCurto, precoLa} from "../dados/catalogo.ts";
 import {ATRIBUTOS} from "../modelo/formulas.ts";
 import type {Lado, Montagem} from "../modelo/tipos.ts";
 import {completar, esponjaPerto, frase, LADOS, nomeDa, VAZIA} from "../montagem.ts";
@@ -18,6 +18,7 @@ export function Bancada({montagem, trocar, anterior, fixa, fixar, esquecer, cor,
   const r = useMemo(() => completar(montagem), [montagem]), a = useMemo(() => anterior && completar(anterior), [anterior]), antes = a?.perfis ? a : null;
   const falta = [!r.madeira && "a madeira", !r.fh && "a borracha do forehand", !r.bh && "a borracha do backhand"].filter(Boolean) as string[];
   const [titulo, resto] = r.perfis ? frase(r.perfis) : ["Monte a sua raquete", `Falta escolher ${falta.join(" e ")}.`];
+  const pecas = [r.madeira?.generica ? null : r.madeira, r.fh?.[0], r.bh?.[0]].filter(x => !!x);
   const escolher = (id: string) => {
     if (abrindo === "madeira") return trocar({...montagem, madeira: id});
     if (!abrindo) return;
@@ -25,7 +26,7 @@ export function Bancada({montagem, trocar, anterior, fixa, fixar, esquecer, cor,
   };
   const series: Serie[] = [...(antes ? LADOS.map(l => ({nome: `antes, ${NOME[l]}`, perfil: antes.perfis![l], tipo: "antes" as const})) : []), ...LADOS.flatMap(l => r.lados[l] ? [{nome: NOME[l], perfil: r.lados[l]!.perfil, tipo: l}] : [])];
   const vaga = (l: Lado) => { const x = r[l]; return <div className={`vaga ${l}`} key={l}>
-    <button type="button" className="peca" onClick={() => setAbrindo(l)}><small>{NOME[l]}</small><b>{x ? x[0].nome : "Escolher borracha"}</b>{x && <span>{x[0].marca}, {emDinheiro(reais(x[0].preco))}</span>}</button>
+    <button type="button" className="peca" onClick={() => setAbrindo(l)}><small>{NOME[l]}</small><b>{x ? x[0].nome : "Escolher borracha"}</b>{x && <span>{x[0].marca}, {precoCurto(x[0].preco)}</span>}</button>
     {x && x[0].espessuras.valor.length > 1 && <label className="esponja">Esponja<select value={montagem[l]!.esponja} onChange={e => trocar({...montagem, [l]: {...montagem[l]!, esponja: +e.target.value}})}>{x[0].espessuras.valor.map((e, i) => <option key={i} value={i}>{e.rotulo}</option>)}</select></label>}
   </div>; };
   const leitura = (nome: string, f: (l: Lado) => string) => <tr><th scope="row">{nome}</th>{LADOS.map(l => <td key={l}>{r.lados[l] ? f(l) : ""}</td>)}</tr>;
@@ -36,7 +37,7 @@ export function Bancada({montagem, trocar, anterior, fixa, fixar, esquecer, cor,
       <div className="coluna-3d">
         <Palco raquete={r} cor={cor} mudarCor={mudarCor} olhar={olhar}/>
         <div className="vagas">
-          <div className="vaga madeira"><button type="button" className="peca" onClick={() => setAbrindo("madeira")}><small>Madeira</small><b>{r.madeira?.nome ?? "Escolher madeira"}</b>{r.madeira && <span>{r.madeira.generica ? "Classe genérica" : `${r.madeira.marca}, ${emDinheiro(reais(r.madeira.preco))}`}</span>}</button></div>
+          <div className="vaga madeira"><button type="button" className="peca" onClick={() => setAbrindo("madeira")}><small>Madeira</small><b>{r.madeira?.nome ?? "Escolher madeira"}</b>{r.madeira && <span>{r.madeira.generica ? "Classe genérica" : `${r.madeira.marca}, ${precoCurto(r.madeira.preco)}`}</span>}</button></div>
           {vaga("fh")}{vaga("bh")}
         </div>
         <dl className="totais">
@@ -58,7 +59,7 @@ export function Bancada({montagem, trocar, anterior, fixa, fixar, esquecer, cor,
             {leitura("Bola na raquete, no topspin", l => `${numero(r.lados[l]!.leitura.contato, 2)} ms`)}{leitura("Velocidade que volta, no toque leve", l => `${numero(100 * r.lados[l]!.leitura.rebote, 0)}%`)}{leitura("Velocidade que volta, na batida forte", l => `${numero(100 * r.lados[l]!.leitura.reboteForte, 0)}%`)}
             {leitura("Giro numa raspada", l => `${numero(r.lados[l]!.leitura.giro, 0)} voltas/s`)}{leitura("Ângulo de saída no topspin", l => `${numero(r.lados[l]!.leitura.angulo, 0)}°`)}{leitura("Dureza na escala ESN", l => r[l]?.[0].dureza ? `${["esn", "nittaku"].includes(r[l]![0].dureza!.escala ?? "") ? "" : "≈ "}${numero(r.lados[l]!.leitura.esn)}°` : "sem esponja")}
           </tbody></table><p>São contas do nosso modelo, não medidas de laboratório. <a href="#/calculos">Como calculamos</a></p></details>
-        {r.madeira && <p className="nota">Preço da madeira: <Dado v={r.madeira.preco}>{precoLa(r.madeira.preco)}</Dado>. Sem frete nem imposto: no Brasil costuma sair mais caro.</p>}
+        {pecas.length > 0 && <p className="nota">Lá fora: {pecas.map((x, i) => <Fragment key={i}>{i > 0 && "; "}{x.nome}, <Dado v={x.preco}>{precoLa(x.preco)}</Dado></Fragment>)}. Sem frete nem imposto: no Brasil costuma sair mais caro.</p>}
       </div>
     </div>
     {abrindo && <Escolher o={abrindo} atual={abrindo === "madeira" ? montagem.madeira : montagem[abrindo]?.borracha ?? null} escolher={escolher} fechar={() => setAbrindo(null)}/>}

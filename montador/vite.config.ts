@@ -24,6 +24,7 @@ function umArquivoSo(): Plugin {
 export default defineConfig({
   base: "./", plugins: [react(), umArquivoSo()],
   build: {assetsInlineLimit: 1e8, cssCodeSplit: false, chunkSizeWarningLimit: 4000, modulePreload: false},
-  worker: {format: "es"}, server: {port: 5180, strictPort: true},
+  worker: {format: "iife"},          // o formato antigo é o único que o navegador aceita numa página aberta do disco
+  server: {port: 5180, strictPort: true},
   test: {testTimeout: 40000},
 });

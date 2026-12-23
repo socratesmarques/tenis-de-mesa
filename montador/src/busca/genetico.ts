@@ -213,6 +213,6 @@ export function buscar(cat: Catalogo, pedido: Pedido, avisar: (a: Andamento) => 
     return {montagem: {madeira: madeiras[g.m].id, fh: {borracha: F.b.id, esponja: F.e}, bh: {borracha: B.b.id, esponja: B.e}}, perfil: {fh: doLado("fh", g.m, g.f).perfil, bh: doLado("bh", g.m, g.b).perfil},
       encaixe: g.encaixe, nota: g.nota, preco: g.preco, comprar: g.comprar, peso: g.peso, mantemMadeira: g.m === daCasa};
   };
-  return {achados: lista.map(pronta).sort((a, b) => b.nota - a.nota), avaliadas: vistas.size, geracoes: geracao, possiveis: madeiras.length * opcoes.fh.length * opcoes.bh.length, ms: performance.now() - comeco,
+  return {achados: lista.map(pronta).sort((a, b) => pedido.orcamento.tipo === "custo" ? b.nota - a.nota : b.encaixe - a.encaixe), avaliadas: vistas.size, geracoes: geracao, possiveis: madeiras.length * opcoes.fh.length * opcoes.bh.length, ms: performance.now() - comeco,
     motivo: lista.length ? undefined : "Nenhuma combinação passou nas suas escolhas. Afrouxe o orçamento, as marcas ou o tipo de borracha."};
 }

@@ -10,7 +10,7 @@ export function Calculos() {
   return <article className="tela dentro texto"><h1>Como calculamos</h1>
     <h2>De onde vêm os dados</h2>
     <p>O catálogo tem {MADEIRAS.length} madeiras e {BORRACHAS.length} borrachas. De {valores.length} valores, {valores.length - palpites} foram lidos nas páginas dos fabricantes em 23 de dezembro de 2026, e cada um guarda o endereço de onde saiu. Os outros {palpites} são estimativas nossas, sempre marcadas com ≈ e com o motivo.</p>
-    <p>Preços são os das lojas oficiais lá fora, convertidos pelo câmbio do Banco Central de {CAMBIO.data.split("-").reverse().join("/")} (dólar a R$ {numero(CAMBIO.reais.USD, 2)} e euro a R$ {numero(CAMBIO.reais.EUR, 2)}). Não incluem frete nem imposto.</p>
+    <p>Preços são os das lojas e sites oficiais lá fora, convertidos pelo câmbio do Banco Central de {CAMBIO.data.split("-").reverse().join("/")} (dólar a R$ {numero(CAMBIO.reais.USD, 2)} e euro a R$ {numero(CAMBIO.reais.EUR, 2)}). Não incluem frete nem imposto.</p>
     <h2>Como sai cada nota</h2>
     <p>Cada marca dá notas na sua própria régua. Primeiro levamos todas para uma régua só. Depois simulamos a batida: a bola encosta, a esponja afunda, a madeira cede, e tudo empurra de volta. De lado, a borracha segura a bola até o limite do atrito; daí ela escorrega.</p>
     <p>Fazemos quatro batidas: um toque leve, um topspin, uma raspada fina e uma batida forte. Repetimos com efeito contrário e com mais força para ver o quanto a raquete perdoa. Os nove atributos saem dessas batidas.</p>

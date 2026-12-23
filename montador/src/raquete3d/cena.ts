@@ -95,7 +95,7 @@ export function criarCena(caixa: HTMLElement, aoDesenhar: (e: Etiqueta[]) => voi
         z -= c.mm;                                                       // z é o fundo desta camada; a frente (forehand) olha para +z
         const g = new THREE.Group(), borracha = c.lado, chave = `${borracha ?? "m"}|${borracha ? c.nome : m.id + i}|${c.cor}|${m.id}`;
         if (c.tipo === "folha") {
-          const b = c.borracha!, liso = b.tipo === "lisa" || b.tipo === "anti", base = liso ? c.mm : .55, material = new THREE.MeshPhysicalMaterial({color: c.cor, roughness: b.tipo === "anti" ? .62 : b.familia === "pegajosa" || b.familia === "hibrida" ? .2 : .34, clearcoat: liso ? .5 : .1, clearcoatRoughness: .3});
+          const b = c.borracha!, liso = b.tipo === "lisa" || b.tipo === "anti", base = liso ? c.mm : .55, material = new THREE.MeshPhysicalMaterial({color: c.cor, roughness: b.tipo === "anti" ? .72 : b.familia === "pegajosa" || b.familia === "hibrida" ? .36 : .48, specularIntensity: .45, clearcoat: liso ? .1 : 0, clearcoatRoughness: .4});
           const placa = new THREE.Mesh(chapa(daBorracha, base, .15), material), frente = borracha === "fh" ? 1 : -1; placa.position.z = liso || borracha === "bh" ? (liso ? 0 : c.mm - base) : 0; g.add(placa);
           if (!liso) {                                                   // os pinos de verdade, um por um
             const raio = b.tipo === "pinos-longos" ? .62 : .85, passo = b.tipo === "pinos-longos" ? 2.3 : 2.5, pino = c.mm - base + (b.tipo === "pinos-longos" ? .6 : 0), pontos = daBorracha.getPoints(), lugares: THREE.Vector2[] = [], [H, W] = m.face.valor;

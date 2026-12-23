@@ -43,7 +43,7 @@ export function Procurar({modo, atual, montar}: {modo: "refinar" | "explorar"; a
   const procurar = () => { setVendo(0); busca.procurar({...pedido, semente: 1 + Math.floor(Math.random() * 1e6)}); topo.current?.scrollIntoView({block: "center"}); };
   const pronto = busca.situacao === "pronta" ? busca.relatorio : null, achado = pronto?.achados[vendo] ?? null, velho = !!pronto && JSON.stringify({...busca.pedido, semente: 0}) !== JSON.stringify({...pedido, semente: 0});
   // quando a lista chega, ela vem para a tela
-  useEffect(() => { if (busca.situacao === "pronta") lista.current?.scrollIntoView({block: "start"}); }, [busca.situacao]);
+  useEffect(() => { if (busca.situacao === "pronta") setVendo(Math.max(0, busca.relatorio!.achados.findIndex(a => a.mantemMadeira))); if (busca.situacao === "pronta") lista.current?.scrollIntoView({block: "start"}); }, [busca.situacao]);
   const semMadeira = refinar && !minha.madeira;
 
   return <section className="procurar dentro" id="procurar">
@@ -54,7 +54,7 @@ export function Procurar({modo, atual, montar}: {modo: "refinar" | "explorar"; a
     <div className="alvos">{LADOS.map(l => {
       const series: Serie[] = achado ? [{nome: "sugestão", perfil: achado.perfil[l], tipo: "achado"}] : refinar && minha.perfis ? [{nome: "a sua hoje", perfil: minha.perfis[l], tipo: "antes"}] : [];
       return <div className={`alvo-do-lado noite ${l}`} key={l}>
-        <div className="titulo-do-alvo"><h3>{l === "fh" ? "Forehand" : "Backhand"}</h3><label>Borracha<select value={q.tipos[l]} onChange={e => muda({tipos: {...q.tipos, [l]: e.target.value as Filtro}})}>{Object.entries(FILTROS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label></div>
+        <div className="titulo-do-alvo"><h3>{l === "fh" ? "Forehand" : "Backhand"}</h3><label>Borracha<select value={q.tipos[l]} onChange={e => { const v = e.target.value as Filtro; setQ(x => ({...x, tipos: {...x.tipos, [l]: v}})); }}>{Object.entries(FILTROS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label></div>
         <Radar titulo={`Alvo do ${NOME_DO_LADO[l]}: arraste os pontos`} series={series} alvo={{perfil: q.alvo[l], lado: l, nome: NOME_DO_LADO[l], mudar: mudarAlvo(l), destaques: q.destaques[l]}}/>
         <p className="legenda"><span className={l}>Alvo</span>{series[0] && <span className={series[0].tipo}>{series[0].tipo === "achado" ? "Sugestão escolhida" : "A sua hoje"}</span>}</p>
         <ul className="barras">{ATRIBUTOS.map(a => <li key={a}><button type="button" className="destaque" aria-pressed={q.destaques[l].includes(a)} aria-label={`Priorizar ${NOMES[a].toLowerCase()} no ${NOME_DO_LADO[l]}`} title="Priorizar" onClick={() => destacar(l, a)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2l2.5 5.2 5.7.7-4.2 3.9 1.1 5.6L10 14.7l-5.1 2.7L6 11.8 1.8 7.9l5.7-.7z"/></svg></button>
@@ -67,7 +67,7 @@ export function Procurar({modo, atual, montar}: {modo: "refinar" | "explorar"; a
       <fieldset><legend>Orçamento</legend><Opcoes nome="Orçamento" valor={q.orcamento} lista={[["livre", "Sem limite"], ["maximo", "Preço máximo"], ["custo", "Custo-benefício"]]} mudar={v => muda({orcamento: v})}/>
         {q.orcamento === "maximo" && <label className="teto">Até R$<input type="number" inputMode="numeric" min={100} step={50} value={q.teto || ""} onChange={e => muda({teto: Math.max(0, +e.target.value)})}/></label>}
         {q.orcamento !== "livre" && <p className="nota">{refinar ? "Conta só as peças que você teria de comprar. " : "Conta a madeira e as duas borrachas. "}Preço lá fora convertido para reais, sem frete nem imposto.</p>}</fieldset>
-      <fieldset><legend>Marcas <em>{q.marcas.length ? `${q.marcas.length} escolhida${q.marcas.length > 1 ? "s" : ""}` : "todas"}</em></legend><div className="fichas">{MARCAS.map(m => <button type="button" key={m} aria-pressed={q.marcas.includes(m)} onClick={() => muda({marcas: q.marcas.includes(m) ? q.marcas.filter(x => x !== m) : [...q.marcas, m]})}>{m}</button>)}</div></fieldset>
+      <fieldset><legend>Marcas <em>{q.marcas.length ? `${q.marcas.length} escolhida${q.marcas.length > 1 ? "s" : ""}` : "todas"}</em></legend><div className="fichas">{MARCAS.map(m => <button type="button" key={m} aria-pressed={q.marcas.includes(m)} onClick={() => setQ(x => ({...x, marcas: x.marcas.includes(m) ? x.marcas.filter(y => y !== m) : [...x.marcas, m]}))}>{m}</button>)}</div></fieldset>
       <fieldset><legend>Quanto procurar</legend><Opcoes nome="Quanto procurar" valor={q.nivel} lista={(Object.keys(NIVEIS) as Nivel[]).map(n => [n, NIVEIS[n].nome])} mudar={v => muda({nivel: v})}/><p className="nota">{NIVEIS[q.nivel].resumo}</p></fieldset>
     </div>
 
@@ -84,14 +84,14 @@ export function Procurar({modo, atual, montar}: {modo: "refinar" | "explorar"; a
 
 function Relatorio({achados, pedido, vendo, ver, montar, velho, resumo}: {achados: Achado[]; pedido: Pedido; vendo: number; ver: (i: number) => void; montar: (m: Montagem) => void; velho: boolean; resumo: string}) {
   const minha = pedido.atual ? completar(pedido.atual) : null, comigo = minha?.perfis ?? null;
-  const cartao = (a: Achado, i: number) => {
+  const cartao = (a: Achado, i: number, lugar: number, primeira: Achado) => {
     const m = a.montagem, base = madeira(m.madeira)!, F = borracha(m.fh.borracha)!, B = borracha(m.bh.borracha)!;
     return <li key={i} className={i === vendo ? "vendo" : undefined}>
-      <button type="button" className="abre" aria-expanded={i === vendo} onClick={() => ver(i)}><span className="lugar">{i + 1}</span>
+      <button type="button" className="abre" aria-expanded={i === vendo} onClick={() => ver(i)}><span className="lugar">{lugar + 1}</span>
         <span className="nomes"><b>{base.nome}</b><span><i className="fh"/>{F.nome} <small>{F.espessuras.valor[m.fh.esponja].rotulo}</small></span><span><i className="bh"/>{B.nome} <small>{B.espessuras.valor[m.bh.esponja].rotulo}</small></span></span>
         <span className="encaixe"><b>{numero(a.encaixe)}%</b><small>de encaixe</small></span></button>
       {i === vendo && <div className="porque">
-        <p>{contraOAlvo(a, pedido)}</p>{comigo && <p><b>Contra a sua:</b> {contraAMinha(a, comigo, pedido.atual!)}</p>}{i > 0 && <p>{contraAPrimeira(a, achados[0])}</p>}
+        <p>{contraOAlvo(a, pedido)}</p>{comigo && <p><b>Contra a sua:</b> {contraAMinha(a, comigo, pedido.atual!)}</p>}{lugar > 0 && <p>{contraAPrimeira(a, primeira)}</p>}
         <p className="conta">{pedido.modo === "refinar" ? <>Peças novas: <b>≈ {emDinheiro(a.comprar)}</b>. Raquete inteira: ≈ {emDinheiro(a.preco)}.</> : <>Madeira e borrachas: <b>≈ {emDinheiro(a.preco)}</b>.</>} Peso montado: <b>≈ {numero(a.peso, 0)} g</b>.</p>
         <button type="button" className="principal" onClick={() => montar(a.montagem)}>Montar esta</button></div>}
     </li>;
@@ -99,7 +99,7 @@ function Relatorio({achados, pedido, vendo, ver, montar, velho, resumo}: {achado
   const casa = achados.map((a, i) => [a, i] as const).filter(([a]) => a.mantemMadeira), fora = achados.map((a, i) => [a, i] as const).filter(([a]) => !a.mantemMadeira);
   return <div className="relatorio">
     {velho && <p className="recado">Você mudou as escolhas depois desta busca. Procure de novo para a lista acompanhar.</p>}
-    <h3>{achados.length} {pedido.modo === "refinar" ? "trocas" : "raquetes"}, da melhor para a pior</h3><p className="nota">{resumo}</p>
-    {casa.length > 0 ? <><h4>Ficando com a sua madeira</h4><ol>{casa.map(([a, i]) => cartao(a, i))}</ol>{fora.length > 0 && <><h4>Trocando a madeira</h4><ol>{fora.map(([a, i]) => cartao(a, i))}</ol></>}</> : <ol>{fora.map(([a, i]) => cartao(a, i))}</ol>}
+    <h3>{achados.length} {pedido.modo === "refinar" ? "trocas" : "raquetes"} para o que você pediu</h3><p className="nota">{pedido.orcamento.tipo === "custo" ? "A ordem junta o encaixe no alvo e o preço." : "Em ordem de encaixe no alvo."} {resumo}</p>
+    {casa.length > 0 ? <><h4>Ficando com a sua madeira</h4><ol>{casa.map(([a, i], k) => cartao(a, i, k, casa[0][0]))}</ol>{fora.length > 0 && <><h4>Trocando a madeira</h4><ol>{fora.map(([a, i], k) => cartao(a, i, k, fora[0][0]))}</ol></>}</> : <ol>{fora.map(([a, i], k) => cartao(a, i, k, fora[0][0]))}</ol>}
   </div>;
 }

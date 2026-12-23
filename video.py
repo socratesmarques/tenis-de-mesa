@@ -155,13 +155,19 @@ def sacador(inicial, primeiro, vencedores, lados):
 
 
 def pontos_achados(lados):
-    """O que o pontos.py achou, nos nomes de lado usados aqui: (posições da bola, pontos, onde cada quique caiu em metros)."""
+    """O que o pontos.py achou, nos nomes de lado usados aqui: (posições da bola, pontos, onde cada quique caiu
+    em metros, quem fez cada ponto)."""
     with open("pontos.json") as fh:
         p = json.load(fh)
+    lista, vencedores = p["pontos"], []
+    if os.path.isfile("pontos_meus.json") and os.path.getmtime("pontos_meus.json") >= os.path.getmtime("pontos.json"):
+        with open("pontos_meus.json") as fh:   # a pessoa conferiu: tirou o que não era ponto, marcou os que faltavam
+            lista = json.load(fh)["pontos"]
+        vencedores = [r["vencedor"] for r in lista]
     onde = {q["quadro"]: (q["x"], q["y"]) for r in p["pontos"] for q in r["quiques"] if q["x"] is not None}
     return ({int(k): v for k, v in p["posicoes"].items()},
             [{"ini": r["ini"], "fim": r["fim"], "batidas": [[f, lados[l]] for f, l in r["batidas"]],
-              "quiques": [q["quadro"] for q in r["quiques"]]} for r in p["pontos"]], onde)
+              "quiques": [q if isinstance(q, int) else q["quadro"] for q in r["quiques"]]} for r in lista], onde, vencedores)
 
 
 def estatisticas(ralis, fora, vencedores, saques, lugar, pos, lados):
@@ -307,7 +313,9 @@ def main():
             cortes = json.load(fh).get("cortes", [])
     achados, onde = [], {}
     if os.path.isfile("pontos.json"):          # a bola já escolhida e os pontos separados pela regra do jogo
-        pos, achados, onde = pontos_achados(LADOS)
+        pos, achados, onde, donos = pontos_achados(LADOS)
+        if any(donos) and not any(vencedores):
+            vencedores, tem_placar = donos, True
     marcados = ralis_marcados(a.trechos, pos, mesa, fps, total)
     ralis = marcados or achados or separar_ralis(pos, mesa, fps, cortes)
     if not marcados and len(ralis) == 1 and (P.get("batidas") or P.get("quiques")):     # correção manual
@@ -507,7 +515,7 @@ def main():
         resumo = [{"de": round(r["ini"] / fps, 2), "ate": round(r["fim"] / fps, 2), "inicio": inicios.get(n), "no_video": no_video.get(n), "entra": n not in fora, "golpes": len(r["batidas"]),
                    "quiques": len(r["quiques"]), "duracao": round((r["fim"] - r["ini"]) / fps, 1)}
                   for n, r in enumerate(ralis)]
-        json.dump({"trechos": [[ini, fim] for ini, fim, _ in faixas], "fps": fps, "manual": bool(marcados), "formato": formato, "ralis": resumo, "nomes": [nomes[l] for l in LADOS], "vencedores": vencedores,
+        json.dump({"trechos": [[ini, fim] for ini, fim, _ in faixas], "fps": fps, "recorte": [x0, y0, lr, ar], "manual": bool(marcados), "formato": formato, "ralis": resumo, "nomes": [nomes[l] for l in LADOS], "vencedores": vencedores,
                    "estatisticas": [{"nome": nomes[l], **numeros[l]} for l in LADOS],
                    "inteiro": escritos == f}, fh, ensure_ascii=False)
     print(f"vertical.mp4 pronto ({len(dentro)} ponto(s), {escritos} quadros + resumo).")

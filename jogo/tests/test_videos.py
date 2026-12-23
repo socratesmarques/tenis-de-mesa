@@ -218,7 +218,7 @@ class Fila(Caso, TransactionTestCase):
         for nome in trabalho.SOBRAS:
             (self.filme.pasta / nome).write_bytes(b"x")
         v = self.analisar("import json; print('=== Montando'); json.dump({'ralis': []}, open('resumo.json', 'w'))")
-        self.assertEqual((v.situacao, v.resumo, list(v.medidas)), ("pronto", {"ralis": []}, ["Montando", "disco_mb"]))
+        self.assertEqual((v.situacao, v.resumo, list(v.medidas)), ("pronto", {"ralis": []}, ["Montando", "disco_mb", "Recortando os pontos"]))
         self.assertFalse(any(v.tem(n) for n in trabalho.SOBRAS))
         self.assertTrue(v.original.exists() and v.tem("vertical.mp4"))
 

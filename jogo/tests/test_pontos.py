@@ -1,0 +1,146 @@
+"""Do que a análise achou ao que a pessoa vê: set, lado, palpite, correção e prazo do vídeo original."""
+import json
+from datetime import timedelta
+
+from django.utils import timezone
+
+from jogo import contagem, recortes
+from jogo.models import Ponto, SetJogado, Video
+
+from .apoio import Caso
+
+
+def achado(n, saca=0, perdeu=1, certeza=0.8, como="fora", quiques=None, passo=300):
+    """Um ponto como o pontos.py escreve: o n-ésimo do vídeo, a 30 quadros por segundo."""
+    ini = 60 + n * passo
+    q = lambda k, lado: {"quadro": ini + 5 + 20 * k, "x": 1.0, "y": 0.5, "lado": lado, "u": 0.1, "v": 0.9, "visto": True}
+    quiques = [saca, 1 - saca, *([perdeu] if perdeu == saca else [])] if quiques is None else quiques
+    return {"ini": ini, "fim": ini + 120, "saca": saca, "batidas": [[ini, saca], [ini + 30, 1 - saca]],
+            "quiques": [q(k, lado) for k, lado in enumerate(quiques)], "perdeu": perdeu, "como": como, "certeza": certeza}
+
+
+class ComPontos(Caso):
+    def setUp(self):
+        super().setUp()
+        self.ana = self.conta("ana@teste.com", "Ana")
+        self.jogo = self.partida(self.ana, sets=(), melhor_de=5)
+        self.filme = self.video(self.jogo, "pronto", meu_lado=1)
+
+    def analisar(self, lista, filme=None):
+        filme = filme or self.filme
+        (filme.pasta / "pontos.json").write_text(json.dumps({"fps": 30, "posicoes": {}, "pontos": lista}))
+        contagem.guardar(Video.objects.get(pk=filme.pk))
+        return list(filme.pontos.all())
+
+
+class Guardar(ComPontos):
+    def test_o_que_a_imagem_mostrou(self):
+        p = self.analisar([achado(0, saca=0, perdeu=1)])[0]
+        self.assertEqual((p.ini, p.fim, p.saca, p.do_set, p.meu_lado), (2.0, 6.0, 0, 1, 0))
+        self.assertIs(p.saquei, True)
+        self.assertIs(p.palpite, True)                       # perdeu o lado 1 e eu estou no 0
+        self.assertFalse(p.conferido)
+        self.assertEqual((p.terminou, p.caiu), ("fora", {"u": 0.1, "v": 0.9}))
+
+    def test_sem_certeza_nao_da_palpite(self):
+        p = self.analisar([achado(0, certeza=0.35)])[0]
+        self.assertIsNone(p.palpite)
+        self.assertIsNone(p.ganhou)
+        self.assertEqual((p.terminou, p.caiu), ("", None))
+
+    def test_analisar_de_novo_mantem_o_que_a_pessoa_disse(self):
+        a, b, c = self.analisar([achado(0), achado(1), achado(2)])
+        Ponto.objects.filter(pk=a.pk).update(ganhei=False, como="rede")
+        Ponto.objects.filter(pk=b.pk).update(vale=False)
+        c.clipe.write_bytes(b"x")
+        novo = achado(0, perdeu=0)
+        novo["ini"] += 6                                     # a mesa mudou um pouco e o começo também
+        depois = self.analisar([novo, achado(1)])
+        self.assertEqual([p.pk for p in depois], [a.pk, b.pk])            # o terceiro sumiu e ninguém tinha mexido nele
+        self.assertEqual((depois[0].ganhei, depois[0].como, depois[0].perdeu, depois[0].ini), (False, "rede", 0, 2.2))
+        self.assertFalse(depois[1].vale)
+        self.assertFalse(c.clipe.exists())
+        self.assertEqual(len(self.analisar([])), 1)                       # o conferido fica mesmo que a análise nova não o ache
+        self.assertEqual(self.filme.pontos.get().pk, a.pk)
+
+    def test_ponto_corrigido_perde_o_lugar_que_a_imagem_deu(self):
+        p = self.analisar([achado(0, saca=0, perdeu=1)])[0]
+        p.ganhei = False                                     # a última bola vista caiu do lado dele: a minha ninguém viu
+        self.assertEqual((p.terminou, p.caiu), ("", None))
+        p.lugar = {"u": 0.5, "v": 0.2}
+        self.assertEqual(p.caiu, {"u": 0.5, "v": 0.2})
+
+    def test_erro_de_saque_nao_vira_lugar_no_mapa(self):
+        p = self.analisar([achado(0, saca=0, perdeu=0, quiques=[0], como="rede")])[0]
+        self.assertTrue(p.erro_de_saque)
+        self.assertIsNone(p.caiu)
+
+
+class SetsELados(ComPontos):
+    def test_o_set_vira_pelo_placar_informado(self):
+        SetJogado.objects.create(partida=self.jogo, numero=1, meus=2, dele=1)
+        Video.objects.filter(pk=self.filme.pk).update(ate_set=2)
+        pontos = self.analisar([achado(n) for n in range(5)])
+        self.assertEqual([p.do_set for p in pontos], [1, 1, 1, 2, 2])
+        self.assertEqual([p.meu_lado for p in pontos], [0, 0, 0, 1, 1])
+
+    def test_sem_placar_vale_a_regra_dos_11(self):
+        Video.objects.filter(pk=self.filme.pk).update(ate_set=2)
+        self.assertEqual([p.do_set for p in self.analisar([achado(n) for n in range(13)])], [1] * 11 + [2] * 2)
+
+    def test_a_marca_da_pessoa_vence(self):
+        Video.objects.filter(pk=self.filme.pk).update(ate_set=2)
+        pontos = self.analisar([achado(n) for n in range(13)])
+        Ponto.objects.filter(pk=pontos[4].pk).update(abre_set=True)
+        contagem.recontar(Video.objects.get(pk=self.filme.pk))
+        self.assertEqual([p.do_set for p in self.filme.pontos.all()], [1] * 4 + [2] * 9)
+
+    def decisivo(self, troca, dono, certeza=0.8, erra=()):
+        """Set decisivo com troca de lado no ponto `troca`. dono: quem ganha cada ponto (1 = eu)."""
+        lista = []
+        for n, eu in enumerate(dono):
+            meu, sacador = int(n >= troca), contagem.vez(n)                # eu abro sacando
+            perdeu = 1 - meu if eu else meu
+            lista.append(achado(n, saca=meu if sacador == 0 else 1 - meu, perdeu=1 - perdeu if n in erra else perdeu, certeza=certeza))
+        Video.objects.filter(pk=self.filme.pk).update(do_set=5, ate_set=5)
+        return self.analisar(lista)
+
+    def test_no_set_decisivo_o_saque_denuncia_a_troca(self):
+        dono = [1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 1, 0]                        # 5 a 2 depois do 7º ponto
+        for erra in ((), (0, 3), (1, 4)):                                  # mesmo com palpites errados
+            with self.subTest(erra=erra):
+                self.assertEqual([p.meu_lado for p in self.decisivo(7, dono, erra=erra)], [0] * 7 + [1] * 5)
+
+    def test_tudo_conferido_vale_o_placar(self):
+        dono = [1, 0, 1, 1, 0, 1, 1, 0, 1]
+        for p, eu in zip(self.decisivo(9, dono), dono):                    # o saque não denuncia nada
+            Ponto.objects.filter(pk=p.pk).update(ganhei=bool(eu))
+        contagem.recontar(Video.objects.get(pk=self.filme.pk))
+        self.assertEqual([p.meu_lado for p in self.filme.pontos.all()], [0] * 7 + [1] * 2)
+
+
+class PrazoDoOriginal(ComPontos):
+    def test_so_apaga_vencido_e_com_todos_os_recortes(self):
+        a, b = self.analisar([achado(0), achado(1)])
+        for nome in ("clip.mp4", "fonte.mp4"):
+            (self.filme.pasta / nome).write_bytes(b"x")
+        a.clipe.write_bytes(b"x")
+        b.clipe.write_bytes(b"x")
+        recortes.apagar_originais()
+        self.assertTrue(self.filme.original.exists(), "ainda está no prazo")
+        Video.objects.filter(pk=self.filme.pk).update(criado=timezone.now() - timedelta(days=31))
+        b.clipe.unlink()
+        recortes.apagar_originais()
+        self.assertTrue(self.filme.original.exists(), "falta um recorte")
+        b.clipe.write_bytes(b"x")
+        recortes.apagar_originais()
+        self.assertFalse(self.filme.original.exists())
+        self.assertFalse((self.filme.pasta / "clip.mp4").exists())
+        self.assertTrue((self.filme.pasta / "vertical.mp4").exists() and a.clipe.exists())
+        self.assertIsNotNone(Video.objects.get(pk=self.filme.pk).original_apagado)
+        self.assertEqual(self.filme.pontos.count(), 2)
+
+    def test_sem_pontos_separados_o_original_fica(self):
+        Video.objects.filter(pk=self.filme.pk).update(criado=timezone.now() - timedelta(days=90))
+        recortes.apagar_originais()
+        self.assertTrue(self.filme.original.exists())

@@ -4,7 +4,7 @@ import json
 from django.conf import settings
 from django.urls import get_resolver, reverse
 
-from jogo.models import Conta, Partida, Video, Vinculo
+from jogo.models import Conta, Partida, Ponto, Video, Vinculo
 from jogo.urls import urlpatterns
 
 from .apoio import Caso
@@ -22,6 +22,9 @@ class Acesso(Caso):
         (self.filme.pasta / "fundo.raw").write_bytes(b"x")
         (self.filme.pasta / "bola_info.json").write_text(json.dumps({"quadros": 600, "largura": 1280, "altura": 720}))
         self.rival = self.jogo.adversario
+        self.ponto = Ponto.objects.create(video=self.filme, ini=1, fim=4, saca=0, perdeu=1, certeza=0.9, meu_lado=0, quiques=[{"t": 2, "lado": 1, "u": 0.2, "v": 0.9, "visto": True}])
+        self.ponto.clipe.write_bytes(b"0123456789")
+        self.ponto.capa.write_bytes(b"0123456789")
         # rota -> (caminho, dados do POST ou None, só aceita POST)
         self.com_dono = {
             "partida": ([self.jogo.pk], False), "editar_partida": ([self.jogo.pk], False), "apagar_partida": ([self.jogo.pk], False),
@@ -29,6 +32,8 @@ class Acesso(Caso):
             "criar_video": ([self.jogo.pk], True), "video": ([self.filme.pk], False), "receber_parte": ([self.filme.pk], True),
             "estado_video": ([self.filme.pk], False), "confirmar_mesa": ([self.filme.pk], True), "acao_video": ([self.filme.pk], True),
             "apagar_video": ([self.filme.pk], False), "arquivo_video": ([self.filme.pk, "pronto"], False), "foto": ([self.ana.pk], False),
+            "conferir_pontos": ([self.filme.pk], False), "novo_ponto": ([self.filme.pk], True), "salvar_ponto": ([self.ponto.pk], True),
+            "clipe_do_ponto": ([self.ponto.pk], False), "capa_do_ponto": ([self.ponto.pk], False),
         }
 
     def test_toda_rota_nova_precisa_entrar_neste_teste(self):
@@ -48,6 +53,18 @@ class Acesso(Caso):
         self.assertTrue(Partida.objects.filter(pk=self.jogo.pk).exists())
         self.assertEqual(Video.objects.get(pk=self.filme.pk).situacao, "bola")
         self.assertTrue(self.filme.original.exists())
+        self.assertEqual((Ponto.objects.get().ganhei, Ponto.objects.count()), (None, 1))
+
+    def test_mapa_so_conta_os_meus_pontos(self):
+        self.entrar(self.beto)
+        for filtro in ({"partida": self.jogo.pk}, {"contra": self.rival.pk}):
+            for nome in ("mapa", "dados_do_mapa"):
+                self.assertEqual(self.client.get(reverse(nome), filtro).status_code, 404)
+        self.assertEqual(self.client.get(reverse("dados_do_mapa")).json()["todos"], 0)
+        self.assertNotContains(self.client.get(reverse("mapa")), "Pedro Secreto")
+        self.entrar(self.ana)
+        for filtro in ({}, {"partida": self.jogo.pk}, {"contra": self.rival.pk}):
+            self.assertEqual(self.client.get(reverse("dados_do_mapa"), filtro).json()["todos"], 1)
 
     def test_outra_pessoa_nao_alcanca_os_arquivos_da_analise(self):
         self.entrar(self.beto)
@@ -73,13 +90,14 @@ class Acesso(Caso):
 
     def test_listas_so_mostram_o_que_e_meu(self):
         self.entrar(self.beto)
-        for nome in ("partidas", "adversarios", "evolucao", "perfil", "nova_partida"):
+        for nome in ("partidas", "adversarios", "evolucao", "perfil", "nova_partida", "mapa"):
             self.assertNotContains(self.client.get(reverse(nome)), "Pedro Secreto")
         self.entrar(self.ana)
         self.assertContains(self.client.get(reverse("partidas")), "Pedro Secreto")
 
     def test_dona_acessa(self):
         self.entrar(self.ana)
+        Video.objects.filter(pk=self.filme.pk).update(situacao="pronto")
         for nome, (args, so_post) in self.com_dono.items():
             if not so_post and nome != "foto":
                 self.assertEqual(self.client.get(reverse(nome, args=args)).status_code, 200, nome)
@@ -100,7 +118,7 @@ class Acesso(Caso):
         c.force_login(self.ana)
         for nome in ("apagar_partida", "editar_partida", "criar_video"):
             self.assertEqual(c.post(reverse(nome, args=[self.jogo.pk])).status_code, 403, nome)
-        for nome in ("receber_parte", "confirmar_mesa", "acao_video", "apagar_video"):
+        for nome in ("receber_parte", "confirmar_mesa", "acao_video", "apagar_video", "novo_ponto"):
             self.assertEqual(c.post(reverse(nome, args=[self.filme.pk])).status_code, 403, nome)
 
     def test_convites_so_para_a_conta_dona(self):

@@ -3,6 +3,7 @@ import json
 import math
 import os
 import shutil
+from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
@@ -18,7 +19,7 @@ from .models import Partida, Video
 from .trabalho import por_na_fila
 
 TIPOS = {"pronto": ("vertical.mp4", "video/mp4"), "mesa": ("olhar_mesa.jpg", "image/jpeg"),
-         "jogo": ("olhar_jogo.jpg", "image/jpeg"), "planilha": ("estatisticas.csv", "text/csv; charset=utf-8")}
+         "jogo": ("olhar_jogo.jpg", "image/jpeg"), "inteiro": ("fonte.mp4", "video/mp4"), "planilha": ("estatisticas.csv", "text/csv; charset=utf-8")}
 
 
 def meu_video(request, pk):
@@ -100,19 +101,23 @@ def tempo_da_bola(video):
 @login_required
 def tela(request, pk):
     """Uma tela só, que muda conforme a situação do vídeo."""
+    from .telas_pontos import listar, por_set
     video = meu_video(request, pk)
     if video.situacao == "enviando":
         return redirect("partida", video.partida_id)
-    conferir = video.situacao == "mesa" or ("mesa" in request.GET and video.situacao in ("pronto", "erro", "cancelado"))
+    conferir = video.situacao == "mesa" or ("mesa" in request.GET and video.situacao in ("pronto", "erro", "cancelado") and not video.original_apagado)
     olhar = {}
     if conferir and video.tem("olhar.json"):
         olhar = json.loads((video.pasta / "olhar.json").read_text())
         if video.cantos:
             olhar["cantos"] = video.cantos
         olhar["meu_lado"] = video.meu_lado
+    lista = listar(video) if video.situacao == "pronto" and not olhar else []
     jogados = video.partida.sets.count()
     return render(request, "jogo/conferir_mesa.html" if olhar else "jogo/video.html", {
-        "video": video, "partida": video.partida, "olhar": olhar, "jogados": jogados,
+        "video": video, "partida": video.partida, "olhar": olhar, "jogados": jogados, "pontos": lista, "por_set": por_set(video, lista),
+        "faltam": sum(p["vale"] and not p["conferido"] for p in lista), "antiga": not video.tem("pontos.json"), "inteiro": video.tem("fonte.mp4") and video.tem("clip.mp4"),
+        "sai_em": video.criado + timedelta(days=settings.DIAS_DO_ORIGINAL) if lista and not video.original_apagado else None,
         "sets": range(1, video.partida.melhor_de + 1), "formatos": Video.FORMATOS, "ate_sugerido": video.ate_set if video.cantos else max(jogados, 1)})
 
 
@@ -151,7 +156,7 @@ def confirmar_mesa(request, pk):
     """A pessoa conferiu a mesa e a rede e disse quem é ela. Só então começa a análise longa."""
     from achar_mesa import montar
     video = meu_video(request, pk)
-    if video.situacao not in ("mesa", "pronto", "erro", "cancelado") or not video.tem("olhar.json"):
+    if video.situacao not in ("mesa", "pronto", "erro", "cancelado") or not video.tem("olhar.json") or video.original_apagado:
         return negar("Este vídeo não está esperando a mesa.", 409)
     info = json.loads((video.pasta / "olhar.json").read_text())
     cantos = quatro_cantos(request.POST.get("cantos", ""), info["largura"], info["altura"])
@@ -181,6 +186,8 @@ def confirmar_mesa(request, pk):
 @require_POST
 def acao(request, pk):
     video, qual = meu_video(request, pk), request.POST.get("qual")
+    if video.original_apagado:
+        return negar("O vídeo inteiro já não está guardado: ficaram os pontos e os números.", 409)
     if qual == "cancelar" and video.situacao in ("fila", "bola", "olhar"):
         Video.objects.filter(pk=pk).update(situacao="cancelado", parar=video.situacao == "olhar")
     elif qual == "cancelar" and video.situacao == "rodando":
@@ -189,6 +196,10 @@ def acao(request, pk):
         por_na_fila(video, situacao="fila" if video.cantos else "olhar")
     elif qual == "formato" and video.situacao == "pronto" and request.POST.get("formato") in dict(Video.FORMATOS):
         por_na_fila(video, formato=request.POST["formato"])
+    elif qual == "refazer" and video.situacao == "pronto" and not video.tem("pontos.json"):
+        for nome in ("bola.json", "bola_parcial.json", "bola.h264"):          # análise antiga: segue a bola de novo para separar os pontos
+            (video.pasta / nome).unlink(missing_ok=True)
+        por_na_fila(video, bola_aqui=False)
     elif qual == "bola_aqui" and video.situacao in ("bola", "rodando") and not video.tem("bola.json"):
         Video.objects.filter(pk=pk).update(bola_aqui=True)
         if video.situacao == "bola":

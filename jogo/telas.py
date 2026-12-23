@@ -12,7 +12,7 @@ from django.views.decorators.http import require_POST
 
 from . import arquivos, copia
 from .formularios import FormAdversario, FormConvite, FormPartida, FormPerfil, FormVinculo
-from .models import Adversario, Conta, Convite, Partida, Video, Vinculo
+from .models import Adversario, Conta, Convite, Partida, Ponto, Video, Vinculo
 
 
 def apresentacao(request):
@@ -141,7 +141,7 @@ def editar_partida(request, pk=None):
 def partida(request, pk):
     p = get_object_or_404(minhas_partidas(request.user), pk=pk)
     return render(request, "jogo/partida.html", {
-        "partida": p, "limite": settings.LIMITE_VIDEO, "pedaco": settings.PEDACO, "formatos": Video.FORMATOS})
+        "partida": p, "tem_mapa": Ponto.objects.filter(video__partida=p, vale=True).exists(), "limite": settings.LIMITE_VIDEO, "pedaco": settings.PEDACO, "formatos": Video.FORMATOS})
 
 
 @login_required
@@ -200,7 +200,7 @@ def adversario(request, pk):
     lista = list(minhas_partidas(request.user).filter(adversario=a))
     return render(request, "jogo/adversario.html", {
         "adversario": a, "vinculo": getattr(a, "vinculo", None), "form": form, "form_vinculo": FormVinculo(),
-        "partidas": lista, "contas": contas_de(lista)})
+        "partidas": lista, "contas": contas_de(lista), "tem_mapa": Ponto.objects.filter(video__partida__adversario=a, vale=True).exists()})
 
 
 @login_required

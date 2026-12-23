@@ -234,11 +234,13 @@ class Fila(Caso, TransactionTestCase):
         self.assertEqual(self.analisar("import sys; sys.exit(4)").situacao, "fila")
 
     def test_pronto_guarda_os_numeros_e_limpa_as_sobras(self):
-        for nome in trabalho.SOBRAS:
+        numeradas = ["agora_812.jpg", "pedaco_1.mp4", "pedaco_12.mp4"]
+        for nome in [*trabalho.SOBRAS, *numeradas]:
             (self.filme.pasta / nome).write_bytes(b"x")
         v = self.analisar("import json; print('=== Montando'); json.dump({'ralis': []}, open('resumo.json', 'w'))")
         self.assertEqual((v.situacao, v.resumo, list(v.medidas)), ("pronto", {"ralis": []}, ["Montando", "disco_mb", "Recortando os pontos"]))
-        self.assertFalse(any(v.tem(n) for n in trabalho.SOBRAS))
+        self.assertIn("agora.jpg", trabalho.SOBRAS)
+        self.assertFalse([n for n in [*trabalho.SOBRAS, *numeradas] if v.tem(n)])
         self.assertTrue(v.original.exists() and v.tem("vertical.mp4"))
 
     def test_um_trabalhador_so(self):

@@ -66,15 +66,17 @@ if (inteiro) {
 
 if (caixa) {
   const id = caixa.dataset.id;
-  // quem pediu menos movimento ao aparelho começa com tudo parado; o botão liga ou desliga, e o navegador lembra
-  let animado = localStorage.animacao ? localStorage.animacao === "sim" : !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // como o fundo da página inicial, começa em movimento e tem um botão para parar, que o navegador lembra.
+  // Para quem pediu menos movimento ao aparelho, o botão vem com o nome escrito
+  let animado = localStorage.animacao !== "nao";
+  caixa.classList.toggle("pediu-calma", matchMedia("(prefers-reduced-motion: reduce)").matches);
   const palco = abrirPalco($("palco"), !animado);
   function mostrarSeAnima() {
     caixa.classList.toggle("animado", animado);
     caixa.classList.toggle("calmo", !animado);
     $("animar").querySelector("span").textContent = animado ? "Parar a animação" : "Ligar a animação";
   }
-  $("animar").onclick = () => { animado = !animado; localStorage.animacao = animado ? "sim" : "nao"; palco.animar(animado); mostrarSeAnima(); };
+  $("animar").onclick = () => { animado = !animado; if (animado) delete localStorage.animacao; else localStorage.animacao = "nao"; palco.animar(animado); mostrarSeAnima(); };
   mostrarSeAnima();
   let bola = null, trava = null, situacao = null, ritmo = {}, longe = 0, paradas = 0, vista = null;
 

@@ -50,8 +50,8 @@ function abrirPalco(tela, calmo) {
   const sorte = n => { const s = Math.sin(n * 12.9898 + 4.1) * 43758.5453; return s - Math.floor(s); };
   function ver([x, y, z]) {
     const X = x * Math.cos(giro) - y * Math.sin(giro), Y = x * Math.sin(giro) + y * Math.cos(giro);
-    const e = Math.min(tela.width * .3, tela.height * .46) * 5.4 / (5.4 + Y * Math.cos(subida) - z * Math.sin(subida));
-    return [tela.width / 2 + X * e, tela.height * .49 - (z * Math.cos(subida) + Y * Math.sin(subida)) * e, e];
+    const e = Math.min(tela.width * .3, tela.height * .41) * 5.4 / (5.4 + Y * Math.cos(subida) - z * Math.sin(subida));
+    return [tela.width / 2 + X * e, tela.height * .48 - (z * Math.cos(subida) + Y * Math.sin(subida)) * e, e];
   }
   const caminho = (d, pontos) => { d.beginPath(); pontos.map(ver).forEach(([x, y], i) => i ? d.lineTo(x, y) : d.moveTo(x, y)); };
   function montarMesa() {

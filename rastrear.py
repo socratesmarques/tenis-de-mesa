@@ -270,7 +270,7 @@ def achar_o_resto(a, pasta, cam):
         json.dump(partida, f, ensure_ascii=False)
 
     if not os.path.isfile(cam("jogadores.json")):
-        rodar(pasta, "jogadores.py", "clip.mp4", "--quieto")
+        rodar(pasta, "jogadores.py", "clip.mp4", *([] if a.bola_fora else ["--quieto"]))      # se a bola anda junto aqui no servidor, quem conta o progresso é ela
 
 
 if __name__ == "__main__":

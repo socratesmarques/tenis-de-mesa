@@ -230,8 +230,9 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--marinho);margin:0
 .telao{position:relative}
 .animar{position:absolute;z-index:3;right:10px;top:10px;display:flex;align-items:center;gap:7px;width:auto;min-height:44px;margin:0;padding:0 18px 0 12px;background:rgba(13,21,43,.78);color:var(--papel);font-size:16px}
 .animar:hover{background:var(--marinho)}.animar svg{width:24px;height:24px;fill:currentColor}
-.animado .animar{width:44px;padding:0;justify-content:center}.animado .animar span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.animado:not(.pediu-calma) .animar{width:44px;padding:0;justify-content:center}.animado:not(.pediu-calma) .animar span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .animado .ir,.calmo .parar{display:none}
+@media (max-width:599px){.animado .animar{width:44px;padding:0;justify-content:center}.animado .animar span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 .calmo *,.calmo .etapas::before{transition:none!important}.calmo .travessia.sem span{animation:none;left:0}
 .telao canvas{display:block;width:100%;aspect-ratio:4/3;border-radius:var(--raio);background:var(--marinho)}
 .contando{margin-top:12px}.agora-em{display:flex;justify-content:space-between;align-items:baseline;gap:16px}

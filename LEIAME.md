@@ -55,8 +55,9 @@ câmera, 24, 30 e 60 quadros/s, com tremor, sumiços e bolas de outras mesas):
 | Quem perdeu o ponto | 118 de 128 (92%); com certeza alta, 78 de 79 |
 | Como terminou (rede, fora, não alcançou) | 99 de 128 (77%) |
 
-Onde o saque cai, em outros 120 saques simulados: a imagem mostrou o lugar em 117 e a zona da mesa saiu certa em 103 (88%). Quase todo
-erro é entre curto, médio e longo, em bola que quicou perto da divisa. O lado saiu certo em 116.
+Onde o saque cai, medido à parte: 30 saques simulados, cada um visto por 4 câmeras. Das 120 vistas, a imagem mostrou o lugar em 117 e a
+zona da mesa saiu certa em 103 (88%). O lado saiu certo em 116; o que mais se confunde é curto, médio e longo. Metade dos 14 erros foi
+por poucos centímetros, em bola na divisa entre duas zonas; na outra metade o quique foi visto de 10 a 95 cm longe do lugar.
 
 **Saque.** Só fala em "melhor saque" com 12 saques ou mais e quando a diferença para os outros não cabe no acaso. Saque com menos de 3
 vezes fica fora da lista.

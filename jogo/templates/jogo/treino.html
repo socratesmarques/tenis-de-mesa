@@ -46,7 +46,7 @@
 <p>Seu lado da mesa. O número é quantos pontos você perdeu em cada lugar nos últimos 3 meses.</p>
 <div class="minha-metade"><div class="tabela-de-zonas">{% for foco, nome, n in zonas %}<a href="?foco={{ foco }}" aria-label="{{ nome }}: {{ n }} ponto{{ n|pluralize }} perdido{{ n|pluralize }}"{% if plano.foco == foco %} aria-current="true"{% endif %}><b>{{ n }}</b></a>{% endfor %}</div>
 <div class="alas" aria-hidden="true">{% for a in alas %}<span>{{ a|capfirst }}</span>{% endfor %}</div></div>
-<p><a href="?foco=saque">Treinar o saque</a>{% if erros_de_saque %}, com {{ erros_de_saque }} erro{{ erros_de_saque|pluralize }} no período{% endif %}</p>
+<div class="botoes"><a class="botao fraco" href="?foco=saque">Treinar o saque{% if erros_de_saque %} ({{ erros_de_saque }} erro{{ erros_de_saque|pluralize }}){% endif %}</a></div>
 {% if vendo and not semana.acabou %}<form method="post">{% csrf_token %}<button class="fraco" name="fazer" value="parar">Parar este treino</button></form>{% endif %}</section></div>
 {% endblock %}
 {% block programas %}<script src="{% static 'jogo/mesao.js' %}" defer></script><script src="{% static 'jogo/abas.js' %}" defer></script>{% endblock %}

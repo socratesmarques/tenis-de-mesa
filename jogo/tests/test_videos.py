@@ -155,7 +155,7 @@ class Mesa(Caso):
             Video.objects.update(situacao="mesa")
             self.assertFalse([c for c in cmd if c.startswith("--troca-em")])
             self.confirmar(comeca_meus=3)                                # vários sets: depois do 11 os nomes trocariam de lado
-            self.assertIn("--troca-em=8", trabalho.comando(Video.objects.get()))
+            self.assertIn("--troca-em=5", trabalho.comando(Video.objects.get()))
 
 
 class Bola(Caso):

@@ -84,9 +84,10 @@ def comando(video):
             nomes.reverse()
         cmd += [f"--nome{i}={n}" for i, n in enumerate(nomes, 1)] + [f"--eu={video.meu_lado}"] + placar
         # os dois trocam de lado entre os sets e aos 5 pontos do último: até tudo ser conferido, o nome poderia ficar no jogador errado
+        # (com folga, porque um saque na rede não é achado como ponto)
         ja, ultimo = max(video.comeca_meus, video.comeca_dele), video.do_set == partida.melhor_de
         if not placar and (varios or ultimo and ja < 5):
-            cmd.append(f"--troca-em={max(1, (5 if ultimo else 11) - ja)}")
+            cmd.append(f"--troca-em={max(1, (3 if ultimo else 8) - ja)}")
     if navegador_pronto() and not video.bola_aqui:
         cmd.append("--bola-fora")
     return cmd

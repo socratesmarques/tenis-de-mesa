@@ -87,6 +87,7 @@ class Inventadas(unittest.TestCase):
         self.assertLessEqual(soma["a_mais"], 1)
         self.assertGreaterEqual(soma["saque"] / soma["achados"], 0.95)
         self.assertGreaterEqual(soma["quiques_ok"] / soma["quiques"], 0.95)
+        self.assertGreaterEqual(soma["lugar_do_saque_ok"] / soma["lugar_do_saque"], 0.9)      # a menos de 20 cm do lugar certo
         self.assertLess(np.median(soma["desvio"]), 0.08)
         self.assertGreaterEqual(soma["perdeu"] / soma["achados"], 0.7)
 

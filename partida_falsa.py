@@ -164,7 +164,7 @@ def partida(semente, vista="diagonal", pontos=20, fps=30, tremor=1.2, some=0.06,
 
 def conferir(verdade, achados, fps):
     """Compara os pontos achados com os de verdade. Devolve as contas somadas."""
-    r = dict(pontos=len(verdade), achados=0, a_mais=0, saque=0, saque_dito=0, perdeu=0, como=0, como_dito=0, golpes_iguais=0, quiques=0, quiques_ok=0, quiques_a_mais=0, desvio=[], por_certeza=[])
+    r = dict(pontos=len(verdade), achados=0, a_mais=0, saque=0, saque_dito=0, perdeu=0, como=0, como_dito=0, golpes_iguais=0, quiques=0, quiques_ok=0, quiques_a_mais=0, lugar_do_saque=0, lugar_do_saque_ok=0, desvio=[], por_certeza=[])
     usados = set()
     for v in verdade:
         ini, fim = v["golpes"][0][0], max(v["golpes"][-1][0], v["quiques"][-1][0])
@@ -179,6 +179,10 @@ def conferir(verdade, achados, fps):
         r["saque"] += a["saca"] == v["saca"]
         r["perdeu"] += a["perdeu"] == v["perdeu"]
         r["por_certeza"].append((a["certeza"], a["perdeu"] == v["perdeu"]))
+        if a["saca"] == v["saca"] and len(v["quiques"]) > 1:                     # onde o saque caiu, do outro lado: é o que o raio-x do saque mostra
+            r["lugar_do_saque"] += 1
+            q, (_, _, x, y) = next((q for q in a["quiques"][1:2] if q["x"] is not None and q["lado"] != a["saca"]), None), v["quiques"][1]
+            r["lugar_do_saque_ok"] += q is not None and float(np.hypot(q["x"] - x, q["y"] - y)) < 0.2
         r["como_dito"] += a["como"] is not None
         r["como"] += a["como"] == v["como"]
         r["golpes_iguais"] += abs(len(a["batidas"]) - len(v["golpes"])) == 0

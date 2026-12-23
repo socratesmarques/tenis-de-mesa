@@ -123,7 +123,7 @@ class Entrada(Caso):
         for email in ("ana@teste.com", "ninguem@teste.com"):
             self.client.post(reverse("account_reset_password"), {"email": email})
         for carta in mail.outbox:
-            self.assertIn("Raio-X do Rali", carta.subject)
+            self.assertIn("AI Table Tennis", carta.subject)
             self.assertNotIn("testserver!", carta.body)
         r = self.client.post(reverse("account_login"), {"login": "ana@teste.com", "password": "errada-mesmo"})
         self.assertContains(r, "E-mail ou senha não conferem.")

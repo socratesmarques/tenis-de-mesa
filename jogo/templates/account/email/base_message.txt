@@ -1,4 +1,4 @@
 {% autoescape off %}{% block content %}{% endblock %}
 
-Raio-X do Rali
+AI Table Tennis
 {% endautoescape %}

@@ -1,0 +1,9 @@
+{# o rodapé do LSD, o mesmo do SIENA #}{% load static %}
+<footer class="rodape">
+  <div>
+    <div class="do-lab"><a href="https://lsd.maranguape.ifce.edu.br/" aria-label="Site do Laboratório de Sistemas e Dados"><img src="{% static 'jogo/lsd.svg' %}" width="43" height="40" alt="LSD"></a>
+      <p>© {% now "Y" %} LSD - Laboratório de Sistemas e Dados</p></div>
+    <div class="creditos"><strong>Desenvolvido por</strong><p><a href="https://github.com/socratesmarques">Sócrates Marques</a></p>
+      <nav aria-label="Links do rodapé"><a href="{% url 'privacidade' %}">Como seus dados são usados</a></nav></div>
+  </div>
+</footer>

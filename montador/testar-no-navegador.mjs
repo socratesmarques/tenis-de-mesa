@@ -67,6 +67,6 @@ try {
   }
   // 5. console limpo
   conferir(!erros.length, erros.length ? `erros no console: ${erros.join(" | ")}` : "nenhum erro no console");
-  await mandar("Browser.close").catch(() => {});
+  await Promise.race([mandar("Browser.close").catch(() => {}), espera(1500)]);          // às vezes ele fecha antes de responder
 } catch (e) { conferir(false, String(e?.stack ?? e)); } finally { janela.kill(); await espera(600); try { rmSync(perfil, {recursive: true, force: true}); } catch { /* o navegador ainda soltando os arquivos */ } }
 console.log(falhas ? `${falhas} falha(s)` : "Tudo certo"); process.exit(falhas ? 1 : 0);

@@ -1,6 +1,6 @@
 @font-face{font-family:"Barlow Condensed";font-weight:500;src:url(./fontes/BarlowCondensed-Medium.ttf);font-display:swap}
 @font-face{font-family:"Barlow Condensed";font-weight:600;src:url(./fontes/BarlowCondensed-SemiBold.ttf);font-display:swap}
-/* as cores do Raio-X do Rali: papel, azul-marinho e dourado. Dourado é o forehand e o que se toca; papel é o backhand */
+/* as cores do AI Table Tennis: papel, azul-marinho e dourado. Dourado é o forehand e o que se toca; papel é o backhand */
 :root{--topo:76px;--marinho:#111b34;--mesa:#1b2850;--marca:#2f3d68;--ouro:#ffb000;--papel:#f6f4f1;--branco:#fff;--areia:#eae6de;--ceu:#7fb6ff;
   --tinta:var(--marinho);--suave:#565d70;--fio:#ddd8cf;--foco:var(--marinho);--fundo:var(--branco);--raio:18px;--titulo:"Barlow Condensed","Arial Narrow",sans-serif;--texto:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif}
 .noite{--tinta:var(--papel);--suave:#b4bccf;--fio:var(--marca);--foco:var(--ouro);--fundo:var(--mesa);background:var(--marinho);color:var(--papel)}

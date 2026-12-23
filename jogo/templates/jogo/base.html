@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>{% block titulo %}Raio-X do Rali{% endblock %}</title>
+<title>{% block titulo %}AI Table Tennis{% endblock %}</title>
 <meta name="theme-color" content="#111b34">
 <meta name="csrf" content="{{ csrf_token }}">
 <link rel="icon" href="{% static 'jogo/bola.svg' %}" type="image/svg+xml">
@@ -13,7 +13,7 @@
 <body class="{% if user.is_authenticated %}dentro {% endif %}{% block corpo %}{% endblock %}">
 <a class="pular" href="#conteudo">Ir para o conteúdo</a>
 <header class="topo">
-  <a class="marca" href="{% url 'apresentacao' %}">{% include "jogo/marca.html" %}Raio-X do Rali</a>
+  <a class="marca" href="{% url 'apresentacao' %}">{% include "jogo/marca.html" %}AI Table Tennis</a>
   {% if user.is_authenticated %}
   {% with u=request.resolver_match.url_name %}
   <nav class="menu" aria-label="Principal">
@@ -35,6 +35,7 @@
   {% for m in messages %}<p class="recado{% if m.level_tag == 'error' %} ruim{% endif %}" role="status">{{ m }}</p>{% endfor %}
   {% block conteudo %}{% endblock %}
 </main>
+{% include "jogo/rodape.html" %}
 {% block programas %}{% endblock %}
 </body>
 </html>

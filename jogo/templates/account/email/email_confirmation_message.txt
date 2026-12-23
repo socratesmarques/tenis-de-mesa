@@ -1,5 +1,5 @@
 {% extends "account/email/base_message.txt" %}
-{% block content %}{% autoescape off %}Este e-mail foi informado numa conta do Raio-X do Rali. Se foi você, confirme:
+{% block content %}{% autoescape off %}Este e-mail foi informado numa conta do AI Table Tennis. Se foi você, confirme:
 
 {{ activate_url }}
 

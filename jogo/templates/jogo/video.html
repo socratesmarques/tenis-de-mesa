@@ -38,8 +38,9 @@
       <tr><th scope="row">Golpes</th>{% for e in video.resumo.estatisticas %}<td>{{ e.golpes }}</td>{% endfor %}</tr>
       <tr><th scope="row">Bolas curtas</th>{% for e in video.resumo.estatisticas %}<td>{{ e.curtas }}</td>{% endfor %}</tr>
       <tr><th scope="row">Bolas médias</th>{% for e in video.resumo.estatisticas %}<td>{{ e.medias }}</td>{% endfor %}</tr>
-      <tr><th scope="row">Bolas longas</th>{% for e in video.resumo.estatisticas %}<td>{{ e.longas }}</td>{% endfor %}</tr></table>
-      <p class="nota">Curta, média e longa: onde a bola quicou, da rede ao fim da mesa.</p>
+      <tr><th scope="row">Bolas longas</th>{% for e in video.resumo.estatisticas %}<td>{{ e.longas }}</td>{% endfor %}</tr>
+      {% if video.resumo.estatisticas.0.mais_rapida or video.resumo.estatisticas.1.mais_rapida %}<tr><th scope="row">Bola mais rápida</th>{% for e in video.resumo.estatisticas %}<td>{% if e.mais_rapida %}{{ e.mais_rapida }} km/h{% else %}sem medida{% endif %}</td>{% endfor %}</tr>{% endif %}</table>
+      <p class="nota">Curta, média e longa: onde a bola quicou, da rede ao fim da mesa.{% if video.resumo.estatisticas.0.mais_rapida or video.resumo.estatisticas.1.mais_rapida %} A velocidade é uma estimativa pela imagem, só das bolas que deu para medir.{% endif %}</p>
       <a class="botao fraco" href="{% url 'arquivo_video' video.pk 'planilha' %}?baixar=1">Baixar planilha</a></div>{% endif %}
     {% if video.original_apagado %}<p class="recado">O vídeo inteiro saiu do computador em {{ video.original_apagado|date:"j \d\e F"|lower }}. Ficaram este resumo, os recortes de cada ponto e os números.</p>
     {% else %}<form class="folha" data-acao="formato">{% include "jogo/formatos.html" with atual=video.formato %}<button class="fraco">Gerar neste formato</button></form>

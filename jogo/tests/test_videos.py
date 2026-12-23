@@ -75,6 +75,16 @@ class Envio(Caso):
             self.client.post(reverse("apagar_partida", args=[self.jogo.pk]))
         self.assertFalse(v.pasta.exists() or Video.objects.exists())
 
+    def test_a_velocidade_so_aparece_quando_foi_medida(self):
+        conta = self.conta("bia@teste.com", "Bia")
+        numeros = lambda *rapidas: {"estatisticas": [{"nome": n, "golpes": 9, "curtas": 1, "medias": 2, "longas": 3, "mais_rapida": v} for n, v in zip(("Bia", "Pedro"), rapidas)]}
+        self.entrar(conta)
+        for resumo, tem, nao_tem in ((numeros(51, 30), "51 km/h", "sem medida"), (numeros(51, 0), "sem medida", "0 km/h"), (numeros(0, 0), "Bolas longas", "Bola mais rápida")):
+            v = self.video(self.partida(conta), "pronto", resumo=resumo)
+            pagina = self.client.get(f"/videos/{v.pk}/")
+            self.assertContains(pagina, tem)
+            self.assertNotContains(pagina, nao_tem)
+
     def test_video_em_pedacos_para_o_iphone(self):
         v = self.video(self.jogo, "pronto")
         url = reverse("arquivo_video", args=[v.pk, "pronto"])

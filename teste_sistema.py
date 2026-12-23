@@ -1,6 +1,6 @@
 """Ponta a ponta no sistema novo. Abre uma cópia com dados temporários (não toca nos seus), cria duas contas,
 envia um vídeo artificial em pedaços, faz o papel do navegador e confere o resultado. Uso: python teste_sistema.py"""
-import http.cookiejar, json, os, re, shutil, socket, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
+import http.cookiejar, json, os, re, shutil, socket, struct, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 from app import parar
 from apoio_teste import FFMPEG, VERDADE, video, video_da_partida
 
@@ -134,6 +134,9 @@ def testar():
         f.write(ana.pedir(f"/videos/{v}/arquivo/pronto/")[1])
     info = subprocess.run([FFMPEG, "-hide_banner", "-i", final], capture_output=True, encoding="utf-8", errors="replace").stderr
     conferir("1920x1080" in info and "Audio:" in info, "vídeo pronto, com som", info)
+    imagem = ana.pedir(f"/videos/{v}/arquivo/resumo/")[1]
+    conferir(imagem[:4] == b"\x89PNG" and struct.unpack(">II", imagem[16:24]) == (1920, 1080), "imagem do resumo para mandar")
+    conferir(beto.pedir(f"/videos/{v}/arquivo/resumo/")[0] == 404, "outra pessoa não vê a imagem")
     pasta = os.path.join(DADOS, "videos", v)
     conferir(os.path.isfile(os.path.join(pasta, "original.mp4")) and not os.path.exists(os.path.join(pasta, "fundo.raw")), "guardou o original e limpou as sobras", os.listdir(pasta))
     ana.pedir(f"/videos/{v}/acao/", {"qual": "formato", "formato": "quadrado"})

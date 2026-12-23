@@ -21,6 +21,19 @@ assert e["PERTO"] == {"pontos": 1, "golpes": 1, "curtas": 0, "medias": 0, "longa
 assert e["LONGE"]["curtas"] == 1 and e["LONGE"]["pontos"] == 0        # o ponto fora do vídeo não conta
 print("OK    saque e estatísticas")
 
+# o nome fica com o mesmo jogador, mesmo que um espectador apareça maior por um instante
+from jogadores import escolher, seguir
+caixa = lambda x, l=60, a=150: [x, 100, x + l, 100 + a]
+joga, assiste, juiz = [caixa(500 + 4 * n) for n in range(30)], caixa(900, 70, 170), caixa(560, 40, 70)
+quadros = [[j] + ([assiste] if 10 <= n < 16 else []) for n, j in enumerate(joga)]
+assert seguir(quadros, 600) == joga
+quadros = [[j, juiz] for j in joga[:20]] + [[juiz]] * 10                 # saiu da imagem: melhor ninguém do que o juiz
+assert seguir(quadros, 600) == joga[:20] + [None] * 10
+assert seguir([[], []], 600) == [None, None] and seguir([], 600) == []
+mesa = [[300, 400], [900, 400], [860, 300], [340, 300], [600, 400], [600, 300]]
+assert escolher([caixa(100), caixa(130, 90, 200), caixa(1000)], mesa) == {"ESQUERDA": 1, "DIREITA": 2}
+print("OK    o nome acompanha o jogador")
+
 # posições vindas do navegador: só entra o que faz sentido
 import json, os, tempfile
 from app import receber_bola

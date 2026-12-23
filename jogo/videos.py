@@ -21,7 +21,8 @@ from .models import Partida, Video
 from .trabalho import por_na_fila
 
 TIPOS = {"pronto": ("vertical.mp4", "video/mp4"), "mesa": ("olhar_mesa.jpg", "image/jpeg"),
-         "jogo": ("olhar_jogo.jpg", "image/jpeg"), "inteiro": ("fonte.mp4", "video/mp4"), "planilha": ("estatisticas.csv", "text/csv; charset=utf-8")}
+         "jogo": ("olhar_jogo.jpg", "image/jpeg"), "inteiro": ("fonte.mp4", "video/mp4"), "planilha": ("estatisticas.csv", "text/csv; charset=utf-8"),
+         "resumo": ("resumo.png", "image/png"), "capa": ("previa.png", "image/png")}
 
 
 def meu_video(request, pk):
@@ -119,7 +120,7 @@ def tela(request, pk):
     jogados = video.partida.sets.count()
     return render(request, "jogo/conferir_mesa.html" if olhar else "jogo/video.html", {
         "total_de_momentos": len(olhar.get("momentos", [])) + olhar.get("de_fora", 0), "jogo_em": "{}:{:02}".format(*divmod(int(olhar.get("jogo_em", 0)), 60)),
-        "video": video, "partida": video.partida, "olhar": olhar, "jogados": jogados, "pontos": lista, "por_set": por_set(video, lista),
+        "video": video, "partida": video.partida, "imagem": video.tem("resumo.png"), "capa": video.tem("previa.png"), "olhar": olhar, "jogados": jogados, "pontos": lista, "por_set": por_set(video, lista),
         "faltam": sum(p["vale"] and not p["conferido"] for p in lista), "antiga": not video.tem("pontos.json"), "inteiro": video.tem("fonte.mp4") and video.tem("clip.mp4"),
         "sai_em": video.criado + timedelta(days=settings.DIAS_DO_ORIGINAL) if lista and not video.original_apagado else None,
         "sets": range(1, video.partida.melhor_de + 1), "formatos": Video.FORMATOS, "ate_sugerido": video.ate_set if video.cantos else max(jogados, 1)})
@@ -236,5 +237,5 @@ def arquivo(request, pk, nome):
         guardado, tipo = TIPOS[nome]
     else:
         raise Http404
-    baixar = {"pronto": "raio-x-do-rali.mp4", "planilha": "estatisticas.csv"}.get(nome) if "baixar" in request.GET else None
+    baixar = {"pronto": "raio-x-do-rali.mp4", "planilha": "estatisticas.csv", "resumo": "raio-x-do-rali.png"}.get(nome) if "baixar" in request.GET else None
     return arquivos.enviar(request, video.pasta / guardado, tipo, baixar)

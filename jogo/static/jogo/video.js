@@ -18,6 +18,28 @@ for (const f of document.querySelectorAll("form[data-acao]")) f.onsubmit = async
   if (await pedir({...Object.fromEntries(new FormData(f)), qual: f.dataset.acao})) location.href = location.pathname;
 };
 
+// mandar o vídeo ou a imagem pelo próprio celular; onde não dá, fica só o botão de baixar
+for (const b of document.querySelectorAll("[data-compartilhar]")) {
+  const tipo = b.dataset.nome.endsWith("png") ? "image/png" : "video/mp4", texto = b.textContent;
+  b.hidden = !(navigator.canShare && navigator.canShare({files: [new File([""], b.dataset.nome, {type: tipo})]}));
+  let arquivo = null;
+  b.onclick = async () => {
+    try {
+      if (!arquivo) {
+        b.disabled = true;
+        b.textContent = "Preparando";
+        arquivo = new File([await (await fetch(b.dataset.compartilhar)).blob()], b.dataset.nome, {type: tipo});
+        b.disabled = false;
+        b.textContent = texto;
+      }
+      await navigator.share({files: [arquivo]});
+    } catch (e) {
+      b.disabled = false;
+      b.textContent = e.name === "NotAllowedError" ? "Pronto. Toque para mandar" : texto;     // demorou a baixar: o navegador pede outro toque
+    }
+  };
+}
+
 // marcar um ponto que a análise não achou
 const inteiro = $("inteiro"), marca = {};
 if (inteiro) {

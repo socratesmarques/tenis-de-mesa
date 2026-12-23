@@ -15,14 +15,15 @@ mais custam pontos e o vídeo de cada um deles.
    passar por vários momentos do jogo com as linhas por cima. Arraste os cantos se precisar, confira se a linha dourada
    está embaixo da rede, toque em quem é você e diga quais sets o vídeo mostra.
 7. A análise anda sozinha, menos a parte da bola, que usa a placa de vídeo de quem está com a página aberta. Se fechar,
-   abra de novo: ela continua de onde parou.
+   abra de novo: ela continua de onde parou. Enquanto espera, você vê o que está sendo feito: a imagem que está sendo lida,
+   a bola sendo seguida, os jogadores achados e o vídeo final tomando forma.
 8. **Conferir os pontos**: cada ponto aparece com o vídeo e um palpite de quem ganhou e como terminou. Um toque confirma
    ou corrige. Dá para tocar na mesa e dizer onde a bola caiu, tirar o que não foi ponto, marcar o começo de um set e
    recortar um ponto que a análise não achou.
 9. **Mapa**: onde a última bola caiu nos pontos perdidos e ganhos, com filtros por adversário, período, saque ou recepção
    e set. Toque numa zona para ver os vídeos daqueles pontos. Ao lado, as 3 situações que mais custam pontos.
-10. **O vídeo do jogo**: abertura com os nomes, só os pontos (sem o tempo parado), o rali com mais golpes de novo em câmera
-    lenta e um resumo com o mapa dos quiques. O resumo também sai como imagem. O placar entra no vídeo depois que você
+10. **O vídeo do jogo**: abertura com os nomes, só os pontos (sem o tempo parado) com a mesa em 3D e a linha do rali ao lado,
+    o rali com mais golpes de novo em câmera lenta, com um rastro de luz na bola, e um resumo com o mapa dos quiques. O resumo também sai como imagem. O placar entra no vídeo depois que você
     confere todos os pontos: com palpite no meio, ele sairia errado. Vai em 4 formatos: vertical, 16:9, tela cheia e quadrado.
     Nada é publicado: quem manda para alguém é você, e o nome do adversário vai junto.
 
@@ -59,20 +60,25 @@ você confere os pontos: a página do mapa mostra quantos palpites estavam certo
 O que ele ainda não vê: saque direto na rede (marque à mão) e a diferença entre "winner" e "não alcançou".
 
 ### Quanto demora
-Medido em 22/12/2026 num i5-9400F com uma RX 6600, em 720p:
+Medido em 23/12/2026 num i5-9400F com uma RX 6600. Cada etapa de um vídeo de 3 min a 24 quadros/s, em 720p, com 14 pontos:
 
-| Vídeo | Tempo da análise | Memória | Disco no pico |
-|---|---|---|---|
-| 13 s a 24 quadros/s | 1 min 42 s | 0,7 GB | 37 MB |
-| 3 min a 24 quadros/s | 19 min | 0,7 GB | 490 MB |
-| 8 s a 60 quadros/s | 2 min 7 s | 0,6 GB | 32 MB |
+| Etapa | Antes | Agora |
+|---|---|---|
+| Preparar o vídeo | 4 min 19 s | 1 min 56 s |
+| Seguir a bola, na placa | 12 min | 9 min 20 s |
+| Procurar os jogadores, ao mesmo tempo que a bola | 12 min 45 s | 2 a 3 min |
+| Separar os pontos | 21 s | 18 s |
+| Montar o vídeo | 7 min 37 s | 1 min 53 s |
+| Recortar os pontos | 29 s | 29 s |
 
-Depois da bola, separar os pontos levou 22 s num vídeo de 3 min a 24 quadros/s, e recortar os 14 pontos, 26 s. Numa partida
-simulada de 15 min a 60 quadros/s, separar os 130 pontos levou 5 min e meio.
+Somando, uns 14 min. Usa cerca de 0,7 GB de memória e 0,5 GB de disco no pico. A bola e os jogadores andam juntos, e os tempos
+deles vêm da velocidade medida por quadro. Um vídeo de um ponto só leva de 1 a 2 min. Numa partida simulada de 15 min a
+60 quadros/s, separar os 130 pontos levou 5 min e meio.
 
-A placa segue de 6,4 a 6,7 quadros por segundo, então o que manda é o número de quadros: a 60 quadros/s demora 2,5 vezes
-mais. **Estimativa, ainda não medida**, para uma partida de 25 min: 2 h 40 a 24 quadros/s e de 6 a 7 h a 60, com uns
-4 GB livres no disco. Até isso melhorar, grave a 30 quadros/s e, se puder, um vídeo por set.
+A placa segue 8,5 quadros por segundo, então o que manda é o número de quadros: a 60 quadros/s demora 2,5 vezes mais.
+**Estimativa, ainda não medida**, para uma partida de 25 min: perto de 2 h a 24 quadros/s e de 4 a 5 h a 60, com uns 4 GB
+livres no disco. Até isso melhorar, grave a 30 quadros/s e, se puder, um vídeo por set. A análise roda com prioridade baixa:
+se o computador estiver ocupado com outros programas, ela espera a vez e pode demorar várias vezes mais.
 
 Se a rede cair ou o site reiniciar no meio, a página espera e continua de onde parou.
 
@@ -116,6 +122,14 @@ ponto. Ela guarda tudo em `saida/` e não conversa com as contas.
   set e lado; `jogo/mapa.py` faz as contas do mapa e escreve a frase que abre as telas.
 - `video.py` monta o vídeo e `arte.py` desenha a mesa, o placar, a abertura e o resumo, com as mesmas cores e o mesmo calor
   de `jogo/static/jogo/mesao.js`: mudou num, mude no outro. O som do jogo entra só nos pontos; abertura, replay e resumo são mudos.
+  Cada quadro é desenhado sem depender do anterior, então um processo por núcleo monta um pedaço e no fim eles são colados
+  sem gravar de novo. O resultado é o mesmo, bit a bit, de quem monta tudo de uma vez.
+- `estabilizar.py` tira o tremor da câmera. Com o celular apoiado, segue uns 190 cantos da imagem e mede o tremor de cada
+  quadro; só compara a imagem inteira se a câmera andou. Se o celular nem tremeu, o vídeo não é gravado de novo.
+- `navegador.py` prepara o modelo da bola para o navegador com menos contas e a mesma resposta. O `bola.js` confere a placa com
+  uma conta de resposta conhecida antes de começar.
+- `ao_vivo.py` guarda a imagem do momento (`agora.jpg`), que a página do vídeo mostra durante a análise. Só o dono vê, e ela é
+  apagada no fim. Quem desenha a espera é `jogo/static/jogo/palco.js`.
 - `jogadores.py` segue a mesma pessoa do começo ao fim, para o nome não pular para quem está assistindo. Quando o jogador sai
   da imagem, o nome some.
 - `sem_wmi.py` evita uma falha do Python 3.12 no Windows que derrubava o programa com o computador ocupado.
@@ -128,6 +142,7 @@ ponto. Ela guarda tudo em `saida/` e não conversa com as contas.
     python teste_olhar.py               (acha a mesa num vídeo que começa sem ela)
     python teste_placar.py              (saque, placar e o nome que acompanha o jogador)
     python teste_pontos.py              (bola, golpes, quiques e pontos: 2 amostras reais e partidas simuladas)
+    python teste_video.py               (alinhamento, montagem em pedaços e modelo da bola: mais rápido, com o mesmo resultado)
     python teste_sistema.py             (ponta a ponta no sistema novo, com dados temporários)
     python teste_servidor.py            (ponta a ponta no app.py, que precisa estar aberto; com o site na 8000, abra o app.py
                                         com --porta 8013 e passe http://127.0.0.1:8013)

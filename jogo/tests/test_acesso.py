@@ -145,6 +145,22 @@ class Acesso(Caso):
         self.client.logout()
         self.assertEqual(self.client.get(url).status_code, 302)
 
+    def test_imagem_ao_vivo_da_analise_so_para_o_dono(self):
+        """O que aparece na tela enquanto o vídeo é analisado é o próprio vídeo da pessoa."""
+        url, estado = reverse("arquivo_video", args=[self.filme.pk, "agora"]), reverse("estado_video", args=[self.filme.pk])
+        self.entrar(self.ana)
+        self.assertEqual(self.client.get(url).status_code, 404)                  # ainda não há o que mostrar
+        self.assertIsNone(self.client.get(estado).json()["agora"])
+        (self.filme.pasta / "agora.jpg").write_bytes(b"foto")
+        r = self.client.get(url)
+        self.assertEqual((r.status_code, r["Content-Type"]), (200, "image/jpeg"))
+        self.assertIn("no-store", r["Cache-Control"])
+        self.assertIsInstance(self.client.get(estado).json()["agora"], int)
+        self.entrar(self.beto)
+        self.assertEqual((self.client.get(url).status_code, self.client.get(estado).status_code), (404, 404))
+        self.client.logout()
+        self.assertEqual((self.client.get(url).status_code, self.client.get(estado).status_code), (302, 302))
+
     def test_imagem_do_resumo_e_capa_so_para_o_dono(self):
         for nome, arquivo in (("resumo", "resumo.png"), ("capa", "previa.png")):
             (self.filme.pasta / arquivo).write_bytes(b"foto")

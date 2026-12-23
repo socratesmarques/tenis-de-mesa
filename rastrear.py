@@ -39,9 +39,15 @@ def normalizar(video, saida):
         shutil.copy(video, saida)
         return
     filtro = "scale='if(gte(iw,ih),min(1920,iw),-2)':'if(gte(iw,ih),-2,min(1920,ih))',fps='min(60,source_fps)'"
-    r = subprocess.run([exe, "-v", "error", "-y", "-i", video, "-an", "-vf", filtro, "-c:v", "libx264",
-                        "-preset", "ultrafast", "-crf", "15", "-pix_fmt", "yuv420p", saida])
-    if r.returncode:
+    import cv2
+    c = cv2.VideoCapture(video)
+    dura = c.get(cv2.CAP_PROP_FRAME_COUNT) / (c.get(cv2.CAP_PROP_FPS) or 30)
+    p = subprocess.Popen([exe, "-v", "error", "-y", "-progress", "pipe:1", "-i", video, "-an", "-vf", filtro, "-c:v", "libx264",
+                          "-preset", "ultrafast", "-crf", "15", "-pix_fmt", "yuv420p", saida], stdout=subprocess.PIPE, text=True)
+    for linha in p.stdout:                             # a conversão é a primeira metade de "Preparando o vídeo"
+        if linha.startswith("out_time_us=") and linha[12:].strip().isdigit() and dura > 0:
+            print(f"progresso {round(500 * min(1, int(linha[12:]) / 1e6 / dura))}/1000", flush=True)
+    if p.wait():
         sys.exit("Não consegui ler esse arquivo de vídeo.")
 
 
@@ -264,7 +270,7 @@ def achar_o_resto(a, pasta, cam):
         json.dump(partida, f, ensure_ascii=False)
 
     if not os.path.isfile(cam("jogadores.json")):
-        rodar(pasta, "jogadores.py", "clip.mp4", "--quieto")
+        rodar(pasta, "jogadores.py", "clip.mp4", *([] if a.bola_fora else ["--quieto"]))      # se a bola anda junto aqui no servidor, quem conta o progresso é ela
 
 
 if __name__ == "__main__":

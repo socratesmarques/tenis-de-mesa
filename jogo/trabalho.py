@@ -22,8 +22,18 @@ from .arquivos import varrer
 from .models import Video
 
 # o que só serve durante a análise e pesa no disco
-SOBRAS = ("entrada.mp4", "parcial.mp4", "parcial.json", "bola.h264", "fundo.raw", "bola_info.json", "bola_parcial.json", "mesa_fundo.jpg")
+SOBRAS = ("entrada.mp4", "parcial.mp4", "parcial.json", "bola.h264", "fundo.raw", "bola_info.json", "bola_parcial.json", "mesa_fundo.jpg", "agora.jpg", "pedacos.txt")
+SOBRAS_COM_NUMERO = ("agora_*.jpg", "pedaco_*.mp4")
 SITUACAO = {0: "pronto", 3: "mesa", 4: "bola"}
+
+
+def tirar(arquivo):
+    """Apaga. No Windows, se a página estiver lendo o arquivo bem agora, espera um pouco; o que ainda assim ficar, a faxina leva."""
+    for _ in range(20):
+        try:
+            return arquivo.unlink(missing_ok=True)
+        except PermissionError:
+            time.sleep(0.1)
 
 
 def navegador_pronto():
@@ -174,8 +184,8 @@ def analisar(video):
             return
         if video.parar:
             campos.update(situacao="cancelado", parar=False)
-        for nome in SOBRAS:
-            (video.pasta / nome).unlink(missing_ok=True)
+        for sobra in [*(video.pasta / nome for nome in SOBRAS), *(a for nome in SOBRAS_COM_NUMERO for a in video.pasta.glob(nome))]:
+            tirar(sobra)
     if campos["situacao"] == "erro":
         campos["aviso"] = "A análise parou no meio. Continue de onde parou ou confira se o vídeo abre no seu aparelho."
         print("\n".join(linhas), flush=True)

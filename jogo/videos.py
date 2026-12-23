@@ -22,7 +22,8 @@ from .trabalho import por_na_fila
 
 TIPOS = {"pronto": ("vertical.mp4", "video/mp4"), "mesa": ("olhar_mesa.jpg", "image/jpeg"),
          "jogo": ("olhar_jogo.jpg", "image/jpeg"), "inteiro": ("fonte.mp4", "video/mp4"), "planilha": ("estatisticas.csv", "text/csv; charset=utf-8"),
-         "resumo": ("resumo.png", "image/png"), "capa": ("previa.png", "image/png")}
+         "resumo": ("resumo.png", "image/png"), "capa": ("previa.png", "image/png"),
+         "agora": ("agora.jpg", "image/jpeg")}         # o que a análise está olhando neste momento; some quando ela acaba
 
 
 def meu_video(request, pk):
@@ -133,7 +134,11 @@ def estado(request, pk):
     frente = 0
     if v.situacao in ("fila", "olhar") and v.na_fila_desde:
         frente = Video.objects.filter(Q(situacao="rodando") | Q(situacao=v.situacao, na_fila_desde__lt=v.na_fila_desde)).count()
-    return JsonResponse({"situacao": v.situacao, "etapa": v.etapa, "feito": v.feito, "total": v.total,
+    try:
+        agora = int((v.pasta / "agora.jpg").stat().st_mtime * 1000)
+    except OSError:
+        agora = None
+    return JsonResponse({"situacao": v.situacao, "etapa": v.etapa, "feito": v.feito, "total": v.total, "agora": agora,
                          "aviso": v.aviso, "na_frente": frente, "pede_bola": pede_bola(v), "horas_da_bola": tempo_da_bola(v)})
 
 

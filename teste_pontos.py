@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from partida_falsa import conferir, partida
-from pontos import achar_pontos, ligar
+from pontos import achar_pontos, ligar, notas_dos_quadros
 from trajeto import Camera, escolher
 
 AQUI = Path(__file__).resolve().parent
@@ -60,6 +60,16 @@ class Reais(unittest.TestCase):
         self.assertEqual(q["lado"], 0)
         self.assertLess(q["u"], 0.3)
         self.assertGreater(q["v"], 0.55)
+
+    def test_entre_instantes_iguais_vale_o_que_encaixa_melhor(self):
+        # trecho real em que dois instantes chegam na nota máxima. Ficando com o primeiro, a bola parecia voltar, o quique
+        # não servia para a troca de bola e o ponto perdia dois golpes
+        camera = Camera([[729, 477], [778, 380.7], [540, 370], [343, 450]], 1280, 720)
+        lugares = [(609.2, 329.6), (612.7, 326.9), (615.1, 328.5), (617.0, 337.1), (618.9, 346.1), (620.4, 357.9), (621.6, 370.7), (622.9, 357.4), (622.6, 340.2), (622.2, 326.8), (623.0, 316.7), (622.5, 310.6), (622.5, 309.4)]
+        pos = dict(enumerate(lugares, 150))
+        q = max(notas_dos_quadros(range(154, 159), pos, camera, 23.976), key=lambda q: q["nota"])
+        self.assertAlmostEqual(q["quadro"], 156, delta=0.5)
+        self.assertEqual((q["lado"], bool(q["chega"])), (1, True))
 
 
 class Inventadas(unittest.TestCase):

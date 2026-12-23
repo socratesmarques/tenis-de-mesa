@@ -279,7 +279,7 @@ function seguirBola(qual) {
   obra.onmessage = e => {
     esperar();
     if (e.data.tipo === "progresso") bola.progresso = `${e.data.feito}/${e.data.total}`;
-    else { clearTimeout(vigia); if (e.data.tipo === "erro") console.warn(e.data.texto); acabar(e.data.tipo === "erro"); }
+    else if (e.data.tipo !== "vista") { clearTimeout(vigia); if (e.data.tipo === "erro") console.warn(e.data.texto); acabar(e.data.tipo === "erro"); }
   };
   obra.postMessage(qual);
 }

@@ -1,8 +1,10 @@
 """Acha os dois jogadores (ESQUERDA/DIREITA). Salva jogadores.json."""
 import sem_wmi  # noqa: F401  (primeiro de todos)
-import json, os, sys
+import json, os, sys, threading
 import cv2
 import numpy as np
+import ao_vivo
+from estabilizar import em_paralelo
 
 
 def candidatos(caixas, pontos_mesa, fundo=False):
@@ -76,23 +78,48 @@ def suavizar(saida):
     return dict(sorted(saida.items()))
 
 
-def main(video, quieto=False):
+def procurar(quadros):
+    """(n, quadro) em (n, quadro, caixas das pessoas), na ordem. No processador, uma pessoa por núcleo olhando um quadro cada
+    termina na metade do tempo de seis olhando o mesmo, com as mesmas caixas."""
+    import torch
     from ultralytics import YOLO
-    mesa = json.load(open("mesa.json"))
-    modelo = YOLO(os.path.join(os.path.dirname(os.path.abspath(__file__)), "yolo11n-seg.pt"))
+    pesos, cada = os.path.join(os.path.dirname(os.path.abspath(__file__)), "yolo11n-seg.pt"), threading.local()
+    so_um = torch.cuda.is_available()
+
+    def olhar(par):
+        n, quadro = par
+        if not hasattr(cada, "modelo"):
+            cada.modelo = YOLO(pesos)
+            cada.modelo(quadro, classes=[0], verbose=False)    # a primeira vez prepara tudo, e liga todos os núcleos de novo
+        if not so_um:
+            torch.set_num_threads(1)
+        return n, quadro, cada.modelo(quadro, classes=[0], verbose=False)[0].boxes.xyxy.cpu().numpy().tolist()
+
+    return map(olhar, quadros) if so_um else em_paralelo(olhar, quadros)
+
+
+def main(video, quieto=False):
+    with open("mesa.json") as f:
+        mesa = json.load(f)
     cap = cv2.VideoCapture(video)
-    vistos, n, fundo = {}, 0, mesa.get("vista") == "fundo"
+    total, fundo, vistos = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)), mesa.get("vista") == "fundo", {}
     passo = max(2, round((cap.get(cv2.CAP_PROP_FPS) or 30) / 10))      # 10 vezes por segundo
-    while True:
-        ok, quadro = cap.read()
-        if not ok:
-            break
-        if n % passo == 0:
-            caixas = modelo(quadro, classes=[0], verbose=False)[0].boxes.xyxy.cpu().numpy().tolist()
-            vistos[n] = {lado: [caixas[i] for i in quais[:5]] for lado, quais in candidatos(caixas, mesa["pontos"], fundo).items()}
-        n += 1
-        if n % 30 == 0 and not quieto:
-            print(f"progresso {n}/{int(cap.get(cv2.CAP_PROP_FRAME_COUNT))}", flush=True)
+
+    def alguns():
+        n = 0
+        while cap.grab():
+            if n % passo == 0:                         # só abre as imagens que vai olhar
+                ok, quadro = cap.retrieve()
+                if not ok:
+                    return
+                yield n, quadro
+            n += 1
+
+    for n, quadro, caixas in procurar(alguns()):
+        vistos[n] = {lado: [caixas[i] for i in quais[:5]] for lado, quais in candidatos(caixas, mesa["pontos"], fundo).items()}
+        ao_vivo.mostrar(quadro, caixas=[lado[0] for lado in vistos[n].values() if lado])
+        if len(vistos) % 10 == 0 and not quieto:
+            print(f"progresso {n}/{total}", flush=True)
     xs, saida = [p[0] for p in mesa["pontos"][:4]], {n: {} for n in vistos}
     for lado in ("PERTO", "LONGE") if fundo else ("ESQUERDA", "DIREITA"):
         for n, caixa in zip(vistos, seguir([v.get(lado, []) for v in vistos.values()], max(xs) - min(xs))):

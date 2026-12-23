@@ -5,7 +5,7 @@ o modelo em ONNX, a biblioteca onnxruntime-web e o vídeo já reduzido ao tamanh
 import base64, gzip, hashlib, io, json, os, subprocess, sys, tarfile, threading, urllib.request
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
-MODELO = os.path.join(AQUI, "bola_navegador.onnx")
+MODELO = os.path.join(AQUI, "bola_leve.onnx")
 PROVA = os.path.join(AQUI, "bola_navegador.json")      # conta de conferência: entrada conhecida, saída esperada
 ORT = os.path.join(AQUI, "ort")
 # 1.24 e 1.31 erram a conta na placa (testado em AMD RDNA 2); a 1.22 acerta. Ao trocar, confira o resultado.
@@ -32,13 +32,68 @@ def baixar_ort():
             os.replace(final + ".part", final)
 
 
+def enxugar(m):
+    """O mesmo modelo com menos contas. Três camadas ampliam a imagem 2 vezes, repetindo cada pixel, e passam um filtro 3x3 por
+    cima: dá no mesmo passar quatro filtros 2x2 antes de ampliar, um para cada pixel repetido, com 2,25 vezes menos
+    multiplicações. Quem soma os pesos é o próprio navegador, ao abrir o modelo. Eles vão em 16 bits, para baixar a metade, mas
+    a conta é em 32: em 16 ela fica uns 15% mais rápida, só que muda a posição da bola em alguns quadros."""
+    import numpy as np
+    from onnx import TensorProto, helper, numpy_helper
+    g, no = m.graph, helper.make_node
+    pesos = {i.name: numpy_helper.to_array(i) for i in g.initializer if i.data_type == TensorProto.FLOAT}
+    de_onde = {n.output[0]: n for n in g.node}
+    # o filtro de 3 visto de antes de ampliar: no pixel par ele pega [a-1, a, a]; no ímpar, [a, a, a+1]
+    dobras = {f"{lado}{p}": np.float32(d if lado == "linha" else np.transpose(d)) for lado in ("linha", "coluna")
+              for p, d in enumerate(([[1, 0, 0], [0, 1, 1]], [[1, 1, 0], [0, 0, 1]]))}
+    nos, guardados, casts = [], dict(dobras), []
+
+    def peso(nome, valor):
+        if nome not in guardados:
+            guardados[nome] = np.ascontiguousarray(valor)
+            if valor.ndim == 4:
+                casts.append(no("Cast", [nome + "_16"], [nome], to=TensorProto.FLOAT))
+        return nome
+
+    for n in g.node:
+        junta = de_onde.get(n.input[0]) if n.op_type == "Conv" else None
+        ampliada = de_onde.get(junta.input[0]) if junta is not None and junta.op_type == "Concat" else None
+        if ampliada is not None and ampliada.op_type == "Resize":
+            w, b, o, pequena = pesos[n.input[1]], pesos[n.input[2]], n.output[0], ampliada.input[0]
+            canais = pesos[de_onde[de_onde[pequena].input[0]].input[1]].shape[0]       # quantos canais vêm da imagem ampliada
+            peso(o + "_wa", w[:, :canais])
+            for p in (0, 1):
+                nos.append(no("MatMul", [f"linha{p}", o + "_wa"], [f"{o}_w{p}"]))
+                for q in (0, 1):
+                    nos.append(no("MatMul", [f"{o}_w{p}", f"coluna{q}"], [f"{o}_w{p}{q}"]))
+                    nos.append(no("Conv", [pequena, f"{o}_w{p}{q}"], [f"{o}_{p}{q}"], kernel_shape=[2, 2], pads=[1 - p, 1 - q, p, q]))
+            nos.append(no("Concat", [f"{o}_{p}{q}" for p in (0, 1) for q in (0, 1)], [o + "_4"], axis=1))
+            nos.append(no("DepthToSpace", [o + "_4"], [o + "_grande"], blocksize=2, mode="DCR"))
+            nos.append(no("Conv", [junta.input[1], peso(o + "_wl", w[:, canais:]), peso(o + "_b", b)], [o + "_lado"], kernel_shape=[3, 3], pads=[1, 1, 1, 1]))
+            nos.append(no("Add", [o + "_grande", o + "_lado"], [o]))
+            continue
+        for k, x in enumerate(n.input):
+            if n.op_type == "Conv" and x in pesos:
+                peso(x, pesos[x])
+        nos.append(n)
+    precisa, vivos = {g.output[0].name}, []
+    for n in reversed(nos):                            # o que ampliava e juntava antes já não serve para nada
+        if precisa & set(n.output):
+            vivos.append(n)
+            precisa |= set(n.input)
+    outros = [i for i in g.initializer if i.name in precisa and i.name not in guardados]
+    del g.node[:], g.initializer[:], g.value_info[:]
+    g.node.extend(casts + vivos[::-1])
+    g.initializer.extend(outros + [numpy_helper.from_array(v.astype(np.float16), k + "_16") if v.ndim == 4 else numpy_helper.from_array(v, k)
+                                   for k, v in guardados.items()])
+    return m
+
+
 def converter():
-    """Pesos em ONNX com 16 bits: metade do tamanho para baixar; a conta continua em 32 bits."""
+    """O modelo da bola para o navegador, já enxuto, e as respostas certas de uma cena simples, para conferir a placa."""
     if os.path.isfile(MODELO) and os.path.isfile(PROVA):
         return
     import numpy as np
     import onnx
-    from onnx import TensorProto, helper, numpy_helper
     from rastrear import PESOS, baixar_pesos
     import torch
     from tracknet import A, L, N, carregar, exportar
@@ -46,19 +101,11 @@ def converter():
         raise OSError("sem o modelo da bola")
     cheio = MODELO + ".cheio"
     exportar(PESOS, cheio)
-    m = onnx.load(cheio)
-    os.remove(cheio)
-    casts = []
-    for i in m.graph.initializer:
-        if i.data_type == TensorProto.FLOAT and len(i.dims) == 4:
-            nome = i.name
-            i.CopyFrom(numpy_helper.from_array(numpy_helper.to_array(i).astype(np.float16), nome + "_16"))
-            casts.append(helper.make_node("Cast", [nome + "_16"], [nome], to=TensorProto.FLOAT))
-    nos = casts + list(m.graph.node)
-    del m.graph.node[:]
-    m.graph.node.extend(nos)
+    m = enxugar(onnx.load(cheio))
+    onnx.checker.check_model(m)
     onnx.save(m, MODELO + ".part")
     os.replace(MODELO + ".part", MODELO)
+    os.remove(cheio)
     # cena simples (a mesma de bola.js): fundo com faixas e uma bola clara andando
     yy, xx = np.mgrid[0:A, 0:L]
     x = np.zeros((1, N + 1, 3, A, L), np.float32)

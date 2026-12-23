@@ -5,7 +5,7 @@ const OURO = "255,176,0", CLARO = "246,244,241", RASTRO = .5;
 
 async function ligar(caixa) {
   const rali = await (await fetch(caixa.dataset.rali)).json(), video = caixa.querySelector("video"), tela = caixa.querySelector("canvas"), c = tela.getContext("2d");
-  const mesinha = caixa.querySelector(".mesinha"), conta = caixa.querySelector("[data-golpes]"), pausa = caixa.querySelector(".pausa");
+  const mesinha = caixa.querySelector(".mesinha"), conta = caixa.querySelector("[data-golpes]"), palavra = caixa.querySelector("[data-palavra]"), pausa = caixa.querySelector(".pausa");
   const pausado = localStorage.vitrine === "parada";      // a escolha de quem pausou vale na próxima visita
   const bolinhas = rali.quiques.map((q, n) => {
     const i = document.createElement("i");
@@ -70,7 +70,9 @@ async function ligar(caixa) {
       c.strokeStyle = `rgb(${OURO})`; c.lineWidth = 3; c.beginPath(); c.arc(bola[1], bola[2], 11, 0, 7); c.stroke();
     }
     rali.quiques.forEach((q, n) => bolinhas[n].classList.toggle("marcou", t >= q.t));
-    conta.textContent = rali.golpes.filter(g => g <= t).length;
+    const golpes = rali.golpes.filter(g => g <= t).length;
+    conta.textContent = golpes;
+    palavra.textContent = golpes === 1 ? "golpe" : "golpes";
   }
 
   const agora = () => video ? video.currentTime : andando ? (performance.now() - comeco) / 1000 % rali.dura : guardado;

@@ -1,6 +1,6 @@
 /* Refaz tudo o que se usa sem o Node:   npm run pronto
    - montador-de-raquete.html: o montador inteiro num arquivo, para abrir com dois cliques;
-   - ../jogo/static/jogo/raquete.js e raquete-busca.js: o montador dentro do site do Raio-X do Rali. */
+   - ../jogo/static/jogo/raquete.js e raquete-busca.js: o montador dentro do site do AI Table Tennis. */
 import {copyFileSync} from "node:fs";
 import {resolve} from "node:path";
 import react from "@vitejs/plugin-react";

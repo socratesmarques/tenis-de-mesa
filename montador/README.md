@@ -30,7 +30,7 @@ Roda inteiro no navegador: sem servidor, sem conta e sem internet.
 | `src/busca` | a busca genética, os estilos, o porquê de cada sugestão e o trabalhador que roda fora da tela |
 | `src/raquete3d` | as formas e a cena 3D |
 | `src/telas` | as telas |
-| `src/site.tsx`, `src/site.css`, `src/ambiente.ts` | o que só vale dentro do site do Raio-X do Rali |
+| `src/site.tsx`, `src/site.css`, `src/ambiente.ts` | o que só vale dentro do site do AI Table Tennis |
 | `src/testes` | os testes |
 
 ## De onde vêm os dados
@@ -85,7 +85,7 @@ fica abaixo de 0,3 ponto. No Refinar, em quase empate, ganha a que troca menos p
 
 ## Decisões tomadas no caminho
 
-- Fica numa pasta própria do projeto do Raio-X do Rali, com as cores dele, e funciona dos dois jeitos: sozinho, no arquivo de dois cliques, ou dentro do site, em Raquete.
+- Fica numa pasta própria do projeto do AI Table Tennis, com as cores dele, e funciona dos dois jeitos: sozinho, no arquivo de dois cliques, ou dentro do site, em Raquete.
 - Dentro do site ele roda numa "sombra" da página (shadow DOM): o estilo de um não mexe no do outro. A raquete fica na conta e só muda quando a pessoa manda guardar; o que se testa na bancada não conta.
 - O programa pronto é um arquivo só, porque "sem servidor" tem de valer também para quem não programa.
 - Dourado é sempre o forehand e branco é o backhand, na raquete, no radar e nas barras.

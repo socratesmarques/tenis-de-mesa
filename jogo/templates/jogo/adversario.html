@@ -26,7 +26,7 @@
 <div class="folha"><h2>O que você sabe de {{ adversario.nome }}</h2>
 <form method="post">{% csrf_token %}{% include "jogo/campo.html" with c=form.nome %}<div class="duas">{% include "jogo/campo.html" with c=form.mao opcional=1 %}{% include "jogo/campo.html" with c=form.estilo opcional=1 %}</div>
 <button>Salvar</button>{% if not partidas %}<button name="apagar" value="1" class="fraco" formnovalidate>Apagar adversário</button>{% endif %}</form></div>
-<div class="folha"><h2>{% if adversario.perfil %}Ligado à conta de {{ adversario }}{% else %}{{ adversario }} usa o Raio-X do Rali?{% endif %}</h2>
+<div class="folha"><h2>{% if adversario.perfil %}Ligado à conta de {{ adversario }}{% else %}{{ adversario }} usa o AI Table Tennis?{% endif %}</h2>
 {% if not vinculo %}<p>Peça para ligar este adversário à conta dele. Se ele aceitar, vocês veem o nome, a foto, a mão e o estilo um do outro.</p>
 <form method="post" action="{% url 'pedir_vinculo' adversario.pk %}" class="em-linha">{% csrf_token %}{% include "jogo/campo.html" with c=form_vinculo.email %}<button>Pedir</button></form>
 {% elif vinculo.situacao == 'recusado' %}<p>O pedido não foi aceito.</p>

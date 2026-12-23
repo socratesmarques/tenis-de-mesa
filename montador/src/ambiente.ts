@@ -1,4 +1,4 @@
-// Onde o montador está rodando: sozinho, no arquivo de dois cliques, ou dentro do site do Raio-X do Rali, com a conta da pessoa.
+// Onde o montador está rodando: sozinho, no arquivo de dois cliques, ou dentro do site do AI Table Tennis, com a conta da pessoa.
 import type {Montagem} from "./modelo/tipos.ts";
 
 export type Guardada = {montagem: Montagem; cor: string};

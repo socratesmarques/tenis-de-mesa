@@ -11,7 +11,7 @@ DADOS = Path(os.environ.get("RALI_DADOS") or AQUI / "dados")
 VIDEOS, FOTOS, COPIAS, VITRINE = DADOS / "videos", DADOS / "fotos", DADOS / "copias", DADOS / "vitrine"
 DADOS.mkdir(parents=True, exist_ok=True)
 
-ENDERECO = os.environ.get("RALI_ENDERECO", "").rstrip("/")      # ex.: https://raioxdorali.com.br
+ENDERECO = os.environ.get("RALI_ENDERECO", "").rstrip("/")      # ex.: https://aitabletennis.com.br
 NO_SITE = bool(ENDERECO)
 
 
@@ -108,7 +108,7 @@ else:
     EMAIL_FILE_PATH = DADOS / "emails"
     ACCOUNT_EMAIL_VERIFICATION = "none"
 EMAIL_EM_ARQUIVO = not os.environ.get("RALI_EMAIL_SERVIDOR")
-DEFAULT_FROM_EMAIL = os.environ.get("RALI_EMAIL_REMETENTE", "Raio-X do Rali <nao-responda@localhost>")
+DEFAULT_FROM_EMAIL = os.environ.get("RALI_EMAIL_REMETENTE", "AI Table Tennis <nao-responda@localhost>")
 
 LANGUAGE_CODE = "pt-br"
 TIME_ZONE = "America/Sao_Paulo"

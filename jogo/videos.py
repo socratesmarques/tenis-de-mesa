@@ -242,5 +242,5 @@ def arquivo(request, pk, nome):
         guardado, tipo = TIPOS[nome]
     else:
         raise Http404
-    baixar = {"pronto": "raio-x-do-rali.mp4", "planilha": "estatisticas.csv", "resumo": "raio-x-do-rali.png"}.get(nome) if "baixar" in request.GET else None
+    baixar = {"pronto": "ai-table-tennis.mp4", "planilha": "estatisticas.csv", "resumo": "ai-table-tennis.png"}.get(nome) if "baixar" in request.GET else None
     return arquivos.enviar(request, video.pasta / guardado, tipo, baixar)

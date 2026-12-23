@@ -1,4 +1,4 @@
-# Raio-X do Rali
+# AI Table Tennis
 
 Registre suas partidas, envie o vídeo e veja onde você perde e ganha pontos: um mapa de calor na mesa, as situações que
 mais custam pontos, o vídeo de cada um deles, qual saque seu rende mais e um treino por semana para o seu ponto fraco.

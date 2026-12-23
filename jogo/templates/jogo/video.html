@@ -25,12 +25,12 @@
     {% if pontos and not faltam and not video.resumo.placar and not video.original_apagado %}<form class="recado" data-acao="formato"><input type="hidden" name="formato" value="{{ video.formato }}">
       <p>Este vídeo foi feito antes de você conferir os pontos.</p><button>Refazer com o placar</button></form>{% elif faltam and not video.original_apagado %}<p class="nota">Quando todos os pontos estiverem conferidos, dá para refazer este vídeo com o placar.</p>{% endif %}
     <a class="botao" href="{% url 'arquivo_video' video.pk 'pronto' %}?baixar=1">Baixar o vídeo</a>
-    <button type="button" class="fraco" data-compartilhar="{% url 'arquivo_video' video.pk 'pronto' %}" data-nome="raio-x-do-rali.mp4" hidden>Compartilhar o vídeo</button></div>
+    <button type="button" class="fraco" data-compartilhar="{% url 'arquivo_video' video.pk 'pronto' %}" data-nome="ai-table-tennis.mp4" hidden>Compartilhar o vídeo</button></div>
   <div>
     {% if imagem %}<div class="folha lembranca"><h2>Uma imagem para mandar</h2>
       <a href="{% url 'arquivo_video' video.pk 'resumo' %}?v={{ video.pronto_em|date:'U' }}"><img src="{% url 'arquivo_video' video.pk 'resumo' %}?v={{ video.pronto_em|date:'U' }}" alt="Resumo com os nomes, os números e o mapa de onde a bola quicou" loading="lazy"></a>
       <p class="nota">Só você vê esta página. A imagem e o vídeo levam o nome de {{ partida.adversario }}: combine antes de mandar para alguém.</p>
-      <button type="button" data-compartilhar="{% url 'arquivo_video' video.pk 'resumo' %}" data-nome="raio-x-do-rali.png" hidden>Compartilhar a imagem</button>
+      <button type="button" data-compartilhar="{% url 'arquivo_video' video.pk 'resumo' %}" data-nome="ai-table-tennis.png" hidden>Compartilhar a imagem</button>
       <a class="botao fraco" href="{% url 'arquivo_video' video.pk 'resumo' %}?baixar=1">Baixar a imagem</a></div>{% endif %}
     {% if video.resumo.estatisticas %}<div class="folha"><h2>O que a imagem mostra</h2>
       <p class="recado">Contagem automática, sem conferência. A bola pode ter sumido atrás de alguém ou se confundido com a de outra mesa.</p>

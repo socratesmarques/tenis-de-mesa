@@ -571,6 +571,9 @@ def aviso(tela, x, y, t, cor=PISO, por_cima=BRANCO, tam=34):
     texto(tela, (x + larg / 2, y + alto / 2), t, tam, por_cima)
 
 
+NOME = "AI Table Tennis"
+
+
 def marca(tela, x, y, tam, forca=1.0):
     """O símbolo e o nome. (x, y): o meio da altura, à esquerda. Devolve a largura."""
     alto, larg = tam * 0.62, tam * 1.02
@@ -578,8 +581,8 @@ def marca(tela, x, y, tam, forca=1.0):
     linha(tela, [(x, y - alto / 2), (x + larg, y - alto / 2), (x + larg, y + alto / 2), (x, y + alto / 2)], BRANCO, g, forca, True)
     linha(tela, [(x + larg / 2, y - alto * 0.72), (x + larg / 2, y + alto * 0.72)], BRANCO, g, forca)
     circulo(tela, x + larg * 0.75, y, tam * 0.16, BOLA, forca)
-    texto(tela, (x + larg + tam * 0.34, y), "Raio-X do Rali", round(tam), BRANCO, ancora="lm", forca=forca)
-    return larg + tam * 0.34 + largura("Raio-X do Rali", round(tam))
+    texto(tela, (x + larg + tam * 0.34, y), NOME, round(tam), BRANCO, ancora="lm", forca=forca)
+    return larg + tam * 0.34 + largura(NOME, round(tam))
 
 
 # ---- a bola no vídeo de verdade
@@ -691,7 +694,7 @@ def abertura(t, W, H, nomes, cores, legenda):
             clarao(tela, *mesa.ver([(x, y, 0)])[0], mesa.metro() * 0.9, cor, 0.5 * (1 - depois / 0.7) ** 2)
     menor, some = min(W, H), 1 - macio((t - CHEGADA) / 0.08)
     tam = round(menor * 0.052)
-    larg = tam * 1.36 + largura("Raio-X do Rali", tam)
+    larg = tam * 1.36 + largura(NOME, tam)
     marca(tela, (W - larg) / 2, H * (0.1 if em_pe else 0.085), tam, macio(t / 0.12) * some)
     if legenda:
         texto(tela, (W / 2, H * (0.9 if em_pe else 0.925)), legenda, round(menor * 0.042), CLARO, forte=False, maximo=W * 0.9, forca=macio((t - 0.12) / 0.14) * some)

@@ -101,7 +101,8 @@ def notas_dos_quadros(quadros, pos, camera, fps, janelas=(0.17, 0.10)):
                 erro, v = voo(camera, perto, pos, fps, c, sigma, True)
                 ganho, erro = (livre - erro) / 2, erro / len(perto)
                 nota = min(1.0, ganho / 20) * np.exp(-max(0.0, erro - 2) / 6)
-                if v[4] < -0.3 and v[7] > 0.2 and (melhor is None or nota > melhor["nota"]):
+                # muitos instantes chegam na nota máxima: entre iguais, vale o que encaixa melhor, e não o primeiro
+                if v[4] < -0.3 and v[7] > 0.2 and (melhor is None or (nota, -erro) > (melhor["nota"], -melhor["erro"])):
                     melhor = {"quadro": float(c), "x": float(v[0]), "y": float(v[1]), "antes": v[2:5], "depois": v[5:8], "erro": erro, "ganho": ganho, "nota": nota}
         if melhor and melhor["nota"] > 0.1 and -0.6 < melhor["x"] < COMP + 0.6 and -0.3 < melhor["y"] < LARG + 0.3:
             melhor["lado"] = 0 if melhor["x"] < COMP / 2 else 1

@@ -1,8 +1,10 @@
 """Conferir em um toque, o mapa de calor e as situações que mais custam pontos."""
 import gzip
+import re
 from datetime import date, timedelta
 from unittest import mock
 
+from django.contrib.staticfiles import finders
 from django.db import connection
 from django.test import SimpleTestCase
 from django.test.utils import CaptureQueriesContext
@@ -144,6 +146,28 @@ class Rapidez(ComMapa):
         solto, apertado = (self.client.get(reverse("dados_do_mapa"), headers=h) for h in ({}, {"Accept-Encoding": "gzip"}))
         self.assertEqual(gzip.decompress(apertado.content), solto.content)
         self.assertLess(len(apertado.content), len(solto.content) / 5)
+
+
+class TipoDeMapa(ComMapa):
+    def ler(self, nome):
+        with open(finders.find(f"jogo/{nome}"), encoding="utf-8") as f:
+            return f.read()
+
+    def test_a_tela_oferece_os_tipos_que_a_mesa_sabe_desenhar(self):
+        self.entrar(self.ana)
+        self.criar(1)
+        pagina = self.client.get(reverse("mapa")).content.decode()
+        tipos = re.search(r"const TIPOS = {(.*?)}", self.ler("mesao.js"))[1]
+        self.assertEqual(re.findall(r'name="tipo" value="(\w+)"', pagina), re.findall(r"(\w+):", tipos))
+        self.assertEqual(re.findall(r"(\w+):", tipos), ["bolas", "bolinhas", "manchas"])
+        # os dados não sabem do tipo: trocar o desenho não troca nenhuma conta
+        self.assertNotIn("tipo", self.client.get(reverse("dados_do_mapa")).json())
+
+    def test_as_cores_das_manchas_sao_as_da_legenda(self):
+        degraus = re.search(r"const DEGRAUS = \[(.*?)\];", self.ler("mesao.js"))[1]
+        nas_manchas = ["#" + "".join(c) for c in re.findall(r"0x(\w\w), 0x(\w\w), 0x(\w\w)", degraus)]
+        self.assertEqual(nas_manchas, re.findall(r"\.regua i:nth-of-type\(\d\){--d:\d+px;--c:(#\w{6})}", self.ler("estilo.css")))
+        self.assertEqual(len(nas_manchas), 5)
 
 
 class Mapa(ComMapa):

@@ -21,7 +21,7 @@ mais custam pontos e o vídeo de cada um deles.
    ou corrige. Dá para tocar na mesa e dizer onde a bola caiu, tirar o que não foi ponto, marcar o começo de um set e
    recortar um ponto que a análise não achou.
 9. **Mapa**: onde a última bola caiu nos pontos perdidos e ganhos, com filtros por adversário, período, saque ou recepção
-   e set. Toque numa zona para ver os vídeos daqueles pontos. Ao lado, as 3 situações que mais custam pontos.
+   e set. Escolha o desenho (bolas, bolinhas ou manchas) e toque numa zona para ver os vídeos daqueles pontos. Ao lado, as 3 situações que mais custam pontos.
 10. **O vídeo do jogo**: abertura com os nomes, só os pontos (sem o tempo parado) com a mesa em 3D e a linha do rali ao lado,
     o rali com mais golpes de novo em câmera lenta, com um rastro de luz na bola, e um resumo com o mapa dos quiques. O resumo também sai como imagem. O placar entra no vídeo depois que você
     confere todos os pontos: com palpite no meio, ele sairia errado. Vai em 4 formatos: vertical, 16:9, tela cheia e quadrado.
@@ -124,6 +124,8 @@ ponto. Ela guarda tudo em `saida/` e não conversa com as contas.
   de `jogo/static/jogo/mesao.js`: mudou num, mude no outro. O som do jogo entra só nos pontos; abertura, replay e resumo são mudos.
   Cada quadro é desenhado sem depender do anterior, então um processo por núcleo monta um pedaço e no fim eles são colados
   sem gravar de novo. O resultado é o mesmo, bit a bit, de quem monta tudo de uma vez.
+- O mapa de calor tem 3 desenhos da mesma conta: bolas, bolinhas e manchas. Quem escolhe é a pessoa, na tela do mapa; a escolha
+  fica guardada no aparelho e vale para todas as mesas do site. Nos vídeos o calor é sempre em bolas.
 - `estabilizar.py` tira o tremor da câmera. Com o celular apoiado, segue uns 190 cantos da imagem e mede o tremor de cada
   quadro; só compara a imagem inteira se a câmera andou. Se o celular nem tremeu, o vídeo não é gravado de novo.
 - `bola.js` segue a bola no navegador, com um de dois motores. O `placa.js` faz as contas direto na placa: os filtros 3x3 do

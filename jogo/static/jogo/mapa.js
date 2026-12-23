@@ -48,8 +48,15 @@ function mostrar() {
     `Nos ${plural(quem[1], "palpite que você conferiu", "palpites que você conferiu")}, quem ganhou estava certo em ${pct(quem)}` + (como[1] ? ` e como terminou, em ${pct(como)}.` : ".") + (quem[1] < 20 ? " Ainda é pouco para tirar uma média." : "");
 }
 
+// o tipo de mapa muda só o desenho: os pontos, as zonas e as contas são os mesmos
+for (const opcao of document.querySelectorAll("#tipos input")) {
+  opcao.checked = opcao.value === tipoDeMapa;
+  opcao.onchange = () => { escolherTipo(opcao.value); pintar(true); };
+}
+
 function pintar(crescer) {
   const perdi = lado() === "perdi", solta = aberta && aberta !== "saque";
+  $("regua").classList.toggle("em-degraus", tipoDeMapa === "manchas");
   $("regua").hidden = solta;                                      // com uma zona aberta aparecem as bolas de verdade, e a legenda passa a ser delas
   $("chaves").hidden = !solta;
   pintarCalor(mesa.querySelector("canvas"), dados[lado()].pontos.filter(p => p.lugar).map(p => ({lugar: p.lugar, meu: perdi, conferido: p.conferido})),

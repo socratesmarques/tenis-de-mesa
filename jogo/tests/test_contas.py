@@ -9,7 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
 
-from jogo.models import Adversario, Conta, Convite, Partida, Video, Vinculo
+from jogo.models import Adversario, Conta, Convite, Partida, Treino, Video, Vinculo
 
 from .apoio import SENHA, Caso
 
@@ -167,6 +167,8 @@ class Apagar(Caso):
         ana.perfil.foto = "a.jpg"
         ana.perfil.save()
         Vinculo.objects.create(adversario=outro.partida.adversario, email=ana.email, para=ana, situacao="aceito")
+        Treino.objects.create(dono=ana, foco="saque")
+        Treino.objects.create(dono=beto, foco="saque")
         self.client.post(reverse("account_login"), {"login": "ana@teste.com", "password": SENHA})
         # mesmo tendo acabado de entrar, a senha é pedida de novo antes de mostrar o botão
         r = self.client.get(reverse("apagar_conta"))
@@ -176,6 +178,7 @@ class Apagar(Caso):
             self.assertContains(self.client.post(reverse("apagar_conta")), "Conta apagada")
         self.assertFalse(Conta.objects.filter(email="ana@teste.com").exists())
         self.assertFalse(Partida.objects.filter(dono=ana.pk).exists() or Adversario.objects.filter(dono=ana.pk).exists())
+        self.assertEqual([t.dono for t in Treino.objects.all()], [beto])
         self.assertFalse(filme.pasta.exists() or (self.pasta / "fotos" / "a.jpg").exists())
         self.assertEqual(self.client.get(reverse("partidas")).status_code, 302)
         # o Beto continua com a partida dele, só sem o vínculo

@@ -6,6 +6,7 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
+from django.views.decorators.gzip import gzip_page
 from django.views.decorators.http import require_POST
 
 from . import arquivos, mapa
@@ -150,6 +151,7 @@ def filtros(request):
     return f
 
 
+@gzip_page
 @login_required
 def ver_mapa(request):
     f, mao = filtros(request), request.user.perfil.mao
@@ -158,6 +160,7 @@ def ver_mapa(request):
         "adversarios": Adversario.objects.filter(dono=request.user, partidas__videos__pontos__vale=True).distinct(), "sets": range(1, (f["partida"].melhor_de if f["partida"] else 7) + 1)})
 
 
+@gzip_page
 @login_required
 def dados_do_mapa(request):
     return JsonResponse(mapa.montar(request.user, request.user.perfil.mao, **filtros(request)))

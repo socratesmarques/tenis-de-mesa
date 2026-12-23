@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>{% block titulo %}AI Table Tennis{% endblock %}</title>
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#ffffff">
 <meta name="csrf" content="{{ csrf_token }}">
 <link rel="icon" href="{% static 'jogo/bola.svg' %}" type="image/svg+xml">
 <link rel="stylesheet" href="{% static 'jogo/estilo.css' %}">
@@ -17,7 +17,8 @@
   <a class="marca" href="{% url 'apresentacao' %}">{% include "jogo/marca.html" %}AI Table Tennis</a>
   {% if user.is_authenticated %}
   <nav class="links" aria-label="Principal">{% include "jogo/menu.html" %}</nav>
-  <a class="retrato" href="{% url 'perfil' %}" aria-label="Perfil{% if pedidos_abertos %}, {{ pedidos_abertos }} pedido{{ pedidos_abertos|pluralize }} esperando resposta{% endif %}"{% if u == 'perfil' or u == 'convites' or u == 'apagar_conta' %} aria-current="page"{% endif %}>{% if user.perfil.foto %}<img src="{% url 'foto' user.pk %}?v={{ user.perfil.foto|slice:':8' }}" alt="" width="26" height="26">{% else %}<span aria-hidden="true">{{ user.perfil.nome|first|upper }}</span>{% endif %}{% if pedidos_abertos %}<b class="conta" aria-hidden="true">{{ pedidos_abertos }}</b>{% endif %}<em aria-hidden="true">{{ user.perfil.nome }}</em></a>
+  {% if u != 'nova_partida' %}<a class="botao nova" href="{% url 'nova_partida' %}">Nova partida</a>{% endif %}
+  <a class="retrato" href="{% url 'perfil' %}" aria-label="Perfil{% if pedidos_abertos %}, {{ pedidos_abertos }} pedido{{ pedidos_abertos|pluralize }} esperando resposta{% endif %}"{% if u == 'perfil' or u == 'convites' or u == 'apagar_conta' %} aria-current="page"{% endif %}>{% if user.perfil.foto %}<img src="{% url 'foto' user.pk %}?v={{ user.perfil.foto|slice:':8' }}" alt="" width="40" height="40">{% else %}<span aria-hidden="true">{{ user.perfil.nome|first|upper }}</span>{% endif %}{% if pedidos_abertos %}<b class="conta" aria-hidden="true">{{ pedidos_abertos }}</b>{% endif %}<em aria-hidden="true">{{ user.perfil.nome }}</em></a>
   {% elif u != 'account_login' %}
   <a class="botao entrar" href="{% url 'account_login' %}">Entrar</a>
   {% endif %}
@@ -27,7 +28,7 @@
   {% if u != 'nova_partida' %}<a class="botao" href="{% url 'nova_partida' %}">Nova partida</a>{% endif %}
 </div></div>{% endblock %}{% endif %}
 {% endwith %}
-<main id="conteudo">
+<main id="conteudo" tabindex="-1">
   {% for m in messages %}<p class="recado{% if m.level_tag == 'error' %} ruim{% endif %}" role="status">{{ m }}</p>{% endfor %}
   {% block conteudo %}{% endblock %}
 </main>

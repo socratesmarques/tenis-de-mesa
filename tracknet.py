@@ -2,6 +2,7 @@
 github.com/OrcustD/RacketVision). Pesos: balltrack_best.pth, do repositório
 linfeng302/RacketVision-Models no Hugging Face. Gera bola.json.
 Uso: python tracknet.py clip.mp4"""
+import sem_wmi  # noqa: F401  (primeiro de todos)
 import argparse, json, os, warnings
 import cv2
 import numpy as np
@@ -134,6 +135,19 @@ def preparar(pesos):
     return conta, "placa" if placa else "processador", 8 if placa else 2
 
 
+def manchas(mapa, fraca=0.15, maximo=8):
+    """Todas as manchas do mapa, mesmo as fracas: (x, y, pico, tamanho). A mesma conta de manchas() no bola.js."""
+    n, rotulos, medidas, _ = cv2.connectedComponentsWithStats(np.uint8(mapa > fraca), connectivity=8)
+    achadas = []
+    for k in range(1, n):
+        x, y, l, h, area = medidas[k]
+        peso = np.where(rotulos[y:y + h, x:x + l] == k, mapa[y:y + h, x:x + l], 0)
+        soma = float(peso.sum())
+        achadas.append((float((peso.sum(0) * np.arange(x, x + l)).sum()) / soma + 0.5,
+                        float((peso.sum(1) * np.arange(y, y + h)).sum()) / soma + 0.5, float(peso.max()), int(area)))
+    return sorted(achadas, key=lambda m: -m[2])[:maximo]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("video", nargs="?", default="clip.mp4")
@@ -161,12 +175,14 @@ def main():
     tensor = lambda q: np.float32(q).transpose(2, 0, 1) / 255
     fundo = tensor(fundo)
 
-    pos, conf, fila, n = {}, {}, [], 0
+    pos, conf, cands, fila, n = {}, {}, {}, [], 0
 
     def rodar_lote():
         calor = conta(np.stack([e for _, e in fila]))
         for (i, _), m in zip(fila, calor):
             mapa = m[-1]            # só a última das N respostas acerta a bola; as outras não servem de atalho
+            if todas := manchas(mapa):
+                cands[i] = [[round(x * w / L, 2), round(y * h / A, 2), round(p, 3), t] for x, y, p, t in todas]
             cont, _ = cv2.findContours(np.uint8(mapa > a.limiar), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
             if cont:
                 x, y, lw, lh = max((cv2.boundingRect(c) for c in cont), key=lambda r: r[2] * r[3])
@@ -188,7 +204,7 @@ def main():
         rodar_lote()
 
     qq = quiques(pos, json.load(open("mesa.json"))["H"]) if os.path.exists("mesa.json") else []
-    json.dump({"fps": fps, "posicoes": pos, "confianca": conf, "quiques": qq}, open("bola.json", "w"))
+    json.dump({"fps": fps, "posicoes": pos, "confianca": conf, "candidatas": cands, "quiques": qq}, open("bola.json", "w"))
     print(f"Bola em {len(pos)} de {n} quadros; {len(qq)} quiques em {[x['quadro'] for x in qq]}.")
 
 

@@ -4,21 +4,39 @@
 <div class="cabeca"><div><h1>Contra <a href="{% url 'partida' partida.pk %}">{{ partida.adversario }}</a></h1>
 <p class="chamada">{% if video.cantos %}{% if video.do_set == video.ate_set %}Set {{ video.do_set }}{% else %}Sets {{ video.do_set }} a {{ video.ate_set }}{% endif %}, {% endif %}{{ partida.data|date:"j \d\e F \d\e Y"|lower }}</p></div></div>
 {% if video.situacao == 'pronto' %}
+{% if pontos %}<section class="pontos-do-video">
+  <h2>{% if faltam %}{{ faltam }} ponto{{ faltam|pluralize }} para conferir{% else %}Todos os pontos conferidos{% endif %}</h2>
+  <p>{% if faltam %}Quem ganhou cada ponto ainda é palpite. Um toque confirma ou corrige.{% else %}O mapa e o placar já usam o que você disse.{% endif %}</p>
+  <p class="chaves"><span class="conferido">Conferido por você</span><span class="palpite">Palpite</span></p>
+  {% include "jogo/fita_de_pontos.html" with sets=por_set %}
+  <div class="lado-a-lado">{% if faltam %}<a class="botao" href="{% url 'conferir_pontos' video.pk %}">Conferir os pontos</a><a class="botao fraco" href="{% url 'mapa' %}?partida={{ partida.pk }}">Ver o mapa</a>
+  {% else %}<a class="botao" href="{% url 'mapa' %}?partida={{ partida.pk }}">Ver o mapa</a><a class="botao fraco" href="{% url 'conferir_pontos' video.pk %}">Rever os pontos</a>{% endif %}</div>
+  {% if inteiro %}<details class="faltou"><summary>Faltou algum ponto?</summary>
+    <p>Ache o ponto no vídeo inteiro e marque onde ele começa e onde acaba.</p>
+    <video id="inteiro" src="{% url 'arquivo_video' video.pk 'inteiro' %}" controls playsinline preload="metadata"></video>
+    <div class="marcas"><button type="button" class="fraco" id="marca-ini">Começa aqui</button><button type="button" class="fraco" id="marca-fim">Acaba aqui</button></div>
+    <button type="button" id="guardar-ponto" data-novo="{% url 'novo_ponto' video.pk %}" disabled>Guardar este ponto</button></details>{% endif %}
+</section>{% elif antiga and not video.original_apagado %}<section class="folha pontos-do-video"><h2>Os pontos ainda não foram separados</h2>
+  <p>Este vídeo passou pela versão antiga da análise. Analise de novo para conferir cada ponto e ver o mapa. A mesa que você marcou continua valendo.</p>
+  <form data-acao="refazer"><button>Analisar de novo</button></form></section>
+{% elif not antiga %}<p class="recado">Não achei pontos neste vídeo. Confira se a mesa está certa: tudo é medido a partir dela.</p>{% endif %}
 <div class="resultado {{ video.formato }}">
   <div class="assistir"><video src="{% url 'arquivo_video' video.pk 'pronto' %}?v={{ video.pronto_em|date:'U' }}" controls playsinline preload="metadata"></video>
     <a class="botao" href="{% url 'arquivo_video' video.pk 'pronto' %}?baixar=1">Baixar o vídeo</a></div>
   <div>
     {% if video.resumo.estatisticas %}<div class="folha"><h2>O que a imagem mostra</h2>
-      <p class="recado">Contagem automática, sem conferência. A bola pode ter sido confundida com outra mesa ou com o público.</p>
+      <p class="recado">Contagem automática, sem conferência. A bola pode ter sumido atrás de alguém ou se confundido com a de outra mesa.</p>
       <table class="contas"><tr><td></td>{% for e in video.resumo.estatisticas %}<th scope="col" class="{% cycle 'um' 'dois' %}">{{ e.nome }}</th>{% endfor %}</tr>
       <tr><th scope="row">Golpes</th>{% for e in video.resumo.estatisticas %}<td>{{ e.golpes }}</td>{% endfor %}</tr>
       <tr><th scope="row">Bolas curtas</th>{% for e in video.resumo.estatisticas %}<td>{{ e.curtas }}</td>{% endfor %}</tr>
       <tr><th scope="row">Bolas médias</th>{% for e in video.resumo.estatisticas %}<td>{{ e.medias }}</td>{% endfor %}</tr>
       <tr><th scope="row">Bolas longas</th>{% for e in video.resumo.estatisticas %}<td>{{ e.longas }}</td>{% endfor %}</tr></table>
-      <p class="nota">{{ video.resumo.ralis|length }} {% if video.resumo.ralis|length == 1 %}ponto encontrado{% else %}pontos encontrados{% endif %}. Curta, média e longa: onde a bola quicou, da rede ao fim da mesa.</p>
+      <p class="nota">Curta, média e longa: onde a bola quicou, da rede ao fim da mesa.</p>
       <a class="botao fraco" href="{% url 'arquivo_video' video.pk 'planilha' %}?baixar=1">Baixar planilha</a></div>{% endif %}
-    <form class="folha" data-acao="formato">{% include "jogo/formatos.html" with atual=video.formato %}<button class="fraco">Gerar neste formato</button></form>
+    {% if video.original_apagado %}<p class="recado">O vídeo inteiro saiu do computador em {{ video.original_apagado|date:"j \d\e F"|lower }}. Ficaram este resumo, os recortes de cada ponto e os números.</p>
+    {% else %}<form class="folha" data-acao="formato">{% include "jogo/formatos.html" with atual=video.formato %}<button class="fraco">Gerar neste formato</button></form>
     <a class="botao fraco" href="?mesa=1">Corrigir a mesa ou o meu lado</a>
+    {% if sai_em %}<p class="nota">O vídeo inteiro fica guardado até {{ sai_em|date:"j \d\e F"|lower }}. Depois ficam este resumo, os recortes de cada ponto e os números.</p>{% endif %}{% endif %}
     <a class="botao fraco" href="{% url 'apagar_video' video.pk %}">Apagar o vídeo</a>
   </div>
 </div>

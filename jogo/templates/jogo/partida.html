@@ -6,6 +6,7 @@
   <p class="chamada">{{ partida.data|date:"j \d\e F \d\e Y"|lower }}{% if partida.local %}, {{ partida.local }}{% endif %}. Melhor de {{ partida.get_melhor_de_display }}.</p></div></div>
 {% if partida.sets.all %}{% include "jogo/placar.html" with p=partida grande=1 %}{% else %}<p class="recado">Sem placar. <a href="{% url 'editar_partida' partida.pk %}">Colocar o placar</a></p>{% endif %}
 
+{% if tem_mapa %}<a class="botao ir-ao-mapa" href="{% url 'mapa' %}?partida={{ partida.pk }}">Ver onde perdi pontos</a>{% endif %}
 <h2 class="secao">Vídeos desta partida</h2>
 {% for v in partida.videos.all %}
 <div class="fita {{ v.situacao }}">

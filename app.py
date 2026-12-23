@@ -6,6 +6,7 @@
 
 A bola, a única etapa que pede placa de vídeo, é seguida pelo navegador de quem está usando (bola.js).
 Se ele não conseguir, o processador daqui faz."""
+import sem_wmi  # noqa: F401  (primeiro de todos)
 import argparse, json, os, queue, re, secrets, shutil, signal, socket, subprocess, sys, threading, time, uuid, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -119,22 +120,49 @@ def pede_bola(t):
     return navegador_ok and not t.get("bola_aqui") and tem(t, "bola.h264") and not tem(t, "bola.json")
 
 
+def conferir_bola(info, dados, de=0, ate=None):
+    """Confere o que o navegador achou nos quadros de..ate: {quadro: [x, y]} e, em volta, {quadro: [[x, y, pico, tamanho]]}.
+    Devolve (posicoes, candidatas) só com números; ValueError ou TypeError se alguma coisa não fizer sentido."""
+    ate, posicoes, candidatas = info["quadros"] if ate is None else ate, {}, {}
+
+    def ponto(x, y):
+        x, y = float(x), float(y)
+        if not (0 <= x <= info["largura"] and 0 <= y <= info["altura"]):
+            raise ValueError("fora da imagem")
+        return x, y
+
+    def quadro(n):
+        if not (n.isascii() and n.isdigit() and len(n) < 8 and de <= int(n) < ate):
+            raise ValueError("quadro inválido")
+        return int(n)
+
+    for n, (x, y) in dados.get("posicoes", {}).items():
+        posicoes[quadro(n)] = list(ponto(x, y))
+    for n, lista in dados.get("candidatas", {}).items():
+        if len(lista) > 8:
+            raise ValueError("candidatas demais")
+        limpas = []
+        for x, y, pico, tamanho in lista:
+            pico, tamanho = float(pico), int(tamanho)
+            if not (0 <= pico <= 1.01 and 0 < tamanho <= 512 * 288):
+                raise ValueError("candidata inválida")
+            limpas.append([*ponto(x, y), pico, tamanho])
+        candidatas[quadro(n)] = limpas
+    return posicoes, candidatas
+
+
 def receber_bola(t, corpo):
     """Confere as posições mandadas pelo navegador e grava o bola.json. Devolve False se não prestarem."""
     try:
         with open(os.path.join(t["pasta"], "bola_info.json")) as f:
             info = json.load(f)
-        posicoes = {}
-        for quadro, (x, y) in json.loads(corpo).items():
-            n, x, y = int(quadro), float(x), float(y)
-            if not (0 <= n < info["quadros"] and 0 <= x <= info["largura"] and 0 <= y <= info["altura"]):
-                return False
-            posicoes[n] = [x, y]
+        dados = json.loads(corpo)
+        posicoes, candidatas = conferir_bola(info, dados if "posicoes" in dados else {"posicoes": dados})
     except (OSError, ValueError, TypeError, AttributeError, RecursionError):
         return False
     parte = os.path.join(t["pasta"], f"bola.{uuid.uuid4().hex}.part")
     with open(parte, "w") as f:
-        json.dump({"fps": info["fps"], "posicoes": posicoes, "quiques": []}, f)
+        json.dump({"fps": info["fps"], "posicoes": posicoes, "candidatas": candidatas, "quiques": []}, f)
     os.replace(parte, os.path.join(t["pasta"], "bola.json"))
     return True
 

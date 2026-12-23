@@ -61,6 +61,31 @@ function acharBola(mapa) {
   return melhor;
 }
 
+// Todas as manchas do mapa, mesmo as fracas: [x, y, pico, tamanho]. Com outras mesas em volta a maior pode não ser a
+// nossa bola; quem escolhe é o trajeto.py, olhando o caminho inteiro. O centro é ponderado, mais fino que um pixel do mapa.
+const FRACA = 0.15, MAXIMO = 8;
+function manchas(mapa) {
+  visto.fill(0);
+  const achadas = [];
+  for (let i = 0; i < PLANO; i++) {
+    if (visto[i] || mapa[i] <= FRACA) continue;
+    let topo = 0, soma = 0, sx = 0, sy = 0, pico = 0, area = 0;
+    pilha[topo++] = i; visto[i] = 1;
+    while (topo) {
+      const p = pilha[--topo], x = p % L, y = (p - x) / L, m = mapa[p];
+      soma += m; sx += m * x; sy += m * y; area++;
+      if (m > pico) pico = m;
+      for (let b = Math.max(0, y - 1); b <= Math.min(A - 1, y + 1); b++)
+        for (let a = Math.max(0, x - 1); a <= Math.min(L - 1, x + 1); a++) {
+          const v = b * L + a;
+          if (!visto[v] && mapa[v] > FRACA) { visto[v] = 1; pilha[topo++] = v; }
+        }
+    }
+    achadas.push([sx / soma + 0.5, sy / soma + 0.5, pico, area]);
+  }
+  return achadas.sort((a, b) => b[2] - a[2]).slice(0, MAXIMO);
+}
+
 // Azul, verde e vermelho em planos separados, de 0 a 1, como o modelo aprendeu.
 function planos(rgba, destino) {
   for (let i = 0, p = 0; i < PLANO; i++, p += 4) {
@@ -103,17 +128,17 @@ async function seguir(id) {
   const decod = new VideoDecoder({output: q => { prontos.push(q); avisar(); }, error: e => { falha = e; avisar(); }});
   decod.configure({codec: "avc1.64001F", optimizeForLatency: true});
   const tela = new OffscreenCanvas(L, A), g = tela.getContext("2d", {willReadFrequently: true});
-  const posicoes = {}, inicio = performance.now();
-  let n = 0, novas = {};
+  const posicoes = {}, candidatas = {}, inicio = performance.now();
+  let n = 0, novas = {}, novasCandidatas = {};
   // partida longa: a cada 300 quadros guarda no servidor; se a página fechou, recomeça dali com o mesmo resultado
   const antes = await fetch(url("bola_parcial", {id})).then(r => r.ok ? r.json() : null).catch(() => null);
   const feito = antes ? antes.feito : 0;
-  if (antes) Object.assign(posicoes, antes.posicoes);
+  if (antes) { Object.assign(posicoes, antes.posicoes); Object.assign(candidatas, antes.candidatas); }
   let salvo = feito;
   const guardar = async () => {
     const r = await fetch(url("bola_parcial", {id}), {method: "POST", headers: {"X-Rali": "1"},
-                          body: JSON.stringify({de: salvo, feito: n, posicoes: novas})}).catch(() => null);
-    if (r && r.ok) { salvo = n; novas = {}; }                  // se falhou, vai junto na próxima vez
+                          body: JSON.stringify({de: salvo, feito: n, posicoes: novas, candidatas: novasCandidatas})}).catch(() => null);
+    if (r && r.ok) { salvo = n; novas = {}; novasCandidatas = {}; }                  // se falhou, vai junto na próxima vez
   };
 
   async function processar(q) {
@@ -127,8 +152,10 @@ async function seguir(id) {
       planos(px, entrada.subarray(QUADRO * N));
     }
     if (n < feito) { n++; return; }                            // só enche a janela de 4 quadros
-    const bola = acharBola(await calcular(ort, sessao, entrada));
-    if (bola) posicoes[n] = novas[n] = [+(bola[0] * info.largura / L).toFixed(2), +(bola[1] * info.altura / A).toFixed(2)];
+    const mapa = await calcular(ort, sessao, entrada), bola = acharBola(mapa), todas = manchas(mapa);
+    const naImagem = (x, y) => [+(x * info.largura / L).toFixed(2), +(y * info.altura / A).toFixed(2)];
+    if (bola) posicoes[n] = novas[n] = naImagem(bola[0], bola[1]);
+    if (todas.length) candidatas[n] = novasCandidatas[n] = todas.map(([x, y, pico, area]) => [...naImagem(x, y), +pico.toFixed(3), area]);
     if (++n % 5 === 0) postMessage({tipo: "progresso", feito: n, total: info.quadros});
     if (antes && n % 300 === 0) await guardar();
   }
@@ -144,7 +171,7 @@ async function seguir(id) {
   await decod.flush();
   while (prontos.length) await processar(prontos.shift());
   if (n !== info.quadros) throw new Error(`li ${n} de ${info.quadros} quadros`);
-  const r = await fetch(url("bola", {id}), {method: "POST", headers: {"X-Rali": "1"}, body: JSON.stringify(posicoes)});
+  const r = await fetch(url("bola", {id}), {method: "POST", headers: {"X-Rali": "1"}, body: JSON.stringify({posicoes, candidatas})});
   if (!r.ok) throw new Error("não consegui entregar o resultado");
   postMessage({tipo: "pronto", segundos: (performance.now() - inicio) / 1000});
 }

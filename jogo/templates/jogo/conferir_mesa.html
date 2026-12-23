@@ -6,11 +6,15 @@
   <h1>{% if olhar.cantos %}A mesa está certa?{% else %}Onde está a mesa?{% endif %}</h1>
   <p class="chamada">{% if olhar.cantos %}As linhas brancas ficam na borda da mesa. A laranja fica embaixo da rede. Arraste os cantos se precisar.{% else %}Não consegui achar sozinho. Arraste os 4 cantos até a borda do tampo.{% endif %}</p>
   <div class="cena" id="cena-mesa"><svg id="desenho" role="group" aria-label="Quadro do vídeo com a mesa e os 4 cantos"><image href="{% url 'arquivo_video' video.pk 'mesa' %}" width="{{ olhar.largura }}" height="{{ olhar.altura }}"/></svg><canvas id="lupa" width="132" height="132" hidden></canvas></div>
+  {% if olhar.momentos|length > 2 %}<div class="momentos" id="momentos">
+    <button type="button" id="tocar" aria-label="Passar o vídeo"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="ir" d="M6 3v18l15-9z"/><path class="parar" d="M5 3h5v18H5zM14 3h5v18h-5z"/></svg></button>
+    <input type="range" id="momento" min="0" max="{{ olhar.momentos|length|add:'-1' }}" value="0" aria-label="Momento do vídeo"><output id="hora" for="momento"></output></div>
+  <p class="nota">{% if olhar.cantos %}Dê o play ou arraste a bola para ver outros momentos do vídeo. As linhas precisam ficar na mesa em todos eles.{% else %}Dê o play ou arraste a bola até um momento em que a mesa apareça bem. Se ela não aparece em nenhum, envie outro vídeo, com a mesa inteira na imagem.{% endif %}{% if olhar.de_fora > 1 %} Em {{ olhar.de_fora }} de {{ total_de_momentos }} momentos a câmera estava em outro lugar; esses trechos ficam fora da análise.{% endif %}</p>{% endif %}
   <div class="lado-a-lado"><button type="button" class="fraco" id="aproximar">Ver a imagem toda</button><button type="button" class="fraco" id="virar">Virar a linha da rede</button></div>
 </section>
 <section>
   <h2 class="secao">Quem é você no começo do vídeo?</h2>
-  <p>Toque em você. {% if olhar.jogadores|length < 2 %}Se não der para tocar, escolha pelo lado da mesa.{% endif %}</p>
+  <p>{% if olhar.jogo_em %}Esta imagem é de <b>{{ jogo_em }}</b> do vídeo. {% endif %}Toque em você. {% if olhar.jogadores|length < 2 %}Se não der para tocar, escolha pelo lado da mesa.{% endif %}</p>
   <div class="cena" id="cena-jogo"><img src="{% url 'arquivo_video' video.pk 'jogo' %}" alt="Quadro do vídeo com os jogadores" width="{{ olhar.largura }}" height="{{ olhar.altura }}"></div>
   <fieldset class="escolha"><legend>Meu lado da mesa</legend><div><label><input type="radio" name="ponta" value="0" required><span id="nome-0"></span></label><label><input type="radio" name="ponta" value="1"><span id="nome-1"></span></label></div></fieldset>
   {% if partida.melhor_de > 1 %}<p class="nota">Se o vídeo tiver mais de um set, a troca de lado é acompanhada sozinha.</p>{% endif %}

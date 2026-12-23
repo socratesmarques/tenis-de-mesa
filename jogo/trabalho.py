@@ -16,7 +16,7 @@ from django.utils import timezone
 import navegador
 from app import parar as encerrar
 
-from . import copia
+from . import contagem, copia, recortes
 from .arquivos import varrer
 from .models import Video
 
@@ -38,6 +38,27 @@ def por_na_fila(video, **campos):
     Video.objects.filter(pk=video.pk).update(**campos)
 
 
+def pontos_da_pessoa(video):
+    """Deixa para o video.py os pontos como a pessoa os corrigiu e devolve os argumentos do placar.
+    O placar só entra quando todos foram conferidos e ninguém trocou de lado no meio: senão sairia errado."""
+    pontos, fps = list(video.pontos.filter(vale=True)), (video.resumo or {}).get("fps")
+    if not pontos or not fps or video.mesa_nova or not video.tem("pontos.json"):
+        return []
+    f = lambda s: round(s * fps)
+    lado = pontos[0].meu_lado
+    certo = all(p.conferido and p.meu_lado == lado for p in pontos) and lado is not None
+    (video.pasta / "pontos_meus.json").write_text(json.dumps({"pontos": [
+        {"ini": f(p.ini), "fim": f(p.fim), "batidas": [[f(t), l] for t, l in p.golpes], "quiques": [f(q["t"]) for q in p.quiques],
+         "vencedor": (lado if p.ganhei else 1 - lado) + 1 if certo else 0} for p in pontos]}))
+    if not certo:
+        return []
+    par = lambda meu, dele: f"{meu}-{dele}" if lado == 0 else f"{dele}-{meu}"
+    antes = [s for s in video.partida.sets.all() if s.numero < video.do_set]
+    args = ["--pontos=" + par(video.comeca_meus, video.comeca_dele),
+            "--sets=" + par(sum(s.meus > s.dele for s in antes), sum(s.dele > s.meus for s in antes))]
+    return args + ([f"--saca={pontos[0].saca + 1}"] if pontos[0].saca is not None else [])
+
+
 def comando(video):
     """Os argumentos do rastrear.py para este vídeo."""
     cmd = [sys.executable, str(settings.AQUI / "rastrear.py"), str(video.original), f"--pasta={video.pasta}",
@@ -48,7 +69,7 @@ def comando(video):
         nomes = [video.partida.dono.perfil.nome, video.partida.adversario.nome_atual]
         if video.meu_lado == 2:
             nomes.reverse()
-        cmd += [f"--nome{i}={n}" for i, n in enumerate(nomes, 1)]
+        cmd += [f"--nome{i}={n}" for i, n in enumerate(nomes, 1)] + pontos_da_pessoa(video)
     if navegador_pronto() and not video.bola_aqui:
         cmd.append("--bola-fora")
     return cmd
@@ -125,6 +146,16 @@ def analisar(video):
         campos["mesa_nova"] = False
     if campos["situacao"] == "pronto":
         campos.update(resumo=json.loads((video.pasta / "resumo.json").read_text(encoding="utf-8")), pronto_em=timezone.now())
+        inicio, video.resumo = time.time(), campos["resumo"]
+        contagem.guardar(video)
+        recortes.recortar_todos(video, lambda feito, total: Video.objects.filter(pk=video.pk, parar=False).update(
+            etapa="Recortando os pontos", feito=feito, total=total))
+        medidas["Recortando os pontos"] = round(medidas.get("Recortando os pontos", 0) + time.time() - inicio, 1)
+        video = Video.objects.filter(pk=video.pk).first()
+        if video is None:
+            return
+        if video.parar:
+            campos.update(situacao="cancelado", parar=False)
         for nome in SOBRAS:
             (video.pasta / nome).unlink(missing_ok=True)
     if campos["situacao"] == "erro":
@@ -159,10 +190,11 @@ def repetir(fim, situacao, fazer, a_parte=None):
 
 
 def cuidar():
-    """De hora em hora: some com sobras de vídeos apagados e faz a cópia de segurança do dia."""
+    """De hora em hora: some com sobras de vídeos apagados e com originais vencidos, e faz a cópia de segurança do dia."""
     if time.time() - cuidar.ultima > 3600:
         cuidar.ultima = time.time()
         varrer()
+        recortes.apagar_originais()
         copia.do_dia()
 
 

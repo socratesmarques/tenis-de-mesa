@@ -3,7 +3,6 @@ O bola.js roda num Worker e não manda o código do formulário; no lugar dele, 
 X-Rali, que outro site não consegue enviar, além da sessão da pessoa."""
 import json
 import os
-import re
 
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
@@ -13,7 +12,7 @@ from django.shortcuts import get_object_or_404
 from django.views.decorators.csrf import csrf_exempt
 
 import navegador
-from app import receber_bola
+from app import conferir_bola, receber_bola
 
 from . import arquivos
 from .models import Video
@@ -53,7 +52,7 @@ def ler_parcial(video):
     try:
         return json.loads((video.pasta / "bola_parcial.json").read_text())
     except (OSError, ValueError):
-        return {"feito": 0, "posicoes": {}}
+        return {"feito": 0, "posicoes": {}, "candidatas": {}}
 
 
 def guardar_parcial(video, corpo):
@@ -64,15 +63,13 @@ def guardar_parcial(video, corpo):
         de, feito = novo["de"], novo["feito"]
         if type(de) is not int or type(feito) is not int or de != antes["feito"] or not de < feito <= info["quadros"]:
             return False
-        for quadro, (x, y) in novo["posicoes"].items():
-            x, y = float(x), float(y)
-            if not (re.fullmatch(r"\d{1,7}", quadro) and de <= int(quadro) < feito and 0 <= x <= info["largura"] and 0 <= y <= info["altura"]):
-                return False
-            antes["posicoes"][quadro] = [x, y]
+        posicoes, candidatas = conferir_bola(info, novo, de, feito)
+        antes["posicoes"].update(posicoes)
+        antes.setdefault("candidatas", {}).update(candidatas)
     except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
         return False
     parte = video.pasta / "bola_parcial.part"
-    parte.write_text(json.dumps({"feito": feito, "posicoes": antes["posicoes"]}))
+    parte.write_text(json.dumps({**antes, "feito": feito}))
     parte.replace(video.pasta / "bola_parcial.json")
     return True
 

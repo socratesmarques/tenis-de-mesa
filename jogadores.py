@@ -1,4 +1,5 @@
 """Acha os dois jogadores (ESQUERDA/DIREITA). Salva jogadores.json."""
+import sem_wmi  # noqa: F401  (primeiro de todos)
 import json, os, sys
 import cv2
 import numpy as np

@@ -1,0 +1,26 @@
+{% extends "jogo/base.html" %}{% load static %}
+{% block titulo %}Conferir os pontos{% endblock %}
+{% block conteudo %}
+<h1 class="so-leitor">Conferir os pontos contra {{ partida.adversario }}</h1>
+<section id="conferencia" class="conferencia">
+  <div class="tela">
+    <video id="clipe" playsinline muted loop autoplay controls preload="auto"></video>
+    <p id="sem-clipe" class="recado" hidden>Este ponto não tem recorte. Dá para conferir mesmo assim.</p>
+    <div class="passar"><button type="button" class="fraco" id="antes">Anterior</button><button type="button" class="fraco" id="lento" aria-pressed="false">Câmera lenta</button><button type="button" class="fraco" id="depois">Próximo</button></div>
+  </div>
+  <div class="resposta">
+    <p id="onde" class="onde"></p>
+    <div aria-live="polite"><h2 id="pergunta"></h2><p id="porque"></p></div>
+    <div class="quem"><button type="button" class="um" data-ganhei="1"><b>Ponto meu</b><small></small></button><button type="button" class="dois" data-ganhei="0"><b>Ponto de {{ partida.adversario }}</b><small></small></button></div>
+    <fieldset class="fins"><legend>Como terminou</legend><div id="fins"></div></fieldset>
+    <div class="caiu"><div><h3 id="titulo-lugar">Onde a última bola caiu</h3><p id="ajuda-lugar"></p></div>{% include "jogo/mesao.html" %}</div>
+    <div class="mais"><button type="button" class="fraco" id="vale">Não foi ponto</button><button type="button" class="fraco" id="abre">Um set novo começa aqui</button></div>
+  </div>
+</section>
+<section id="acabou" class="folha" hidden><h2>Tudo conferido</h2><p>O mapa já usa o que você disse.</p>
+  <a class="botao" href="{% url 'mapa' %}?partida={{ partida.pk }}">Ver onde perdi pontos</a><a class="botao fraco" href="{% url 'video' video.pk %}">Voltar ao vídeo</a></section>
+<p class="recado ruim" id="problema" role="alert" hidden></p>
+<section class="fita-inteira"><h2>Todos os pontos</h2><p class="chaves"><span class="conferido">Conferido por você</span><span class="palpite">Palpite</span></p><div id="fita">{% include "jogo/fita_de_pontos.html" %}</div></section>
+{{ pontos|json_script:"pontos" }}{{ partida.adversario.nome_atual|json_script:"adversario" }}
+{% endblock %}
+{% block programas %}<script src="{% static 'jogo/mesao.js' %}" defer></script><script src="{% static 'jogo/pontos.js' %}" defer></script>{% endblock %}

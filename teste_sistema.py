@@ -2,7 +2,7 @@
 envia um vídeo artificial em pedaços, faz o papel do navegador e confere o resultado. Uso: python teste_sistema.py"""
 import http.cookiejar, json, os, re, shutil, socket, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 from app import parar
-from apoio_teste import FFMPEG, VERDADE, video
+from apoio_teste import FFMPEG, VERDADE, video, video_da_partida
 
 AQUI, DADOS = os.path.dirname(os.path.abspath(__file__)), tempfile.mkdtemp(prefix="rali-teste-")
 SENHA = "bola-na-linha-31"
@@ -58,6 +58,41 @@ def esperar(pessoa, video, situacoes, limite=900):
     raise SystemExit("Demorou demais.")
 
 
+def testar_pontos(ana, beto, partida):
+    """Uma partida simulada, em que se sabe quem sacou e quem perdeu cada ponto: dos pontos separados até o mapa."""
+    caminho, c, manchas, verdade = video_da_partida(DADOS)
+    with open(caminho, "rb") as f:
+        dados = f.read()
+    v = ana.json(f"/partidas/{partida}/videos/", {"nome": "partida.mp4", "tamanho": len(dados)})["id"]
+    ana.pedir(f"/videos/{v}/parte/?de=0", dados, "application/octet-stream")
+    esperar(ana, v, ("mesa",))
+    codigo, corpo, _ = ana.pedir(f"/videos/{v}/mesa/", {"cantos": json.dumps([c[0], c[3], c[2], c[1]]), "ponta": 0, "do_set": 2, "ate_set": 2, "formato": "horizontal"})
+    conferir(codigo == 200, "mesa da partida simulada", corpo)
+    esperar(ana, v, ("pede_bola",))
+    bola = {"posicoes": {n: max(l, key=lambda m: m[2])[:2] for n, l in manchas.items()}, "candidatas": manchas}
+    codigo, corpo, _ = ana.pedir(f"/analise/bola?id={v}", json.dumps(bola).encode(), "text/plain", **{"X-Rali": "1"})
+    conferir(codigo == 200, "a bola com todas as manchas chegou", corpo)
+    esperar(ana, v, ("pronto",))
+    conferir(f"{len(verdade)} pontos para conferir" in ana.pedir(f"/videos/{v}/")[1].decode(), f"separou os {len(verdade)} pontos")
+    pagina = ana.pedir(f"/videos/{v}/conferir/")[1].decode()
+    pontos = json.loads(re.search(r'<script id="pontos" type="application/json">(.*?)</script>', pagina, re.S)[1])
+    conferir([(p["saquei"], p["palpite"]) for p in pontos] == [(r["saca"] == 0, r["perdeu"] == 1) for r in verdade], "quem sacou e quem ganhou cada ponto", (pontos, verdade))
+    clipe, salvar = f"{pontos[0]['salvar']}clipe/", pontos[0]["salvar"]
+    arquivo = os.path.join(DADOS, "clipe.mp4")
+    with open(arquivo, "wb") as f:
+        f.write(ana.pedir(clipe)[1])
+    info = subprocess.run([FFMPEG, "-hide_banner", "-i", arquivo], capture_output=True, encoding="utf-8", errors="replace").stderr
+    h, m, s = re.search(r"Duration: (\d+):(\d+):([\d.]+)", info).groups()
+    conferir("Audio:" in info and abs(int(m) * 60 + float(s) - (pontos[0]["fim"] - pontos[0]["comeco"] + 0.8)) < 0.3, "recorte do ponto, com som e do tamanho certo", info)
+    conferir([beto.pedir(r)[0] for r in (clipe, f"/videos/{v}/conferir/", f"/mapa/?partida={partida}")] + [beto.pedir(salvar, {"ganhei": "1"})[0]] == [404] * 4, "outra pessoa não vê nem muda os pontos")
+    ganhou = verdade[0]["perdeu"] == 1
+    conferir(ana.json(salvar, {"ganhei": "1" if ganhou else "0", "como": "fora"})["pontos"][0]["conferido"], "um toque confirma")
+    mapa = ana.json(f"/mapa/dados/?partida={partida}")
+    conferir((mapa["ganhei"]["total"], mapa["perdi"]["total"]) == (sum(r["perdeu"] == 1 for r in verdade), sum(r["perdeu"] == 0 for r in verdade)), "o mapa conta os mesmos pontos", mapa)
+    novo = ana.json(f"/videos/{v}/pontos/novo/", {"ini": 0, "fim": 1})
+    conferir("ir" in novo and ana.pedir(novo["ir"])[0] == 200, "marcar um ponto que faltou", novo)
+
+
 def testar():
     ana, beto = Pessoa(), Pessoa()
     codigo, corpo, url = ana.criar_conta("Ana", "ana@teste.com")
@@ -104,6 +139,7 @@ def testar():
     ana.pedir(f"/videos/{v}/acao/", {"qual": "formato", "formato": "quadrado"})
     esperar(ana, v, ("pronto",))
     conferir(os.path.isfile(os.path.join(pasta, "vertical.mp4")), "trocou o formato depois de pronto")
+    testar_pontos(ana, beto, partida)
 
     ana.pedir("/perfil/apagar/")
     ana.pedir("/conta/reauthenticate/?next=/perfil/apagar/", {"password": SENHA, "next": "/perfil/apagar/"})

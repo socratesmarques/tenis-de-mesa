@@ -53,16 +53,14 @@ def linha_na_borda(branco, a, b, centro, alcance=9):
     fora = np.array([d[1], -d[0]])
     if np.dot((a + b) / 2 - centro, fora) < 0:
         fora = -fora
-    achados, total = [], 40
+    total, passos = 40, np.arange(alcance, -alcance - 1, -1)
+    base = a + (b - a) * np.linspace(0.06, 0.94, total)[:, None]
+    x, y = np.round(base[:, None] + fora * passos[:, None]).astype(int).transpose(2, 0, 1)
     h, w = branco.shape
-    for t in np.linspace(0.06, 0.94, total):
-        base = a + (b - a) * t
-        for s in range(alcance, -alcance - 1, -1):
-            x, y = np.round(base + fora * s).astype(int)
-            if 0 <= x < w and 0 <= y < h and branco[y, x]:
-                achados.append(base + fora * s)
-                break
-    return np.array(achados), len(achados) / total
+    dentro = (x >= 0) & (x < w) & (y >= 0) & (y < h)
+    tem = dentro & (branco[np.where(dentro, y, 0), np.where(dentro, x, 0)] > 0)
+    achou = tem.any(1)
+    return base[achou] + fora * passos[tem.argmax(1)[achou], None], achou.sum() / total
 
 
 def cruzar(r1, r2):

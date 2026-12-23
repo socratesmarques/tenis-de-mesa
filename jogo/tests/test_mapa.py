@@ -1,0 +1,172 @@
+"""Conferir em um toque, o mapa de calor e as situações que mais custam pontos."""
+from datetime import date, timedelta
+from unittest import mock
+
+from django.test import SimpleTestCase
+from django.urls import reverse
+
+from jogo import mapa
+from jogo.models import Adversario, Partida, Ponto, SetJogado, Video
+
+from .test_pontos import ComPontos, achado
+
+
+def quicou(lado, u, v, t=1):
+    return {"t": t, "lado": lado, "u": u, "v": v, "visto": True}
+
+
+class Conferir(ComPontos):
+    def setUp(self):
+        super().setUp()
+        self.entrar(self.ana)
+        self.a, self.b, self.c = self.analisar([achado(0, saca=0, perdeu=0), achado(1, saca=0, perdeu=1), achado(2, certeza=0.3)])
+
+    def tocar(self, ponto, **campos):
+        r = self.client.post(reverse("salvar_ponto", args=[ponto.pk]), campos)
+        ponto.refresh_from_db()
+        return r
+
+    def test_um_toque_confirma(self):
+        r = self.tocar(self.a, ganhei="0", como="fora")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual((self.a.ganhei, self.a.como), (False, "fora"))
+        self.assertEqual([(p["conferido"], p["ganhou"], p["placar"]) for p in r.json()["pontos"]], [(True, False, [0, 0]), (False, True, [0, 1]), (False, None, [1, 1])])
+        self.assertIn("conferido", r.json()["fita"])
+        self.tocar(self.a, ganhei="", como="")                 # tocar de novo desfaz
+        self.assertIsNone(self.a.ganhei)
+
+    def test_corrigir_nao_apaga_o_que_a_imagem_disse(self):
+        self.tocar(self.a, ganhei="1", como="winner")
+        self.assertEqual((self.a.ganhei, self.a.perdeu, self.a.como_visto), (True, 0, "fora"))
+        self.assertEqual(mapa.acerto(self.ana), {"quem": [0, 1], "como": [0, 0]})
+        self.tocar(self.b, ganhei="1", como="rede")
+        self.assertEqual(mapa.acerto(self.ana), {"quem": [1, 2], "como": [0, 1]})
+        self.tocar(self.c, ganhei="1")                         # sem palpite não conta como acerto nem erro
+        self.assertEqual(mapa.acerto(self.ana)["quem"], [1, 2])
+
+    def test_marcar_onde_caiu_e_tirar_da_conta(self):
+        self.tocar(self.a, u="0.25", v="0.5")
+        self.assertEqual(self.a.caiu, {"u": 0.25, "v": 0.5})
+        self.tocar(self.a, vale="0")
+        self.assertEqual(self.client.get(reverse("dados_do_mapa")).json()["todos"], 2)
+
+    def test_comeco_de_set_marcado_a_mao_mantem_as_viradas_que_ja_havia(self):
+        SetJogado.objects.create(partida=self.jogo, numero=1, meus=0, dele=1)
+        Video.objects.filter(pk=self.filme.pk).update(ate_set=3)
+        self.analisar([achado(n) for n in range(3)])
+        self.tocar(self.c, abre_set="1")
+        self.assertEqual([p.do_set for p in self.filme.pontos.all()], [1, 2, 3])
+
+    def test_recusa_o_que_nao_faz_sentido(self):
+        for ruim in ({}, {"ganhei": "talvez"}, {"como": "milagre"}, {"u": "2", "v": "0"}, {"u": "nan", "v": "0"}, {"u": "0.5"}):
+            self.assertEqual(self.tocar(self.a, **ruim).status_code, 400, ruim)
+        self.assertIsNone(self.a.lugar)
+
+    def test_tela_nao_afirma_o_que_e_palpite(self):
+        r = self.client.get(reverse("video", args=[self.filme.pk]))
+        self.assertContains(r, "3 pontos para conferir")
+        self.assertContains(r, "sem conferir", 3)
+
+    def test_marcar_um_ponto_que_faltou(self):
+        url = reverse("novo_ponto", args=[self.filme.pk])
+        self.assertEqual(self.client.post(url, {"ini": 40, "fim": 45}).status_code, 409)           # o vídeo inteiro não está mais aqui
+        (self.filme.pasta / "clip.mp4").write_bytes(b"x")
+        with mock.patch("jogo.telas_pontos.recortar", return_value=True):
+            for ruim in ({"ini": 5, "fim": 4}, {"ini": -1, "fim": 4}, {"ini": 1, "fim": 900}, {"ini": "nan", "fim": 4}, {"ini": 1}):
+                self.assertEqual(self.client.post(url, ruim).status_code, 400, ruim)
+            self.assertEqual(self.client.post(url, {"ini": 2.5, "fim": 5}).status_code, 409, "já existe um ponto ali")
+            r = self.client.post(url, {"ini": 40, "fim": 45})
+        novo = self.filme.pontos.get(a_mao=True)
+        self.assertIn(f"ponto={novo.pk}", r.json()["ir"])
+        self.assertEqual((novo.ini, novo.meu_lado, novo.palpite), (40, 0, None))
+        with mock.patch("jogo.telas_pontos.recortar", return_value=False):
+            self.assertEqual(self.client.post(url, {"ini": 60, "fim": 65}).status_code, 400)
+        self.assertEqual(self.filme.pontos.count(), 4)
+
+
+class Zonas(SimpleTestCase):
+    def test_a_mao_diz_o_nome_do_lado(self):
+        self.assertEqual([mapa.nome_da_ala(a, "D") for a in mapa.ALAS], ["backhand", "meio", "forehand"])
+        self.assertEqual([mapa.nome_da_ala(a, "C") for a in mapa.ALAS], ["forehand", "meio", "backhand"])
+        self.assertEqual([mapa.nome_da_ala(a, "") for a in mapa.ALAS], list(mapa.ALAS))
+
+    def test_zona_e_titulo(self):
+        self.assertEqual(mapa.zona({"u": 0.0, "v": 1.0}), ("longa", "esquerda"))
+        self.assertEqual(mapa.zona({"u": 0.5, "v": 0.1}), ("curta", "meio"))
+        self.assertEqual(mapa.titulo("longa", "esquerda", "D", False), "Bola longa no seu backhand")
+        self.assertEqual(mapa.titulo("media", "esquerda", "", True), "Bola média na esquerda do adversário")
+        self.assertEqual(mapa.titulo("curta", "meio", "D", False), "Bola curta no meio")
+
+
+class Mapa(ComPontos):
+    def criar(self, n, ganhou=False, u=0.1, v=0.9, saquei=False, filme=None, **outros):
+        """n pontos em que estou no lado 0; a última bola caiu do lado de quem perdeu."""
+        perdeu = 1 if ganhou else 0
+        campos = {"como_visto": "fora", "certeza": 0.9, "saca": 0 if saquei else 1, "quiques": [quicou(1 - perdeu, 0.5, 0.5), quicou(perdeu, u, v)], **outros}
+        return [Ponto.objects.create(video=filme or self.filme, ini=k, fim=k + 1, meu_lado=0, perdeu=perdeu, **campos) for k in range(n)]
+
+    def resumo(self, **filtros):
+        return mapa.montar(self.ana, "D", **filtros)
+
+    def test_as_tres_situacoes(self):
+        self.criar(7)
+        self.criar(4, u=0.9, v=0.1, saquei=True, como_visto="rede")
+        self.criar(3, quiques=[quicou(0, 0.5, 0.5)], saquei=True, como_visto="rede")      # só quicou do meu lado: errei o saque
+        self.criar(2, u=0.5, v=0.5)
+        self.criar(5, ganhou=True)
+        d = self.resumo()["perdi"]
+        self.assertEqual([(s["titulo"], s["n"], s["pct"]) for s in d["situacoes"]],
+                         [("Bola longa no seu backhand", 7, 44), ("Bola curta no seu forehand", 4, 25), ("Erro no seu saque", 3, 19)])
+        self.assertEqual(d["situacoes"][0]["detalhe"], "7 para fora; 7 recebendo o saque")
+        self.assertTrue(d["conclui"] and d["destaca"])
+        self.assertEqual((d["total"], d["conferidos"], d["erros_de_saque"], d["sem_lugar"]), (16, 0, 3, 0))
+        self.assertEqual(self.resumo()["ganhei"]["zonas"], {"longa-esquerda": {"n": 5, "pct": 100}})
+
+    def test_com_poucos_pontos_nao_conclui(self):
+        self.criar(5)
+        d = self.resumo()["perdi"]
+        self.assertFalse(d["conclui"])
+        self.assertEqual(d["faltam"], mapa.MINIMO_PARA_CONCLUIR - 5)
+
+    def test_diferenca_pequena_pode_ser_acaso(self):
+        for k in range(9):
+            self.criar(2 + (k == 0), u=(k % 3 + 0.5) / 3, v=(k // 3 + 0.5) / 3)
+        d = self.resumo()["perdi"]
+        self.assertTrue(d["conclui"])
+        self.assertFalse(d["destaca"])
+        self.assertEqual(len(d["situacoes"]), 1)               # as outras têm menos de 3 pontos
+
+    def test_ponto_sem_palpite_fica_de_fora_e_e_contado(self):
+        self.criar(2, certeza=0.2)
+        d = self.resumo()
+        self.assertEqual((d["perdi"]["total"], d["ganhei"]["total"], d["sem_palpite"], d["por_conferir"]), (0, 0, 2, 2))
+
+    def test_filtros(self):
+        outro = Adversario.objects.create(dono=self.ana, nome="Bruna", mao="C")
+        velha = Partida.objects.create(dono=self.ana, adversario=outro, data=date.today() - timedelta(days=60))
+        filme = self.video(velha, "pronto", meu_lado=1)
+        self.criar(3, do_set=1)
+        self.criar(2, do_set=2, saquei=True)
+        self.criar(4, filme=filme, ganhei=False)
+        conta = lambda **f: self.resumo(**f)["perdi"]["total"]
+        self.assertEqual(conta(), 9)
+        self.assertEqual((conta(partida=self.jogo), conta(contra=outro), conta(dias=30)), (5, 4, 5))
+        self.assertEqual((conta(do_set=2), conta(fase="saque"), conta(fase="recepcao"), conta(conferidos=True)), (2, 2, 7, 4))
+        self.entrar(self.ana)
+        url = reverse("dados_do_mapa")
+        self.assertEqual(self.client.get(url, {"contra": outro.pk, "set": "1", "dias": "90"}).json()["perdi"]["total"], 4)
+        self.assertEqual(self.client.get(url, {"set": "x", "dias": "-3", "fase": "nada", "contra": ""}).json()["perdi"]["total"], 9)
+        self.assertContains(self.client.get(reverse("mapa"), {"partida": self.jogo.pk}), "Só a partida de")
+
+    def test_nos_ganhos_a_mao_e_a_do_adversario(self):
+        outro = Adversario.objects.create(dono=self.ana, nome="Bruna", mao="C")
+        filme = self.video(Partida.objects.create(dono=self.ana, adversario=outro), "pronto", meu_lado=1)
+        self.criar(12, ganhou=True, filme=filme)
+        d = self.resumo(contra=outro)["ganhei"]
+        self.assertEqual(d["situacoes"][0]["titulo"], "Bola longa no forehand do adversário")
+        self.criar(1, ganhou=True)                             # com adversários de mãos diferentes ou desconhecidas, só esquerda e direita
+        self.assertEqual(self.resumo()["ganhei"]["situacoes"][0]["titulo"], "Bola longa na esquerda do adversário")
+
+    def test_sem_nenhum_ponto_a_tela_explica(self):
+        self.entrar(self.ana)
+        self.assertContains(self.client.get(reverse("mapa")), "O mapa nasce dos seus vídeos")

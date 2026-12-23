@@ -55,15 +55,63 @@ function enquadrar() {
 $("aproximar").onclick = () => { perto = !perto; enquadrar(); };
 
 // o dedo cobre o canto: a lupa mostra o que está embaixo
-const foto = new Image();
-foto.src = desenho.querySelector("image").getAttribute("href");
+const imagem = desenho.querySelector("image"), limpa = new Image();
+let foto = limpa;
+limpa.src = imagem.getAttribute("href");
 function ampliar(i) {
   const c = $("lupa"), g = c.getContext("2d"), [x, y] = cantos[i], lado = janela[2] / 9;
   c.hidden = false;
   c.classList.toggle("direita", x < janela[0] + janela[2] / 2);
   g.fillStyle = "#571614"; g.fillRect(0, 0, 132, 132);
-  g.drawImage(foto, x - lado / 2, y - lado / 2, lado, lado, 0, 0, 132, 132);
+  const e = foto.naturalWidth / L;                             // os momentos vêm menores que a foto principal
+  g.drawImage(foto, (x - lado / 2) * e, (y - lado / 2) * e, lado * e, lado * e, 0, 0, 132, 132);
   g.fillStyle = "#ff9628"; g.fillRect(65, 46, 2, 40); g.fillRect(46, 65, 40, 2);
+}
+
+// passar pelos momentos do vídeo, com as linhas da mesa por cima
+const momentos = olhar.momentos || [];
+if ($("momentos")) {
+  const barra = $("momento"), tocar = $("tocar"), fotos = [];
+  let querendo = 0, relogio = null;
+  const hora = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+  const buscar = n => fotos[n] ||= fetch(momentos[n].url).then(r => r.ok ? r.blob() : Promise.reject()).then(async b => {
+    const f = new Image();
+    f.src = URL.createObjectURL(b);
+    await f.decode();
+    return f;
+  }).catch(() => { fotos[n] = null; });
+  async function ir(n) {
+    querendo = +(barra.value = n);
+    barra.style.setProperty("--ate", 100 * n / (momentos.length - 1) + "%");
+    $("hora").textContent = hora(momentos[n].t);
+    barra.setAttribute("aria-valuetext", hora(momentos[n].t));
+    const f = await buscar(n);
+    if (!f || querendo !== +n) return;                         // já pediu outro
+    foto = f;
+    imagem.setAttribute("href", f.src);
+  }
+  function parar() {
+    clearTimeout(relogio);
+    relogio = null;
+    tocar.classList.remove("tocando");
+    tocar.setAttribute("aria-label", "Passar o vídeo");
+  }
+  async function passar(n) {
+    await ir(n);
+    if (!relogio) return;
+    relogio = n + 1 < momentos.length ? setTimeout(() => passar(n + 1), 320) : setTimeout(parar, 320);
+  }
+  tocar.onclick = () => {
+    if (relogio) return parar();
+    relogio = -1;
+    tocar.classList.add("tocando");
+    tocar.setAttribute("aria-label", "Parar");
+    passar(querendo + 1 < momentos.length ? querendo : 0);
+  };
+  barra.oninput = () => { parar(); ir(barra.value); };
+  $("hora").textContent = hora(momentos[0].t);
+  // busca os outros aos poucos, para a barra responder na hora
+  addEventListener("load", async () => { for (let n = 0; n < momentos.length; n++) await buscar(n); });
 }
 
 function nomesDosLados() {

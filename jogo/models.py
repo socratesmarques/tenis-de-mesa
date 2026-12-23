@@ -10,7 +10,7 @@ from django.utils import timezone
 
 MAOS = [("D", "Destro"), ("C", "Canhoto")]
 ESTILOS = [("ataque", "Ataque"), ("defesa", "Defesa"), ("all-round", "All-round")]
-VERSAO_PRIVACIDADE = "2026-12-22"      # muda quando o texto da página de privacidade mudar
+VERSAO_PRIVACIDADE = "2026-12-22.2"    # muda quando o texto da página de privacidade mudar
 
 
 class ContaManager(BaseUserManager):
@@ -198,6 +198,7 @@ class Video(models.Model):
     formato = models.CharField(max_length=12, choices=FORMATOS, default="vertical")
     resumo = models.JSONField(null=True, blank=True)        # os números que a análise devolveu
     medidas = models.JSONField(default=dict, blank=True)    # segundos por etapa e disco, para acompanhar o desempenho
+    original_apagado = models.DateTimeField(null=True, blank=True)          # passou o prazo: ficaram os recortes e os números
 
     class Meta:
         ordering = ["do_set", "criado"]
@@ -212,3 +213,79 @@ class Video(models.Model):
 
     def tem(self, arquivo):
         return (self.pasta / arquivo).is_file()
+
+
+class Ponto(models.Model):
+    """Um ponto do jogo. A primeira parte é o que a imagem mostrou, por lado da mesa: 0 é perto da câmera ou esquerda, 1 é
+    fundo ou direita. A segunda é o que a pessoa disse. As duas ficam separadas para dar para medir o acerto dos palpites."""
+    COMO = [("rede", "Rede"), ("fora", "Fora"), ("nao_alcancou", "Não alcançou"), ("winner", "Winner")]
+    CERTEZA_MINIMA = 0.4                                    # abaixo disso o palpite erra mais do que acerta: melhor não dar
+    video = models.ForeignKey(Video, models.CASCADE, related_name="pontos")
+    ini = models.FloatField()                               # segundos, no vídeo já estabilizado
+    fim = models.FloatField()
+    saca = models.PositiveSmallIntegerField(null=True)
+    golpes = models.JSONField(default=list)                 # [[segundo, lado]]
+    quiques = models.JSONField(default=list)                # [{t, lado, u, v, visto}]; u: esquerda (0) à direita (1) de quem está ali; v: da rede (0) ao fundo (1)
+    perdeu = models.PositiveSmallIntegerField(null=True)
+    como_visto = models.CharField(max_length=12, blank=True)
+    certeza = models.FloatField(default=0)
+    # o que a pessoa disse
+    ganhei = models.BooleanField(null=True)
+    como = models.CharField(max_length=12, choices=COMO, blank=True)
+    lugar = models.JSONField(null=True, blank=True)         # {u, v}: onde caiu a última bola, no lado de quem perdeu
+    vale = models.BooleanField(default=True)                # False: não foi ponto
+    a_mao = models.BooleanField(default=False)              # a pessoa marcou o começo e o fim
+    abre_set = models.BooleanField(default=False)           # a pessoa disse que um set começa aqui
+    # calculado com todos os pontos do vídeo (contagem.py)
+    do_set = models.PositiveSmallIntegerField(default=1)
+    meu_lado = models.PositiveSmallIntegerField(null=True)
+
+    class Meta:
+        ordering = ["video", "ini"]
+
+    @property
+    def conferido(self):
+        return self.ganhei is not None
+
+    @property
+    def palpite(self):
+        """True: acho que ganhei; False: acho que perdi; None: a imagem não deixa dizer."""
+        if self.perdeu is None or self.meu_lado is None or self.certeza < self.CERTEZA_MINIMA:
+            return None
+        return self.perdeu != self.meu_lado
+
+    @property
+    def ganhou(self):
+        """O que vale: o que a pessoa disse ou, na falta, o palpite."""
+        return self.ganhei if self.conferido else self.palpite
+
+    @property
+    def terminou(self):
+        """Como acabou: o que a pessoa disse ou, se ela concorda com quem ganhou, o que a imagem mostrou."""
+        return self.como or (self.como_visto if self.ganhou is not None and self.ganhou == self.palpite else "")
+
+    @property
+    def saquei(self):
+        return None if self.saca is None or self.meu_lado is None else self.saca == self.meu_lado
+
+    @property
+    def erro_de_saque(self):
+        """Quem sacou perdeu sem a bola quicar do outro lado."""
+        return bool(self.quiques and self.saquei is not None and self.ganhou is not None and self.ganhou != self.saquei
+                    and all(q["lado"] == self.saca for q in self.quiques))
+
+    @property
+    def caiu(self):
+        """Onde quicou a última bola, no lado de quem perdeu: {u, v}, ou None se não deu para ver."""
+        if self.lugar or self.ganhou is None or self.meu_lado is None or not self.quiques or self.erro_de_saque:
+            return self.lugar
+        perdeu, q = 1 - self.meu_lado if self.ganhou else self.meu_lado, self.quiques[-1]
+        return {"u": q["u"], "v": q["v"]} if q["lado"] == perdeu and q["u"] is not None else None
+
+    @property
+    def clipe(self):
+        return self.video.pasta / f"ponto_{self.pk}.mp4"
+
+    @property
+    def capa(self):
+        return self.clipe.with_suffix(".jpg")

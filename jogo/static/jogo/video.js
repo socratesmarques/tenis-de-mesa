@@ -18,9 +18,33 @@ for (const f of document.querySelectorAll("form[data-acao]")) f.onsubmit = async
   if (await pedir({...Object.fromEntries(new FormData(f)), qual: f.dataset.acao})) location.href = location.pathname;
 };
 
+// marcar um ponto que a análise não achou
+const inteiro = $("inteiro"), marca = {};
+if (inteiro) {
+  const hora = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`, guardar = $("guardar-ponto");
+  const marcar = (qual, botao, texto) => { marca[qual] = inteiro.currentTime; botao.textContent = `${texto} em ${hora(inteiro.currentTime)}`; guardar.disabled = !(marca.fim > marca.ini); };
+  $("marca-ini").onclick = () => marcar("ini", $("marca-ini"), "Começa");
+  $("marca-fim").onclick = () => { inteiro.pause(); marcar("fim", $("marca-fim"), "Acaba"); };
+  guardar.onclick = async () => {
+    guardar.disabled = true;
+    guardar.textContent = "Recortando o ponto";
+    const dados = new FormData();
+    dados.set("ini", marca.ini);
+    dados.set("fim", marca.fim);
+    try {
+      const r = await fetch(guardar.dataset.novo, {method: "POST", headers: cabecalhos, body: dados}), t = await r.json();
+      if (r.ok) return void (location.href = t.ir);
+      $("problema").textContent = t.erro;
+    } catch { $("problema").textContent = "Não consegui guardar. Confira a conexão e tente de novo."; }
+    $("problema").hidden = false;
+    guardar.disabled = false;
+    guardar.textContent = "Guardar este ponto";
+  };
+}
+
 if (caixa) {
   const id = caixa.dataset.id;
-  let bola = null, trava = null, situacao = null, ritmo = {};
+  let bola = null, trava = null, situacao = null, ritmo = {}, longe = 0, paradas = 0;
 
   // a tela apagada para a placa de vídeo do celular
   async function acordado() { try { if (bola && !bola.fim && !document.hidden) trava = await navigator.wakeLock.request("screen"); } catch {} }
@@ -37,6 +61,11 @@ if (caixa) {
       bola.fim = true;
       if (trava) trava.release().catch(() => {});
       if (!falhou) return;
+      // caiu a rede ou a placa engasgou: o que já foi seguido está guardado, então continua dali. Só desiste se não sair do lugar
+      const ate = bola.progresso ? bola.progresso[0] : 0;
+      paradas = ate > longe ? 0 : paradas + 1;
+      longe = Math.max(longe, ate);
+      if (paradas < 2) return setTimeout(() => { bola = null; }, 5000);
       if (horas <= 1) return pedir({qual: "bola_aqui"});       // vídeo curto: o servidor assume sozinho
       $("sem-placa").hidden = false;
       $("sem-placa").querySelector("p").textContent = `Este aparelho não conseguiu seguir a bola. Abra esta página num computador com placa de vídeo, no Chrome ou no Edge, ou deixe o servidor fazer: cerca de ${horas} horas.`;

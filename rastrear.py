@@ -209,6 +209,9 @@ def main():
         sys.exit(SEM_BOLA)
     if not com_modelo:
         rodar(pasta, "bola.py", "clip.mp4")
+    if separar_de_novo(cam):
+        etapa("Separando os pontos")
+        rodar(pasta, "pontos.py")
     etapa("Montando o vídeo")
     quem = a.vencedores or (str(a.vencedor) if a.vencedor else "")
     extras = [f"--vencedores={quem}"] if quem else []
@@ -220,6 +223,16 @@ def main():
     juntar_som(pasta, video)
     previa_fonte(pasta)
     print(f"\nPronto: {cam('vertical.mp4')}")
+
+
+def separar_de_novo(cam):
+    """Os pontos ainda não foram separados, ou a mesa ou a bola mudaram depois? Sem as candidatas do modelo, fica o método antigo."""
+    with open(cam("bola.json")) as f:
+        if not json.load(f).get("candidatas"):
+            if os.path.exists(cam("pontos.json")):
+                os.remove(cam("pontos.json"))
+            return False
+    return not os.path.isfile(cam("pontos.json")) or os.path.getmtime(cam("pontos.json")) < max(map(os.path.getmtime, (cam("bola.json"), cam("mesa.json"))))
 
 
 def achar_o_resto(a, pasta, cam):

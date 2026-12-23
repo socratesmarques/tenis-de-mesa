@@ -70,6 +70,58 @@ def sequencias(validos, minimo, folga=3):
     return achados
 
 
+def mais_tipico(minis):
+    """Qual miniatura é a mais parecida com a câmera que aparece na maior parte do vídeo."""
+    fundo = np.median(minis[::max(1, len(minis) // 60)], axis=0).astype(np.int16)
+    return max(range(len(minis)), key=lambda i: (np.abs(minis[i] - fundo).max(axis=2) < 30).mean())
+
+
+class Cena:
+    """Uma imagem de referência, com que as outras são comparadas e alinhadas."""
+    def __init__(self, ref):
+        self.h, self.w = ref.shape[:2]
+        self.mini = pequeno(ref).astype(np.int16)
+        reduz = min(1.0, 960 / self.w)
+        self.S = np.diag([reduz, reduz, 1.0])
+        self.Smini = np.diag([64 / self.w, 36 / self.h, 1.0])
+        self.local = threading.local()    # cada núcleo com o seu detector
+        # ignora o que é fixo na TELA (placar embaixo à esquerda, logos no canto)
+        self.mascara = np.full((round(self.h * reduz), round(self.w * reduz)), 255, np.uint8)
+        mh, mw = self.mascara.shape
+        self.mascara[int(0.74 * mh):, :int(0.34 * mw)] = 0
+        self.mascara[:int(0.14 * mh), int(0.78 * mw):] = 0
+        self.k, self.d = self.pontos(ref)
+
+    def pontos(self, q):
+        g = cv2.cvtColor(cv2.resize(q, self.mascara.shape[::-1], interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
+        if not hasattr(self.local, "orb"):
+            self.local.orb, self.local.casar = cv2.ORB_create(2500), cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=True)
+        return self.local.orb.detectAndCompute(g, self.mascara)
+
+    def alinhar(self, q):
+        """Matriz que leva o quadro até a referência, ou None se for outra cena."""
+        k, d = self.pontos(q)
+        par = self.local.casar.match(d, self.d) if d is not None and self.d is not None else []
+        if len(par) < 40:
+            return None
+        a = np.float32([k[x.queryIdx].pt for x in par])
+        b = np.float32([self.k[x.trainIdx].pt for x in par])
+        H, dentro = cv2.findHomography(a, b, cv2.RANSAC, 2)
+        if H is None or dentro.sum() < 40:
+            return None
+        H = np.linalg.inv(self.S) @ H @ self.S
+        mini = cv2.warpPerspective(pequeno(q), self.Smini @ H @ np.linalg.inv(self.Smini), (64, 36),
+                                   borderMode=cv2.BORDER_REPLICATE)
+        return H if (np.abs(mini - self.mini).max(axis=2) < 30).mean() >= 0.75 else None
+
+    def levar(self, q, H):
+        """O quadro visto da mesma posição que a referência."""
+        cantos = np.float32([[[0, 0], [self.w, 0], [self.w, self.h], [0, self.h]]])
+        if np.abs(cv2.perspectiveTransform(cantos, H) - cantos).max() > 0.7:
+            return cv2.warpPerspective(q, H, (self.w, self.h), borderMode=cv2.BORDER_REPLICATE)
+        return q
+
+
 def main(entrada, saida):
     cap = cv2.VideoCapture(entrada)
     fps = cap.get(cv2.CAP_PROP_FPS) or 30
@@ -80,48 +132,13 @@ def main(entrada, saida):
     usados = novos if repetidos else list(range(len(minis)))
     fps_real = fps * len(usados) / len(minis)
 
-    # quadro de referência: um típico da câmera que aparece na maior parte do vídeo
-    fundo = np.median(minis[usados[::max(1, len(usados) // 60)]], axis=0).astype(np.int16)
-    ref_i = max(usados, key=lambda i: (np.abs(minis[i] - fundo).max(axis=2) < 30).mean())
+    ref_i = usados[mais_tipico(minis[usados])]
     _, ref = next(quadros(entrada, {ref_i}))
     h, w = ref.shape[:2]
-    ref_mini = minis[ref_i].astype(np.int16)
-    reduz = min(1.0, 960 / w)
-    S = np.diag([reduz, reduz, 1.0])
-    Smini = np.diag([64 / w, 36 / h, 1.0])
-    local = threading.local()             # cada núcleo com o seu detector
-    # ignora o que é fixo na TELA (placar embaixo à esquerda, logos no canto)
-    mascara = np.full((round(h * reduz), round(w * reduz)), 255, np.uint8)
-    mh, mw = mascara.shape
-    mascara[int(0.74 * mh):, :int(0.34 * mw)] = 0
-    mascara[:int(0.14 * mh), int(0.78 * mw):] = 0
-
-    def pontos(q):
-        g = cv2.cvtColor(cv2.resize(q, (mw, mh), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
-        if not hasattr(local, "orb"):
-            local.orb, local.casar = cv2.ORB_create(2500), cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=True)
-        return local.orb.detectAndCompute(g, mascara)
-
-    kr, dr = pontos(ref)
-
-    def alinhamento(q):
-        """Matriz que leva o quadro até a referência, ou None se for outra cena."""
-        k, d = pontos(q)
-        par = local.casar.match(d, dr) if d is not None and dr is not None else []
-        if len(par) < 40:
-            return None
-        a = np.float32([k[x.queryIdx].pt for x in par])
-        b = np.float32([kr[x.trainIdx].pt for x in par])
-        H, dentro = cv2.findHomography(a, b, cv2.RANSAC, 2)
-        if H is None or dentro.sum() < 40:
-            return None
-        H = np.linalg.inv(S) @ H @ S
-        mini = cv2.warpPerspective(pequeno(q), Smini @ H @ np.linalg.inv(Smini), (64, 36),
-                                   borderMode=cv2.BORDER_REPLICATE)
-        return H if (np.abs(mini - ref_mini).max(axis=2) < 30).mean() >= 0.75 else None
+    cena = Cena(ref)
 
     matrizes = {}
-    for n, (i, m) in enumerate(em_paralelo(lambda x: (x[0], alinhamento(x[1])), quadros(entrada, set(usados)))):
+    for n, (i, m) in enumerate(em_paralelo(lambda x: (x[0], cena.alinhar(x[1])), quadros(entrada, set(usados)))):
         matrizes[i] = m
         if n % 30 == 0:
             print(f"progresso {n}/{2 * len(usados)}", flush=True)       # a outra metade é a gravação
@@ -133,15 +150,12 @@ def main(entrada, saida):
     for ini, fim in trechos:
         cortes.append(len(escolhidos))
         escolhidos += usados[ini:fim]
-    cantos = np.float32([[[0, 0], [w, 0], [w, h], [0, h]]])
     out = cv2.VideoWriter(saida, cv2.VideoWriter_fourcc(*"mp4v"), fps_real, (w, h))
     for n, (i, q) in enumerate(quadros(entrada, set(escolhidos))):
         if n % 30 == 0:
             print(f"progresso {len(usados) + n}/{2 * len(usados)}", flush=True)
         H = matrizes[i] if matrizes[i] is not None else H
-        if np.abs(cv2.perspectiveTransform(cantos, H) - cantos).max() > 0.7:
-            q = cv2.warpPerspective(q, H, (w, h), borderMode=cv2.BORDER_REPLICATE)
-        out.write(q)
+        out.write(cena.levar(q, H))
     out.release()
     inteiro = not repetidos and len(trechos) == 1
     with open(os.path.splitext(saida)[0] + ".json", "w") as f:

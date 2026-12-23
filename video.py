@@ -154,9 +154,25 @@ def sacador(inicial, primeiro, vencedores, lados):
     return lados[(abriu + vez(sum(pontos.values()))) % 2]
 
 
+def pontos_achados(lados):
+    """O que o pontos.py achou, nos nomes de lado usados aqui: (posições da bola, pontos, onde cada quique caiu
+    em metros, quem fez cada ponto)."""
+    with open("pontos.json") as fh:
+        p = json.load(fh)
+    lista, vencedores = p["pontos"], []
+    if os.path.isfile("pontos_meus.json") and os.path.getmtime("pontos_meus.json") >= os.path.getmtime("pontos.json"):
+        with open("pontos_meus.json") as fh:   # a pessoa conferiu: tirou o que não era ponto, marcou os que faltavam
+            lista = json.load(fh)["pontos"]
+        vencedores = [r["vencedor"] for r in lista]
+    onde = {q["quadro"]: (q["x"], q["y"]) for r in p["pontos"] for q in r["quiques"] if q["x"] is not None}
+    return ({int(k): v for k, v in p["posicoes"].items()},
+            [{"ini": r["ini"], "fim": r["fim"], "batidas": [[f, lados[l]] for f, l in r["batidas"]],
+              "quiques": [q if isinstance(q, int) else q["quadro"] for q in r["quiques"]]} for r in lista], onde, vencedores)
+
+
 def estatisticas(ralis, fora, vencedores, saques, lugar, pos, lados):
     """Números de cada jogador, só com os pontos que entram no vídeo. `lugar` diz onde a bola
-    quicou: (distância da rede, de 0 a 1; lado em que caiu)."""
+    quicou: (distância da rede, de 0 a 1; lado em que caiu). `pos`: os quiques de lugar conhecido."""
     e = {l: {"pontos": 0, "golpes": 0, "curtas": 0, "medias": 0, "longas": 0, "saques": 0, "saques_ganhos": 0}
          for l in lados}
     for n, r in enumerate(ralis):
@@ -295,8 +311,13 @@ def main():
     if os.path.isfile("clip.json"):
         with open("clip.json") as fh:
             cortes = json.load(fh).get("cortes", [])
+    achados, onde = [], {}
+    if os.path.isfile("pontos.json"):          # a bola já escolhida e os pontos separados pela regra do jogo
+        pos, achados, onde, donos = pontos_achados(LADOS)
+        if any(donos) and not any(vencedores):
+            vencedores, tem_placar = donos, True
     marcados = ralis_marcados(a.trechos, pos, mesa, fps, total)
-    ralis = marcados or separar_ralis(pos, mesa, fps, cortes)
+    ralis = marcados or achados or separar_ralis(pos, mesa, fps, cortes)
     if not marcados and len(ralis) == 1 and (P.get("batidas") or P.get("quiques")):     # correção manual
         ralis[0]["batidas"] = P.get("batidas") or ralis[0]["batidas"]
         ralis[0]["quiques"] = P.get("quiques") or ralis[0]["quiques"]
@@ -315,15 +336,16 @@ def main():
     # ponto fora do vídeo e sem dono costuma ser alarme falso: não conta na troca de saque
     valem = lambda ate: [v for n, v in enumerate(vencedores[:ate]) if v or n not in fora]
     saques = [sacador(pontos0, P.get("saca"), valem(n), LADOS) for n in range(len(ralis) + 1)]
-    todos_quiques = [q for r in dentro for q in r["quiques"] if q in pos]
+    for q in {q for r in ralis for q in r["quiques"] if q in pos} - set(onde):
+        onde[q] = tuple(map(float, cv2.perspectiveTransform(np.float32([[pos[q]]]), Hm)[0][0]))
+    todos_quiques = [q for r in dentro for q in r["quiques"] if q in onde]
     base = Image.new("RGB", (W, H), PISO)
     def lugar_quique(q):
-        c, l = cv2.perspectiveTransform(np.float32([[pos[q]]]), Hm)[0][0]
-        c, l = float(np.clip(c / 2.74, 0, 1)), float(np.clip(l / 1.525, 0, 1))
+        c, l = float(np.clip(onde[q][0] / 2.74, 0, 1)), float(np.clip(onde[q][1] / 1.525, 0, 1))
         return ((l, 1 - c) if fim_vista else (c, 1 - l)), LADOS[0] if c < 0.5 else LADOS[1]
 
     def fundura(q):
-        c = float(cv2.perspectiveTransform(np.float32([[pos[q]]]), Hm)[0][0][0]) / 2.74
+        c = onde[q][0] / 2.74
         return min(1.0, abs(c - 0.5) * 2), LADOS[0] if c < 0.5 else LADOS[1]
 
     def placar(d, regiao, pontos, sets, saca=None):
@@ -419,7 +441,7 @@ def main():
             tempo = max(0, min(f, rali["fim"]) - rali["ini"]) / fps if varios else f / fps
             contagens(d, l_numeros, [("golpes", str(sum(b[0] <= f for b in batidas))),
                                      ("quiques", str(sum(m <= f for m in quiques))), ("segundos", f"{tempo:.1f}".replace(".", ","))])
-        mesinha(d, l_mesa, f, [m for m in quiques if m <= f and m in pos])
+        mesinha(d, l_mesa, f, [m for m in quiques if m <= f and m in onde])
         for lado, regiao in zip(LADOS, cartoes or []):
             x, y, larg, alto = regiao
             meus = str(sum(b[0] <= f and b[1] == lado for b in batidas))
@@ -486,14 +508,14 @@ def main():
     for _ in range(int(fps * 3)):
         saida.write(fim)
     saida.release()
-    numeros = estatisticas(ralis, fora, vencedores, saques, fundura, pos, LADOS)
+    numeros = estatisticas(ralis, fora, vencedores, saques, fundura, onde, LADOS)
     planilha("estatisticas.csv", numeros, nomes, ralis, fora, vencedores, saques, fps)
     no_video = {n: round((min(fim, total - 1) - ini + 1) / fps, 2) for ini, fim, n in faixas}
     with open("resumo.json", "w", encoding="utf-8") as fh:
         resumo = [{"de": round(r["ini"] / fps, 2), "ate": round(r["fim"] / fps, 2), "inicio": inicios.get(n), "no_video": no_video.get(n), "entra": n not in fora, "golpes": len(r["batidas"]),
                    "quiques": len(r["quiques"]), "duracao": round((r["fim"] - r["ini"]) / fps, 1)}
                   for n, r in enumerate(ralis)]
-        json.dump({"trechos": [[ini, fim] for ini, fim, _ in faixas], "fps": fps, "manual": bool(marcados), "formato": formato, "ralis": resumo, "nomes": [nomes[l] for l in LADOS], "vencedores": vencedores,
+        json.dump({"trechos": [[ini, fim] for ini, fim, _ in faixas], "fps": fps, "recorte": [x0, y0, lr, ar], "manual": bool(marcados), "formato": formato, "ralis": resumo, "nomes": [nomes[l] for l in LADOS], "vencedores": vencedores,
                    "estatisticas": [{"nome": nomes[l], **numeros[l]} for l in LADOS],
                    "inteiro": escritos == f}, fh, ensure_ascii=False)
     print(f"vertical.mp4 pronto ({len(dentro)} ponto(s), {escritos} quadros + resumo).")

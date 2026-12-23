@@ -135,6 +135,7 @@ if NO_SITE:
 # vídeos
 LIMITE_VIDEO = int(os.environ.get("RALI_LIMITE_GB", 12)) << 30
 FOLGA_DISCO = 5 << 30                                           # nunca deixa o disco com menos que isto
+DIAS_DO_ORIGINAL = 30                                            # depois disso ficam só os recortes e os números
 PEDACO = 8 << 20                                                # o envio vai em pedaços e retoma de onde parou
 
 LOGGING = {

@@ -1,0 +1,5 @@
+{# cada quadrado é um ponto: acima da rede os meus, abaixo os do adversário. Cheio: conferido. Só o contorno: palpite. #}
+{% for s in sets %}<div class="set-em-pontos">
+  <p><b>Set {{ s.numero }}</b> <span class="marcado">{{ s.meus }} a {{ s.dele }}</span>{% if s.sem %} e {{ s.sem }} sem dono{% endif %}{% if s.aviso %}. {{ s.aviso }}{% endif %}</p>
+  <div class="pontinhos" style="--n:{{ s.pontos|length }}">{% for p in s.pontos %}<a href="{% url 'conferir_pontos' video.pk %}?ponto={{ p.id }}" data-id="{{ p.id }}" class="{% if p.ganhou is None %}sem-dono{% elif p.ganhou %}de-mim{% else %}de-outro{% endif %}{% if p.conferido %} conferido{% endif %}" aria-label="Ponto {{ p.numero }}: {{ p.frase }}{% if not p.conferido %}, sem conferir{% endif %}"><i></i></a>{% endfor %}</div>
+</div>{% endfor %}

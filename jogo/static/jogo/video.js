@@ -18,6 +18,30 @@ for (const f of document.querySelectorAll("form[data-acao]")) f.onsubmit = async
   if (await pedir({...Object.fromEntries(new FormData(f)), qual: f.dataset.acao})) location.href = location.pathname;
 };
 
+// marcar um ponto que a análise não achou
+const inteiro = $("inteiro"), marca = {};
+if (inteiro) {
+  const hora = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`, guardar = $("guardar-ponto");
+  const marcar = (qual, botao, texto) => { marca[qual] = inteiro.currentTime; botao.textContent = `${texto} em ${hora(inteiro.currentTime)}`; guardar.disabled = !(marca.fim > marca.ini); };
+  $("marca-ini").onclick = () => marcar("ini", $("marca-ini"), "Começa");
+  $("marca-fim").onclick = () => { inteiro.pause(); marcar("fim", $("marca-fim"), "Acaba"); };
+  guardar.onclick = async () => {
+    guardar.disabled = true;
+    guardar.textContent = "Recortando o ponto";
+    const dados = new FormData();
+    dados.set("ini", marca.ini);
+    dados.set("fim", marca.fim);
+    try {
+      const r = await fetch(guardar.dataset.novo, {method: "POST", headers: cabecalhos, body: dados}), t = await r.json();
+      if (r.ok) return void (location.href = t.ir);
+      $("problema").textContent = t.erro;
+    } catch { $("problema").textContent = "Não consegui guardar. Confira a conexão e tente de novo."; }
+    $("problema").hidden = false;
+    guardar.disabled = false;
+    guardar.textContent = "Guardar este ponto";
+  };
+}
+
 if (caixa) {
   const id = caixa.dataset.id;
   let bola = null, trava = null, situacao = null, ritmo = {};

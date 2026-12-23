@@ -1,0 +1,247 @@
+"""As telas da conta, do perfil, das partidas e dos adversários.
+Regra de todas: a busca sempre começa pelo que é da pessoa (dono=request.user). O que é de outro dá 404."""
+from allauth.account.decorators import reauthentication_required
+from django.conf import settings
+from django.contrib import messages
+from django.contrib.auth import logout
+from django.contrib.auth.decorators import login_required, user_passes_test
+from django.db.models import Count, Prefetch
+from django.http import Http404
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
+
+from . import arquivos, copia
+from .formularios import FormAdversario, FormConvite, FormPartida, FormPerfil, FormVinculo
+from .models import Adversario, Conta, Convite, Partida, Video, Vinculo
+
+
+def apresentacao(request):
+    if request.user.is_authenticated:
+        return redirect("partidas")
+    return render(request, "jogo/apresentacao.html", {"primeira_conta": not Conta.objects.exists()})
+
+
+def privacidade(request):
+    return render(request, "jogo/privacidade.html", {"copias": copia.GUARDAR})
+
+
+# convites
+
+def usar_convite(request, codigo):
+    if request.user.is_authenticated:
+        return redirect("partidas")
+    convite = Convite.objects.filter(codigo=codigo).first()
+    if not convite or not convite.vale:
+        return render(request, "jogo/convite_vencido.html", status=404)
+    request.session["convite"] = codigo
+    return redirect("account_signup")
+
+
+@login_required
+@user_passes_test(lambda conta: conta.is_staff, login_url="partidas", redirect_field_name=None)
+def convites(request):
+    form = FormConvite(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        form.instance.criado_por = request.user
+        form.save()
+        return redirect("convites")
+    meus = [(c, request.build_absolute_uri(f"/convite/{c.codigo}/")) for c in request.user.convites.order_by("-criado")]
+    return render(request, "jogo/convites.html", {
+        "form": form, "convites": meus, "so_aqui": request.get_host().split(":")[0] in ("127.0.0.1", "localhost")})
+
+
+# perfil
+
+@login_required
+def perfil(request):
+    meu = request.user.perfil
+    form = FormPerfil(request.POST or None, request.FILES or None, instance=meu)
+    if request.method == "POST" and form.is_valid():
+        try:
+            if form.cleaned_data["arquivo_foto"]:
+                arquivos.guardar_foto(meu, form.cleaned_data["arquivo_foto"])
+            form.save()
+            messages.success(request, "Perfil salvo.")
+            return redirect("perfil")
+        except ValueError as e:
+            form.add_error("arquivo_foto", str(e))
+    pedidos = Vinculo.objects.filter(email__iexact=request.user.email, situacao="pendente").select_related("adversario__dono__perfil")
+    aceitos = request.user.vinculos.filter(situacao="aceito").select_related("adversario__dono__perfil")
+    return render(request, "jogo/perfil.html", {"form": form, "perfil": meu, "pedidos": pedidos, "aceitos": aceitos})
+
+
+@login_required
+def foto(request, conta):
+    """A própria foto, ou a de quem aceitou ser ligado a um adversário meu."""
+    if conta == request.user.pk:
+        dono = request.user.perfil
+    else:
+        v = get_object_or_404(Vinculo.objects.select_related("para__perfil"), adversario__dono=request.user, para=conta, situacao="aceito")
+        dono = v.para.perfil
+    if not dono.foto:
+        raise Http404
+    return arquivos.enviar(request, settings.FOTOS / dono.foto, "image/jpeg")
+
+
+@login_required
+@reauthentication_required
+def apagar_conta(request):
+    """Some com tudo: perfil, partidas, adversários, vídeos em disco, foto e sessão. Pede a senha de novo."""
+    if request.method == "POST":
+        conta = request.user
+        Video.objects.filter(partida__dono=conta).update(parar=True)
+        logout(request)
+        conta.delete()
+        return render(request, "jogo/conta_apagada.html")
+    return render(request, "jogo/apagar_conta.html", {
+        "partidas": request.user.partidas.count(), "videos": Video.objects.filter(partida__dono=request.user).count()})
+
+
+# partidas
+
+def minhas_partidas(conta):
+    return (Partida.objects.filter(dono=conta).select_related("adversario__vinculo__para__perfil")
+            .prefetch_related("sets", "videos"))
+
+
+def contas_de(partidas):
+    """Vitórias, sets e pontos somados de uma lista de partidas."""
+    soma = {"partidas": 0, "vitorias": 0, "derrotas": 0, "sets_meus": 0, "sets_dele": 0, "pontos_meus": 0, "pontos_dele": 0}
+    for p in partidas:
+        meus, dele = p.placar
+        soma["partidas"] += 1
+        soma["vitorias"] += p.resultado == "vitoria"
+        soma["derrotas"] += p.resultado == "derrota"
+        soma["sets_meus"] += meus
+        soma["sets_dele"] += dele
+        soma["pontos_meus"] += sum(s.meus for s in p.sets.all())
+        soma["pontos_dele"] += sum(s.dele for s in p.sets.all())
+    return soma
+
+
+@login_required
+def partidas(request):
+    lista = list(minhas_partidas(request.user))
+    pendentes = [v for p in lista for v in p.videos.all() if v.situacao not in ("pronto",)]
+    return render(request, "jogo/partidas.html", {"partidas": lista, "contas": contas_de(lista), "pendentes": pendentes})
+
+
+@login_required
+def editar_partida(request, pk=None):
+    atual = get_object_or_404(Partida, pk=pk, dono=request.user) if pk else None
+    form = FormPartida(request.POST or None, instance=atual, dono=request.user,
+                       initial={} if atual else {"adversario_nome": request.GET.get("contra", "")[:40]})
+    if request.method == "POST" and form.is_valid():
+        return redirect("partida", form.save().pk)
+    return render(request, "jogo/editar_partida.html", {
+        "form": form, "partida": atual, "conhecidos": Adversario.objects.filter(dono=request.user)})
+
+
+@login_required
+def partida(request, pk):
+    p = get_object_or_404(minhas_partidas(request.user), pk=pk)
+    return render(request, "jogo/partida.html", {
+        "partida": p, "limite": settings.LIMITE_VIDEO, "pedaco": settings.PEDACO, "formatos": Video.FORMATOS})
+
+
+@login_required
+def apagar_partida(request, pk):
+    p = get_object_or_404(Partida, pk=pk, dono=request.user)
+    if request.method == "POST":
+        p.videos.update(parar=True)
+        p.delete()
+        messages.success(request, "Partida apagada.")
+        return redirect("partidas")
+    return render(request, "jogo/confirmar.html", {
+        "titulo": "Apagar esta partida?", "volta": "partida", "volta_pk": p.pk, "botao": "Apagar partida",
+        "texto": f"O placar contra {p.adversario} e os vídeos dela somem de vez. Não dá para desfazer."})
+
+
+@login_required
+def evolucao(request):
+    lista = [p for p in reversed(minhas_partidas(request.user)) if p.sets.all()]
+    linha = []
+    for p in lista:
+        meus, dele = p.placar
+        linha.append({"partida": p, "meus": meus, "dele": dele, "lista_meus": range(meus), "lista_dele": range(dele)})
+    return render(request, "jogo/evolucao.html", {"linha": linha[-24:], "todas": len(lista), "contas": contas_de(lista)})
+
+
+# adversários
+
+@login_required
+def adversarios(request):
+    com_partidas = Prefetch("partidas", Partida.objects.prefetch_related("sets"))
+    lista = (Adversario.objects.filter(dono=request.user).select_related("vinculo__para__perfil")
+             .prefetch_related(com_partidas).annotate(vezes=Count("partidas")).order_by("-vezes", "nome"))
+    return render(request, "jogo/adversarios.html", {"adversarios": [(a, contas_de(a.partidas.all())) for a in lista]})
+
+
+def meu_adversario(request, pk):
+    return get_object_or_404(Adversario.objects.select_related("vinculo__para__perfil"), pk=pk, dono=request.user)
+
+
+@login_required
+def adversario(request, pk):
+    a = meu_adversario(request, pk)
+    form = FormAdversario(request.POST or None, instance=a)
+    if request.method == "POST":
+        if "apagar" in request.POST:
+            if a.partidas.exists():
+                messages.error(request, "Apague antes as partidas contra essa pessoa.")
+                return redirect("adversario", pk)
+            a.delete()
+            return redirect("adversarios")
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Adversário salvo.")
+            return redirect("adversario", pk)
+        a.refresh_from_db()
+    lista = list(minhas_partidas(request.user).filter(adversario=a))
+    return render(request, "jogo/adversario.html", {
+        "adversario": a, "vinculo": getattr(a, "vinculo", None), "form": form, "form_vinculo": FormVinculo(),
+        "partidas": lista, "contas": contas_de(lista)})
+
+
+@login_required
+@require_POST
+def pedir_vinculo(request, pk):
+    a = meu_adversario(request, pk)
+    antigo = getattr(a, "vinculo", None)
+    if "desfazer" in request.POST:
+        if antigo and antigo.situacao != "recusado":       # o "não" dele continua valendo
+            antigo.delete()
+        return redirect("adversario", pk)
+    form = FormVinculo(request.POST)
+    if antigo:
+        messages.error(request, "Já existe um pedido para esse adversário.")
+    elif not form.is_valid():
+        messages.error(request, "Digite um e-mail válido.")
+    elif form.cleaned_data["email"].lower() == request.user.email.lower():
+        messages.error(request, "Esse é o seu e-mail.")
+    else:
+        form.instance.adversario = a
+        form.save()
+        messages.success(request, "Pedido feito. Se essa pessoa tiver conta, ele aparece no perfil dela.")
+    return redirect("adversario", pk)
+
+
+@login_required
+@require_POST
+def responder_vinculo(request, pk):
+    """Quem recebeu o pedido aceita, recusa ou, mais tarde, desfaz."""
+    v = get_object_or_404(Vinculo.objects.exclude(situacao="recusado"), pk=pk, email__iexact=request.user.email)
+    v.para = request.user
+    v.situacao = "aceito" if request.POST.get("resposta") == "aceitar" else "recusado"
+    v.save(update_fields=["para", "situacao"])
+    return redirect("perfil")
+
+
+def nao_achei(request, exception=None):
+    return render(request, "jogo/erro.html", {"titulo": "Essa bola saiu da mesa",
+                                              "texto": "A página não existe ou não é sua."}, status=404)
+
+
+def quebrou(request):
+    return render(request, "jogo/erro.html", {"titulo": "Algo quebrou do nosso lado",
+                                              "texto": "Tente de novo em alguns minutos. O que você já enviou está guardado."}, status=500)

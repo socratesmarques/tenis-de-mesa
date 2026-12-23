@@ -1,0 +1,3 @@
+{% extends "allauth/layouts/base.html" %}
+{% block head_title %}Só com convite{% endblock %}
+{% block content %}<h1>Só com convite, por enquanto</h1><p class="chamada">Para criar uma conta, abra o link que veio no seu convite.</p><a class="botao" href="{% url 'account_login' %}">Já tenho conta</a>{% endblock %}

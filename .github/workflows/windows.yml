@@ -8,7 +8,7 @@ permissions:
 jobs:
   testar:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     env:
       PYTHONUTF8: "1"
     steps:
@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Abrir pelo iniciar.bat e testar de ponta a ponta
+      - name: Abrir pelo iniciar.bat e testar o sistema novo
         shell: pwsh
         run: |
           Start-Process cmd -ArgumentList '/c','iniciar.bat --sem-abrir < NUL > servidor.log 2>&1'
@@ -25,7 +25,19 @@ jobs:
             try { Invoke-WebRequest http://127.0.0.1:8000/ -UseBasicParsing | Out-Null; $ok = $true; break } catch { Start-Sleep 5 }
           }
           if (-not $ok) { Get-Content servidor.log; exit 1 }
-          .venv\Scripts\python teste_placar.py
+          # o primeiro uso baixa e prepara o modelo da bola; os testes esperam para não preparar duas vezes
+          foreach ($i in 1..120) { if (Test-Path bola_navegador.json) { break }; Start-Sleep 5 }
+          if (-not (Test-Path bola_navegador.json)) { Get-Content servidor.log; exit 1 }
+          foreach ($t in 'teste_placar.py', 'teste_mesa.py', 'teste_sistema.py') {
+            .venv\Scripts\python $t
+            if ($LASTEXITCODE -ne 0) { Get-Content servidor.log; exit 1 }
+          }
+          .venv\Scripts\python manage.py test jogo
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          .venv\Scripts\python teste_servidor.py
-          if ($LASTEXITCODE -ne 0) { Get-Content servidor.log; exit 1 }
+      - name: O programa antigo continua funcionando
+        shell: pwsh
+        run: |
+          Start-Process .venv\Scripts\python -ArgumentList 'app.py','--sem-abrir','--porta','8001' -RedirectStandardOutput antigo.log
+          Start-Sleep 5
+          .venv\Scripts\python teste_servidor.py http://127.0.0.1:8001
+          if ($LASTEXITCODE -ne 0) { Get-Content antigo.log; exit 1 }

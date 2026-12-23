@@ -1,0 +1,22 @@
+{% extends "jogo/base.html" %}{% load static %}
+{% block titulo %}{% if partida %}Editar partida{% else %}Nova partida{% endif %}{% endblock %}
+{% block conteudo %}
+<h1>{% if partida %}Editar partida{% else %}Nova partida{% endif %}</h1>
+<form method="post" class="folha" id="form-partida">{% csrf_token %}
+  {{ form.non_field_errors }}
+  {% include "jogo/campo.html" with c=form.adversario_nome ajuda="Só o nome basta. A mão e o estilo dele ficam na página do adversário." %}
+  <datalist id="conhecidos">{% for a in conhecidos %}<option value="{{ a.nome }}">{% endfor %}</datalist>
+  <div class="duas">
+    {% include "jogo/campo.html" with c=form.data %}
+    {% include "jogo/campo.html" with c=form.local opcional=1 %}
+    {% include "jogo/campo.html" with c=form.melhor_de %}
+  </div>
+  <fieldset class="sets"><legend>Placar <i>opcional</i></legend>
+    <div class="grade"><span></span><b class="um">Você</b><b class="dois">Ele ou ela</b>
+    {% for n, meus, dele in form.linhas_de_sets %}<div class="set" data-set="{{ n }}"><span>Set {{ n }}</span>{{ meus }}{{ dele }}{{ meus.errors }}{{ dele.errors }}</div>{% endfor %}</div>
+  </fieldset>
+  <button>{% if partida %}Salvar{% else %}Registrar partida{% endif %}</button>
+  {% if partida %}<a class="botao fraco" href="{% url 'partida' partida.pk %}">Voltar sem salvar</a>{% endif %}
+</form>
+{% endblock %}
+{% block programas %}<script src="{% static 'jogo/geral.js' %}" defer></script>{% endblock %}

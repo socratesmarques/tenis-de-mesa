@@ -1,0 +1,3 @@
+<fieldset><legend>Formato do vídeo pronto</legend><div class="formatos">
+{% for valor, nome in formatos %}<label><input type="radio" name="formato" value="{{ valor }}"{% if valor == atual %} checked{% endif %}><i class="{{ valor }}"></i>{{ nome }}</label>{% endfor %}
+</div></fieldset>

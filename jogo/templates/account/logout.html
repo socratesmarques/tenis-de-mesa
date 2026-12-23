@@ -1,0 +1,4 @@
+{% extends "allauth/layouts/base.html" %}
+{% block head_title %}Sair{% endblock %}
+{% block content %}<h1>Sair da conta?</h1><p class="chamada">Suas partidas ficam guardadas. Vídeos na fila continuam sendo analisados.</p>
+<form method="post" action="{% url 'account_logout' %}">{% csrf_token %}{{ redirect_field }}<button>Sair</button></form><a class="botao fraco" href="{% url 'perfil' %}">Ficar</a>{% endblock %}

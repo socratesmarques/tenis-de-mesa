@@ -1,0 +1,6 @@
+<div class="campo{% if c.errors %} com-erro{% endif %}">
+  <label for="{{ c.id_for_label }}">{{ rotulo|default:c.label }}{% if opcional %} <i>opcional</i>{% endif %}</label>
+  {{ c }}
+  {% if ajuda %}<small id="{{ c.auto_id }}_helptext">{{ ajuda }}</small>{% elif c.help_text and not sem_ajuda %}<small id="{{ c.auto_id }}_helptext">{{ c.help_text }}</small>{% endif %}
+  {{ c.errors }}
+</div>

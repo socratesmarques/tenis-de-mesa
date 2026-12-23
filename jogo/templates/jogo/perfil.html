@@ -1,0 +1,39 @@
+{% extends "jogo/base.html" %}{% load static %}
+{% block titulo %}Perfil{% endblock %}
+{% block conteudo %}
+<div class="eu">
+  {% if perfil.foto %}<img src="{% url 'foto' user.pk %}?v={{ perfil.foto|slice:':8' }}" alt="" width="112" height="112">{% else %}<span class="sem-foto" aria-hidden="true">{{ perfil.nome|first|upper }}</span>{% endif %}
+  <div><h1>{{ perfil.nome }}</h1><p>{{ perfil.get_mao_display }}{% if perfil.estilo %}, {{ perfil.get_estilo_display|lower }}{% endif %}{% if perfil.clube %}, {{ perfil.clube }}{% endif %}</p></div>
+</div>
+{% for v in pedidos %}
+<form method="post" action="{% url 'responder_vinculo' v.pk %}" class="folha pedido">{% csrf_token %}
+  <h2>{{ v.adversario.dono.perfil.nome }} diz que jogou contra você</h2>
+  <p>Se aceitar, vocês passam a ver o nome, a foto, a mão e o estilo um do outro. Partidas e vídeos continuam só de quem registrou.</p>
+  <div class="duas"><button name="resposta" value="aceitar">Aceitar</button><button name="resposta" value="recusar" class="fraco">Não aceitar</button></div>
+</form>
+{% endfor %}
+<form method="post" enctype="multipart/form-data" class="folha">{% csrf_token %}
+  <h2>Seus dados de jogo</h2>
+  <div class="duas">
+    {% include "jogo/campo.html" with c=form.nome %}
+    {% include "jogo/escolha.html" with c=form.mao %}
+    {% include "jogo/campo.html" with c=form.estilo opcional=1 %}
+    {% include "jogo/campo.html" with c=form.empunhadura opcional=1 %}
+    {% include "jogo/campo.html" with c=form.nivel opcional=1 %}
+    {% include "jogo/campo.html" with c=form.clube opcional=1 %}
+  </div>
+  {% include "jogo/campo.html" with c=form.material opcional=1 %}
+  {% include "jogo/campo.html" with c=form.arquivo_foto opcional=1 %}
+  <button>Salvar perfil</button>
+</form>
+{% if aceitos %}<div class="folha"><h2>Ligados a você</h2>
+{% for v in aceitos %}<form method="post" action="{% url 'responder_vinculo' v.pk %}" class="linha">{% csrf_token %}<span>{{ v.adversario.dono.perfil.nome }}</span><button name="resposta" value="recusar" class="fraco">Desligar</button></form>{% endfor %}</div>{% endif %}
+<nav class="folha lista" aria-label="Conta">
+  {% if user.is_staff %}<a href="{% url 'convites' %}">Convidar pessoas</a>{% endif %}
+  <a href="{% url 'account_change_password' %}">Trocar a senha</a>
+  <a href="{% url 'account_email' %}">Trocar o e-mail <small>{{ user.email }}</small></a>
+  <a href="{% url 'privacidade' %}">Como seus dados são usados</a>
+  <a href="{% url 'account_logout' %}">Sair</a>
+  <a href="{% url 'apagar_conta' %}">Apagar a conta</a>
+</nav>
+{% endblock %}

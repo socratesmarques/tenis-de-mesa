@@ -1,0 +1,5 @@
+{% extends "jogo/base.html" %}
+{% block titulo %}{{ titulo }}{% endblock %}
+{% block conteudo %}<section class="estreita"><h1>{{ titulo }}</h1><p class="chamada">{{ texto }}</p>
+<form method="post">{% csrf_token %}<button class="perigo">{{ botao }}</button></form>
+<a class="botao fraco" href="{% url volta volta_pk %}">Voltar sem apagar</a></section>{% endblock %}

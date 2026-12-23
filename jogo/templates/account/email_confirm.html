@@ -1,0 +1,6 @@
+{% extends "allauth/layouts/base.html" %}
+{% block head_title %}Confirmar o e-mail{% endblock %}
+{% block content %}{% if confirmation and can_confirm %}<h1>Confirmar o e-mail</h1><p class="chamada">Você passa a entrar com <b>{{ confirmation.email_address.email }}</b>.</p>
+<form method="post" action="{% url 'account_confirm_email' confirmation.key %}">{% csrf_token %}{{ redirect_field }}<button>Confirmar</button></form>
+{% elif confirmation %}<h1>Este e-mail já é de outra conta</h1><p class="chamada">Entre com ele ou use outro.</p><a class="botao" href="{% url 'account_login' %}">Entrar</a>
+{% else %}<h1>Este link não vale mais</h1><p class="chamada">Ele já foi usado ou venceu.</p><a class="botao" href="{% url 'account_email' %}">Pedir outro link</a>{% endif %}{% endblock %}

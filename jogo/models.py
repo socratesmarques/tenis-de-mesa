@@ -1,0 +1,214 @@
+import secrets
+import uuid
+from datetime import timedelta
+
+from django.conf import settings
+from django.contrib.auth.models import AbstractUser, BaseUserManager
+from django.db import models
+from django.db.models.functions import Lower
+from django.utils import timezone
+
+MAOS = [("D", "Destro"), ("C", "Canhoto")]
+ESTILOS = [("ataque", "Ataque"), ("defesa", "Defesa"), ("all-round", "All-round")]
+VERSAO_PRIVACIDADE = "2026-12-22"      # muda quando o texto da página de privacidade mudar
+
+
+class ContaManager(BaseUserManager):
+    use_in_migrations = True
+
+    def create_user(self, email, password=None, **outros):
+        conta = self.model(email=self.normalize_email(email), **outros)
+        conta.set_password(password)
+        conta.save(using=self._db)
+        return conta
+
+
+class Conta(AbstractUser):
+    """Quem entra no sistema. A primeira conta criada é a dona (is_staff) e é quem faz convites."""
+    username = first_name = last_name = None
+    email = models.EmailField("e-mail", unique=True)
+    USERNAME_FIELD = "email"
+    REQUIRED_FIELDS = []
+    objects = ContaManager()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(Lower("email"), name="email_unico")]
+
+    def __str__(self):
+        return self.email
+
+
+class Perfil(models.Model):
+    conta = models.OneToOneField(Conta, models.CASCADE, related_name="perfil")
+    nome = models.CharField("nome", max_length=40)
+    mao = models.CharField("mão", max_length=1, choices=MAOS)
+    estilo = models.CharField("estilo", max_length=10, choices=ESTILOS, blank=True)
+    empunhadura = models.CharField("empunhadura", max_length=10, blank=True,
+                                   choices=[("classica", "Clássica"), ("caneta", "Caneta")])
+    nivel = models.CharField("nível", max_length=15, blank=True, choices=[
+        ("iniciante", "Iniciante"), ("intermediario", "Intermediário"), ("avancado", "Avançado"), ("federado", "Federado")])
+    clube = models.CharField("clube", max_length=60, blank=True)
+    material = models.CharField("material", max_length=120, blank=True, help_text="Madeira e borrachas que você usa.")
+    foto = models.CharField(max_length=40, blank=True, editable=False)      # nome do arquivo em dados/fotos
+
+    def __str__(self):
+        return self.nome
+
+
+class Consentimento(models.Model):
+    """O que a pessoa aceitou, e quando."""
+    conta = models.ForeignKey(Conta, models.CASCADE, related_name="consentimentos")
+    texto = models.CharField(max_length=40)
+    versao = models.CharField(max_length=20)
+    quando = models.DateTimeField(auto_now_add=True)
+
+
+def novo_codigo():
+    return secrets.token_urlsafe(18)
+
+
+def daqui_a_14_dias():
+    return timezone.now() + timedelta(days=14)
+
+
+class Convite(models.Model):
+    codigo = models.CharField(max_length=40, unique=True, default=novo_codigo, editable=False)
+    para = models.CharField("para quem", max_length=60)
+    criado_por = models.ForeignKey(Conta, models.CASCADE, related_name="convites")
+    criado = models.DateTimeField(auto_now_add=True)
+    expira = models.DateTimeField(default=daqui_a_14_dias)
+    usado_por = models.OneToOneField(Conta, models.SET_NULL, null=True, blank=True, related_name="convite")
+    usado = models.DateTimeField(null=True, blank=True)
+
+    @property
+    def vale(self):
+        return self.usado is None and self.expira > timezone.now()
+
+
+class Adversario(models.Model):
+    dono = models.ForeignKey(Conta, models.CASCADE, related_name="adversarios")
+    nome = models.CharField("nome", max_length=40)
+    mao = models.CharField("mão", max_length=1, choices=MAOS, blank=True)
+    estilo = models.CharField("estilo", max_length=10, choices=ESTILOS, blank=True)
+
+    class Meta:
+        ordering = ["nome"]
+        constraints = [models.UniqueConstraint("dono", Lower("nome"), name="adversario_unico")]
+
+    def __str__(self):
+        return self.nome_atual
+
+    @property
+    def perfil(self):
+        """O perfil dele, só depois que ele aceitou o vínculo."""
+        v = getattr(self, "vinculo", None)
+        return v.para.perfil if v and v.situacao == "aceito" and v.para else None
+
+    @property
+    def nome_atual(self):
+        return self.perfil.nome if self.perfil else self.nome
+
+    @property
+    def mao_atual(self):
+        return self.perfil.get_mao_display() if self.perfil else self.get_mao_display()
+
+    @property
+    def estilo_atual(self):
+        return self.perfil.get_estilo_display() if self.perfil else self.get_estilo_display()
+
+
+class Vinculo(models.Model):
+    """Pedido para ligar um adversário à conta dele. Guardamos só o e-mail digitado: quem pede
+    não fica sabendo se existe conta com ele."""
+    adversario = models.OneToOneField(Adversario, models.CASCADE, related_name="vinculo")
+    email = models.EmailField("e-mail dele")
+    para = models.ForeignKey(Conta, models.CASCADE, null=True, blank=True, related_name="vinculos")
+    situacao = models.CharField(max_length=10, default="pendente",
+                                choices=[("pendente", "Aguardando"), ("aceito", "Aceito"), ("recusado", "Não aceito")])
+    criado = models.DateTimeField(auto_now_add=True)
+
+
+class Partida(models.Model):
+    dono = models.ForeignKey(Conta, models.CASCADE, related_name="partidas")
+    adversario = models.ForeignKey(Adversario, models.RESTRICT, related_name="partidas", verbose_name="adversário")
+    data = models.DateField("data", default=timezone.localdate)
+    local = models.CharField("local ou torneio", max_length=80, blank=True)
+    melhor_de = models.PositiveSmallIntegerField("melhor de", default=5, choices=[(1, "1 set"), (3, "3 sets"), (5, "5 sets"), (7, "7 sets")])
+    criada = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-data", "-criada"]
+
+    @property
+    def placar(self):
+        """(meus sets, sets dele), pelos sets informados."""
+        sets = list(self.sets.all())
+        return sum(s.meus > s.dele for s in sets), sum(s.dele > s.meus for s in sets)
+
+    @property
+    def resultado(self):
+        meus, dele = self.placar
+        falta = self.melhor_de // 2 + 1
+        return "vitoria" if meus >= falta else "derrota" if dele >= falta else ""
+
+
+class SetJogado(models.Model):
+    partida = models.ForeignKey(Partida, models.CASCADE, related_name="sets")
+    numero = models.PositiveSmallIntegerField()
+    meus = models.PositiveSmallIntegerField()
+    dele = models.PositiveSmallIntegerField()
+
+    class Meta:
+        ordering = ["numero"]
+        constraints = [models.UniqueConstraint(fields=["partida", "numero"], name="set_unico")]
+
+
+class Video(models.Model):
+    """Um vídeo da partida e o andamento da análise. Os arquivos ficam em dados/videos/<id>/."""
+    SITUACOES = [
+        ("enviando", "Envio incompleto"), ("olhar", "Procurando a mesa"), ("mesa", "Falta conferir a mesa"),
+        ("fila", "Na fila"), ("rodando", "Analisando"), ("bola", "Seguindo a bola"),
+        ("pronto", "Pronto"), ("erro", "Não deu certo"), ("cancelado", "Cancelado")]
+    FORMATOS = [("vertical", "Vertical 9:16"), ("horizontal", "Horizontal 16:9"),
+                ("transmissao", "Tela cheia 16:9"), ("quadrado", "Quadrado 1:1")]
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    partida = models.ForeignKey(Partida, models.CASCADE, related_name="videos")
+    nome = models.CharField(max_length=120)
+    extensao = models.CharField(max_length=6)
+    tamanho = models.BigIntegerField()
+    recebido = models.BigIntegerField(default=0)
+    criado = models.DateTimeField(auto_now_add=True)
+    situacao = models.CharField(max_length=10, choices=SITUACOES, default="enviando")
+    na_fila_desde = models.DateTimeField(null=True, blank=True)
+    etapa = models.CharField(max_length=80, blank=True)
+    feito = models.IntegerField(default=0)
+    total = models.IntegerField(default=0)
+    aviso = models.TextField(blank=True)
+    parar = models.BooleanField(default=False)              # a pessoa cancelou enquanto rodava
+    bola_aqui = models.BooleanField(default=False)          # o navegador não consegue: o servidor segue a bola
+    pronto_em = models.DateTimeField(null=True, blank=True)
+    # o que a pessoa confirmou sobre a imagem
+    cantos = models.JSONField(null=True, blank=True)        # 4 cantos; os 2 primeiros são uma ponta da mesa
+    mesa_nova = models.BooleanField(default=False)          # os cantos mudaram e ainda não foram usados
+    meu_lado = models.PositiveSmallIntegerField(null=True, blank=True)      # 1 ou 2, quando o vídeo começa (veja lados.py)
+    do_set = models.PositiveSmallIntegerField(default=1)
+    ate_set = models.PositiveSmallIntegerField(default=1)
+    comeca_meus = models.PositiveSmallIntegerField(default=0)
+    comeca_dele = models.PositiveSmallIntegerField(default=0)
+    formato = models.CharField(max_length=12, choices=FORMATOS, default="vertical")
+    resumo = models.JSONField(null=True, blank=True)        # os números que a análise devolveu
+    medidas = models.JSONField(default=dict, blank=True)    # segundos por etapa e disco, para acompanhar o desempenho
+
+    class Meta:
+        ordering = ["do_set", "criado"]
+
+    @property
+    def pasta(self):
+        return settings.VIDEOS / str(self.id)
+
+    @property
+    def original(self):
+        return self.pasta / f"original{self.extensao}"
+
+    def tem(self, arquivo):
+        return (self.pasta / arquivo).is_file()

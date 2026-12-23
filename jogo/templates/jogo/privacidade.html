@@ -1,0 +1,25 @@
+{% extends "jogo/base.html" %}
+{% block titulo %}Seus dados{% endblock %}
+{% block conteudo %}
+<article class="texto">
+<h1>Como seus dados são usados</h1>
+<p class="recado">Rascunho da versão de testes, de 22 de dezembro de 2026. Um advogado precisa revisar este texto antes de o site abrir ao público.</p>
+<h2>O que guardamos</h2>
+<ul>
+  <li>Seu e-mail e sua senha. A senha fica embaralhada: nem quem cuida do sistema consegue ler.</li>
+  <li>O que você escreve no perfil, nas partidas e nos adversários.</li>
+  <li>Os vídeos que você envia e o que a análise tira deles: posição da mesa, da bola e dos jogadores.</li>
+  <li>A data em que você aceitou este texto e disse ter 18 anos ou mais.</li>
+</ul>
+<h2>Para que usamos</h2>
+<p>Só para mostrar a você como foram as suas partidas. Não vendemos dados, não mostramos anúncios e não reconhecemos rostos: quem aponta quem é quem no vídeo é você.</p>
+<h2>Quem vê</h2>
+<p>Só você. Se um adversário aceitar ser ligado à conta dele, vocês passam a ver o nome, a foto, a mão e o estilo um do outro, nada mais. Partidas e vídeos continuam só seus. Quem administra o computador onde o sistema roda tem acesso aos arquivos dele.</p>
+<h2>Outras pessoas no vídeo</h2>
+<p>Avise seu adversário antes de gravar e só envie se ele concordar. Não envie vídeos em que apareçam menores de 18 anos.</p>
+<h2>Por quanto tempo</h2>
+<p>Até você apagar. Cada vídeo, cada partida e a conta inteira têm um botão para isso, e os arquivos somem na hora. As cópias de segurança do banco não têm vídeos, mas ainda guardam o texto até serem trocadas pelas mais novas: ficam as {{ copias }} últimas, uma por dia de uso.</p>
+<h2>Seus direitos</h2>
+<p>Pela Lei Geral de Proteção de Dados você pode ver, corrigir, levar e apagar o que é seu. Ver, corrigir e apagar já estão nas telas. Para receber uma cópia de tudo, fale com quem convidou você: o botão para isso ainda vai ser feito.</p>
+</article>
+{% endblock %}

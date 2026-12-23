@@ -1,0 +1,9 @@
+{% extends "allauth/layouts/base.html" %}
+{% block head_title %}Criar conta{% endblock %}
+{% block content %}<h1>Criar conta</h1><p class="chamada">Só o essencial. O resto do perfil você completa depois, se quiser.</p>
+<form method="post" action="{% url 'account_signup' %}">{% csrf_token %}{{ form.non_field_errors }}{{ redirect_field }}
+{% include "jogo/campo.html" with c=form.nome %}{% include "jogo/escolha.html" with c=form.mao %}
+{% include "jogo/campo.html" with c=form.email rotulo="E-mail" %}{% include "jogo/campo.html" with c=form.password1 ajuda="Pelo menos 8 caracteres, que não sejam só números nem uma senha comum." %}
+<div class="caixa{% if form.maior.errors %} com-erro{% endif %}"><label>{{ form.maior }} {{ form.maior.label }}</label>{{ form.maior.errors }}</div>
+<div class="caixa{% if form.aceite.errors %} com-erro{% endif %}"><label>{{ form.aceite }} {{ form.aceite.label }}</label> <a href="{% url 'privacidade' %}" target="_blank">Ler o texto</a>{{ form.aceite.errors }}</div>
+<button>Criar conta</button></form>{% endblock %}

@@ -1,0 +1,30 @@
+{% extends "jogo/base.html" %}{% load static %}
+{% block titulo %}Contra {{ partida.adversario }}{% endblock %}
+{% block conteudo %}
+<div class="cabeca"><div>
+  <h1>{% if partida.resultado == 'vitoria' %}Vitória sobre {% elif partida.resultado == 'derrota' %}Derrota para {% else %}Contra {% endif %}<a href="{% url 'adversario' partida.adversario_id %}">{{ partida.adversario }}</a></h1>
+  <p class="chamada">{{ partida.data|date:"j \d\e F \d\e Y"|lower }}{% if partida.local %}, {{ partida.local }}{% endif %}. Melhor de {{ partida.get_melhor_de_display }}.</p></div></div>
+{% if partida.sets.all %}{% include "jogo/placar.html" with p=partida grande=1 %}{% else %}<p class="recado">Sem placar. <a href="{% url 'editar_partida' partida.pk %}">Colocar o placar</a></p>{% endif %}
+
+<h2 class="secao">Vídeos desta partida</h2>
+{% for v in partida.videos.all %}
+<div class="fita {{ v.situacao }}">
+  {% if v.situacao != 'enviando' %}<a href="{% url 'video' v.pk %}">{% if v.situacao != 'olhar' and v.situacao != 'erro' %}<img src="{% url 'arquivo_video' v.pk 'jogo' %}" alt="" loading="lazy">{% else %}<i class="quadro" aria-hidden="true"></i>{% endif %}
+    <span><b>{{ v.get_situacao_display }}</b>{% if v.cantos %}{% if v.do_set == v.ate_set %}Set {{ v.do_set }}{% else %}Sets {{ v.do_set }} a {{ v.ate_set }}{% endif %}, {% endif %}{{ v.nome }}</span></a>
+  {% else %}<div class="parado"><i class="quadro" aria-hidden="true"></i><span><b>Envio parado em {% widthratio v.recebido v.tamanho 100 %}%</b>{{ v.nome }}. Escolha o mesmo arquivo de novo para continuar.</span></div>{% endif %}
+  <a class="tirar" href="{% url 'apagar_video' v.pk %}">Apagar</a>
+</div>
+{% endfor %}
+<label id="soltar" data-criar="{% url 'criar_video' partida.pk %}" data-pedaco="{{ pedaco }}" data-limite="{{ limite }}">
+  <span class="convite"><span class="bola" aria-hidden="true"></span><b>{% if partida.videos.all %}Mais um vídeo{% else %}Solte o vídeo aqui{% endif %}</b><small>ou toque para escolher</small></span>
+  <input id="arquivo" type="file" accept="video/*,.mkv,.avi">
+</label>
+<section id="andamento" class="folha" aria-live="polite" hidden>
+  <h2 id="etapa">Enviando</h2><p id="detalhe"></p>
+  <div class="travessia" aria-hidden="true"><span></span></div><progress id="barra" aria-label="Envio do vídeo" max="100" value="0"></progress>
+  <button id="parar" class="fraco">Parar o envio</button>
+</section>
+<p class="nota">Câmera parada, com a mesa inteira aparecendo. Avise quem joga com você antes de gravar.</p>
+<nav class="rodape-acoes" aria-label="Partida"><a class="botao fraco" href="{% url 'editar_partida' partida.pk %}">Editar partida</a><a class="botao fraco" href="{% url 'apagar_partida' partida.pk %}">Apagar partida</a></nav>
+{% endblock %}
+{% block programas %}<script src="{% static 'jogo/envio.js' %}" defer></script>{% endblock %}

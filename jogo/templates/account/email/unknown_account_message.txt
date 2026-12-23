@@ -1,0 +1,4 @@
+{% extends "account/email/base_message.txt" %}
+{% block content %}{% autoescape off %}Alguém pediu uma senha nova para {{ email }}, mas não existe conta com esse e-mail. Se foi você, tente com outro e-mail.
+
+Se não foi, ignore esta mensagem.{% endautoescape %}{% endblock %}

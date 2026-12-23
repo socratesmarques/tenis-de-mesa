@@ -1,0 +1,7 @@
+{% extends "allauth/layouts/base.html" %}
+{% block head_title %}Entrar{% endblock %}
+{% block content %}<h1>Entrar</h1>
+<form method="post" action="{% url 'account_login' %}">{% csrf_token %}{{ form.non_field_errors }}{{ redirect_field }}
+{% include "jogo/campo.html" with c=form.login rotulo="E-mail" %}{% include "jogo/campo.html" with c=form.password sem_ajuda=1 %}
+<button>Entrar</button></form>
+<p class="nota"><a href="{% url 'account_reset_password' %}">Esqueci a senha</a></p>{% endblock %}

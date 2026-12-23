@@ -1,0 +1,190 @@
+"""A fila: uma olhada rápida em cada vídeo que chega e, depois que a pessoa confere a mesa, a análise longa.
+Roda num processo só, separado do site (python manage.py trabalhador)."""
+import json
+import os
+import shutil
+import sqlite3
+import subprocess
+import sys
+import threading
+import time
+
+from django.conf import settings
+from django.db import close_old_connections, connection
+from django.utils import timezone
+
+import navegador
+from app import parar as encerrar
+
+from . import copia
+from .arquivos import varrer
+from .models import Video
+
+# o que só serve durante a análise e pesa no disco
+SOBRAS = ("entrada.mp4", "parcial.mp4", "parcial.json", "bola.h264", "fundo.raw", "bola_info.json", "bola_parcial.json", "mesa_fundo.jpg")
+SITUACAO = {0: "pronto", 3: "mesa", 4: "bola"}
+
+
+def navegador_pronto():
+    """O modelo e a biblioteca que o navegador usa para seguir a bola já estão aqui?"""
+    return all(map(os.path.isfile, [navegador.MODELO, navegador.PROVA,
+                                    *(os.path.join(navegador.ORT, a + ".gz") for a in navegador.ORT_ARQUIVOS)]))
+
+
+def por_na_fila(video, **campos):
+    """Muda só o que foi pedido, para não atropelar o que o outro processo gravou."""
+    campos = {"situacao": "fila", "na_fila_desde": timezone.now(), "parar": False, "aviso": "", "etapa": "",
+              "feito": 0, "total": 0, **campos}
+    Video.objects.filter(pk=video.pk).update(**campos)
+
+
+def comando(video):
+    """Os argumentos do rastrear.py para este vídeo."""
+    cmd = [sys.executable, str(settings.AQUI / "rastrear.py"), str(video.original), f"--pasta={video.pasta}",
+           f"--formato={video.formato}"]
+    if video.cantos and (video.mesa_nova or not video.tem("mesa.json")):
+        cmd += ["--mesa=" + " ".join(f"{x:.1f},{y:.1f}" for x, y in video.cantos), "--pontas", "--quadro-mesa=olhar_mesa.jpg"]
+    if video.do_set == video.ate_set and video.meu_lado:       # com troca de lado no meio, o nome ficaria no jogador errado
+        nomes = [video.partida.dono.perfil.nome, video.partida.adversario.nome_atual]
+        if video.meu_lado == 2:
+            nomes.reverse()
+        cmd += [f"--nome{i}={n}" for i, n in enumerate(nomes, 1)]
+    if navegador_pronto() and not video.bola_aqui:
+        cmd.append("--bola-fora")
+    return cmd
+
+
+def rodar(video, cmd):
+    """Executa e vai gravando o andamento. Devolve (código, últimas linhas, segundos por etapa)."""
+    ambiente = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
+    baixa = {"creationflags": subprocess.BELOW_NORMAL_PRIORITY_CLASS} if os.name == "nt" else {"start_new_session": True}
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=ambiente, cwd=video.pasta,
+                         encoding="utf-8", errors="replace", **baixa)
+    acabou = threading.Event()
+
+    def vigiar():
+        """A pessoa cancelou, ou apagou o vídeo ou a conta: para na hora."""
+        while not acabou.wait(1.5):
+            if Video.objects.filter(pk=video.pk).values_list("parar", flat=True).first() is not False:
+                encerrar(p)
+                break
+        connection.close()
+
+    threading.Thread(target=vigiar, daemon=True).start()
+    linhas, etapas, gravado = [], [], 0.0
+    for linha in p.stdout:
+        linha, mudou = linha.rstrip(), {}
+        if linha.startswith("=== "):
+            etapas.append((linha[4:], time.time()))
+            mudou = {"etapa": linha[4:][:80], "feito": 0, "total": 0}
+        elif linha.startswith("progresso ") and time.time() - gravado > 1:
+            feito, _, total = linha[10:].partition("/")
+            if feito.isdigit() and total.isdigit():
+                mudou = {"feito": int(feito), "total": int(total)}
+        elif linha and not linha.startswith("progresso "):
+            linhas = (linhas + [linha])[-30:]
+        if mudou:
+            Video.objects.filter(pk=video.pk).update(**mudou)
+            gravado = time.time()
+    codigo = p.wait()
+    acabou.set()
+    fins = [t for _, t in etapas[1:]] + [time.time()]
+    return codigo, linhas, {nome: round(fim - ini, 1) for (nome, ini), fim in zip(etapas, fins)}
+
+
+def olhar(video):
+    codigo, linhas, _ = rodar(video, [sys.executable, str(settings.AQUI / "olhar.py"), str(video.original)])
+    ok = codigo == 0 and video.tem("olhar.json")
+    if not ok and Video.objects.filter(pk=video.pk, parar=True).exists():
+        return Video.objects.filter(pk=video.pk).update(situacao="cancelado", parar=False)
+    Video.objects.filter(pk=video.pk).update(
+        situacao="mesa" if ok else "erro", etapa="", feito=0, total=0,
+        aviso="" if ok else "Não consegui ler esse arquivo de vídeo. Ele abre no seu aparelho? Tente enviar em MP4.")
+    if not ok:
+        print("\n".join(linhas), flush=True)
+
+
+def analisar(video):
+    if shutil.disk_usage(settings.VIDEOS).free < settings.FOLGA_DISCO:         # o disco cheio derrubaria o computador inteiro
+        Video.objects.filter(pk=video.pk).update(situacao="erro", aviso=(
+            f"Faltam {settings.FOLGA_DISCO >> 30} GB livres no computador para analisar com segurança. Libere espaço e continue."))
+        return
+    Video.objects.filter(pk=video.pk).update(situacao="rodando", etapa="Começando", feito=0, total=0)
+    codigo, linhas, tempos = rodar(video, comando(video))
+    video = Video.objects.filter(pk=video.pk).first()
+    if video is None:                              # apagado no meio
+        return
+    medidas = dict(video.medidas)
+    for nome, s in tempos.items():
+        medidas[nome] = round(medidas.get(nome, 0) + s, 1)
+    medidas["disco_mb"] = max(medidas.get("disco_mb", 0), round(sum(a.stat().st_size for a in video.pasta.iterdir()) / 2**20))
+    campos = {"medidas": medidas, "etapa": "", "feito": 0, "total": 0, "situacao": SITUACAO.get(codigo, "erro")}
+    if video.parar:
+        campos.update(situacao="cancelado", parar=False)
+    elif codigo in (0, 4):
+        campos["mesa_nova"] = False
+    if campos["situacao"] == "pronto":
+        campos.update(resumo=json.loads((video.pasta / "resumo.json").read_text(encoding="utf-8")), pronto_em=timezone.now())
+        for nome in SOBRAS:
+            (video.pasta / nome).unlink(missing_ok=True)
+    if campos["situacao"] == "erro":
+        campos["aviso"] = "A análise parou no meio. Continue de onde parou ou confira se o vídeo abre no seu aparelho."
+        print("\n".join(linhas), flush=True)
+    Video.objects.filter(pk=video.pk).update(**campos)
+    if campos["situacao"] == "bola":               # a bola pode ter chegado bem na hora de sair: confere depois de gravar
+        video.refresh_from_db()
+        if video.situacao == "bola" and (video.bola_aqui or video.tem("bola.json")):
+            por_na_fila(video)
+
+
+def proximo(situacao):
+    return (Video.objects.filter(situacao=situacao).select_related("partida__dono__perfil", "partida__adversario")
+            .order_by("na_fila_desde").first())
+
+
+def repetir(fim, situacao, fazer, a_parte=None):
+    while not fim.is_set():
+        try:
+            close_old_connections()
+            video = proximo(situacao)
+            if video:
+                fazer(video)
+                continue
+            if a_parte:
+                a_parte()
+        except Exception as e:                     # um vídeo com problema não derruba a fila
+            print(f"Erro na fila ({type(e).__name__}: {e})", flush=True)
+            fim.wait(5)
+        fim.wait(1)
+
+
+def cuidar():
+    """De hora em hora: some com sobras de vídeos apagados e faz a cópia de segurança do dia."""
+    if time.time() - cuidar.ultima > 3600:
+        cuidar.ultima = time.time()
+        varrer()
+        copia.do_dia()
+
+
+cuidar.ultima = 0.0
+
+
+def ficar_sozinho():
+    """Reserva o lugar de trabalhador; None se já houver outro. O Windows e o Linux soltam a reserva se o processo morrer."""
+    trava = sqlite3.connect(settings.DADOS / "trabalhador.trava", timeout=2, isolation_level=None)
+    try:
+        trava.execute("BEGIN EXCLUSIVE")
+        return trava
+    except sqlite3.OperationalError:
+        trava.close()
+        return None
+
+
+def trabalhar(fim):
+    """Duas filas: a olhada rápida não espera a partida inteira de outra pessoa acabar."""
+    Video.objects.filter(situacao="rodando").update(situacao="fila")        # foi interrompido: continua de onde parou
+    rapida = threading.Thread(target=repetir, args=(fim, "olhar", olhar, cuidar), daemon=True)
+    rapida.start()
+    navegador.preparar()                           # só demora na primeira vez, enquanto baixa o modelo
+    repetir(fim, "fila", analisar)
+    rapida.join(5)

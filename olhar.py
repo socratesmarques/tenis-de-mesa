@@ -11,7 +11,7 @@ import numpy as np
 from achar_mesa import LARG, achar_pontas, cruzar, em_volta, encaixe, linha_na_borda, linhas_brancas, montar, procurar
 import ao_vivo
 from estabilizar import Cena, em_paralelo, levar, mais_tipico, pequeno
-from jogadores import escolher
+from jogadores import escolher, so_caixas
 
 MOMENTOS = 24
 SOBRA = 6             # erro máximo, em pixels, para o desenho ter as medidas de uma mesa de verdade
@@ -102,9 +102,7 @@ def main(video):
     nota, cantos = achar(img, [q for _, q in momentos])
     mesa = montar(cantos, (l, a)) if cantos is not None else None
 
-    from ultralytics import YOLO
-    modelo = YOLO(os.path.join(os.path.dirname(os.path.abspath(__file__)), "yolo11n-seg.pt"))
-    melhor = None
+    modelo, melhor = so_caixas(), None
     for t, q in momentos[:8]:                          # do começo, antes de trocarem de lado, até achar os dois jogadores
         caixas = pessoas(q, modelo) if mesa else []
         dois = [caixas[k] for k in escolher(caixas, mesa["pontos"], mesa.get("vista") == "fundo").values()] if mesa else []

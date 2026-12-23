@@ -22,12 +22,22 @@ def quadros(caminho, quais=None):
         i += 1
 
 
+def adiantar(itens, quantos=8):
+    """Os mesmos itens, na mesma ordem, buscados com antecedência: enquanto um quadro é gravado, os próximos já vão sendo abertos."""
+    itens, fim = iter(itens), object()
+    with ThreadPoolExecutor(1) as um:                  # um só: quem lê o vídeo não pode ser chamado por dois ao mesmo tempo
+        espera = deque(um.submit(next, itens, fim) for _ in range(quantos))
+        while (item := espera.popleft().result()) is not fim:
+            espera.append(um.submit(next, itens, fim))
+            yield item
+
+
 def em_paralelo(funcao, itens):
     """Como map(), usando todos os núcleos, na ordem e com poucos quadros na memória."""
     nucleos = os.cpu_count() or 4
     with ThreadPoolExecutor(nucleos) as grupo:
         espera = deque()
-        for item in itens:
+        for item in adiantar(itens):
             espera.append(grupo.submit(funcao, item))
             if len(espera) > nucleos * 2:
                 yield espera.popleft().result()

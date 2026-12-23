@@ -18,7 +18,7 @@ import numpy as np
 import estabilizar
 import video
 from apoio_teste import VERDADE, video as video_artificial
-from estabilizar import FIRME, Tripe
+from estabilizar import FIRME, Tripe, adiantar, em_paralelo
 from achar_mesa import montar as montar_mesa
 
 AQUI = Path(__file__).resolve().parent
@@ -151,6 +151,52 @@ video.main()"""
         r = subprocess.run([sys.executable, "-c", codigo, str(AQUI), "clip.mp4", "--formato=quadrado", *([f"--pedaco={k}/3"] if k else []), f"desenhos{k}.txt"], capture_output=True, text=True, encoding="utf-8", errors="replace")
         self.assertEqual(r.returncode, 0, r.stderr[-1500:])
         return Path(f"desenhos{k}.txt").read_text().split()
+
+
+class Gravacao(NaPasta):
+    def test_a_cor_que_entra_e_a_que_sai(self):
+        """Cores chapadas, com o preto, o branco e o dourado da marca: depois de gravar e ler, têm de voltar iguais."""
+        cores = [(0, 0, 0), (255, 255, 255), (255, 176, 0), (17, 27, 52), (200, 30, 40), (40, 160, 90)]
+        tela = np.zeros((64, 64 * len(cores), 3), np.uint8)
+        for k, c in enumerate(cores):
+            tela[:, 64 * k:64 * (k + 1)] = c
+        saida = video.Gravador("cor.mp4", 30, tela.shape[1], tela.shape[0])
+        for _ in range(8):
+            saida.write(tela)
+        saida.release()
+        from rastrear import ffmpeg
+        cru = subprocess.run([ffmpeg(), "-v", "error", "-i", "cor.mp4", "-frames:v", "1", "-vf", "scale=in_color_matrix=bt709", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"], stdout=subprocess.PIPE, check=True).stdout
+        lido = np.frombuffer(cru, np.uint8).reshape(tela.shape).astype(int)
+        for k, c in enumerate(cores):
+            self.assertLess(np.abs(lido[32, 64 * k + 32] - c).max(), 5, c)
+
+
+class Adiantado(unittest.TestCase):
+    def test_mesma_ordem_e_o_erro_aparece(self):
+        self.assertEqual(list(adiantar(range(50))), list(range(50)))
+        self.assertEqual(list(adiantar([])), [])
+        self.assertEqual(list(em_paralelo(lambda x: x * x, range(50))), [x * x for x in range(50)])
+
+        def quebra():
+            yield 1
+            raise OSError("vídeo cortado")
+        com_defeito = adiantar(quebra())
+        self.assertEqual(next(com_defeito), 1)
+        self.assertRaises(OSError, next, com_defeito)
+
+
+class SoAsCaixas(unittest.TestCase):
+    def test_sem_a_silhueta_as_caixas_sao_as_mesmas(self):
+        import ultralytics
+        from jogadores import so_caixas
+        from ultralytics import YOLO
+        fotos = [cv2.imread(str(f)) for f in sorted((Path(ultralytics.__file__).parent / "assets").glob("*.jpg"))]
+        self.assertTrue(fotos)
+        com, sem = YOLO(str(AQUI / "yolo11n-seg.pt")), so_caixas()
+        for foto in fotos:
+            a, b = (m(foto, classes=[0], verbose=False)[0].boxes.data.numpy() for m in (com, sem))
+            self.assertGreater(len(a), 0)
+            np.testing.assert_array_equal(a, b)
 
 
 class ModeloEnxuto(NaPasta):

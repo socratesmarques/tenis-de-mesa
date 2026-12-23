@@ -40,14 +40,14 @@ def recortar(ponto):
             som = ["-ss", f"{de_som:.3f}", "-t", f"{dura:.3f}", "-i", str(video.original), "-map", "0:v", "-map", "1:a?", "-c:a", "aac", "-b:a", "96k"]
         except (OSError, ValueError, KeyError):
             pass
-    base = [exe, "-v", "error", "-y", "-nostdin"]
-    ok = subprocess.run([*base, "-ss", f"{de:.3f}", "-t", f"{dura:.3f}", "-i", str(pasta / "clip.mp4"), *som, "-vf", filtro, "-c:v", "libx264",
-                         "-preset", "veryfast", "-crf", "25", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(parte)]).returncode == 0
+    # o clipe e a capa, tirada do meio dele, saem juntos: abrir o ffmpeg demora quase tanto quanto cortar um ponto
+    ok = subprocess.run([exe, "-v", "error", "-y", "-nostdin", "-ss", f"{de:.3f}", "-t", f"{dura:.3f}", "-i", str(pasta / "clip.mp4"), *(som or ["-map", "0:v"]),
+                         "-vf", filtro, "-c:v", "libx264", "-preset", "veryfast", "-crf", "25", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(parte),
+                         "-map", "0:v", "-ss", f"{dura / 2:.3f}", "-frames:v", "1", "-vf", f"{filtro},scale=480:-2", "-q:v", "5", "-update", "1", str(ponto.capa)]).returncode == 0
     if not ok:
         parte.unlink(missing_ok=True)
         return False
     parte.replace(ponto.clipe)
-    subprocess.run([*base, "-ss", f"{dura / 2:.3f}", "-i", str(ponto.clipe), "-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "5", str(ponto.capa)])
     return True
 
 

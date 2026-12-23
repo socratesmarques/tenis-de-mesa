@@ -10,7 +10,7 @@ import cv2
 import numpy as np
 from achar_mesa import LARG, achar_pontas, cruzar, em_volta, encaixe, linha_na_borda, linhas_brancas, montar, procurar
 from estabilizar import Cena, em_paralelo, mais_tipico, pequeno
-from jogadores import escolher, escolher_fundo
+from jogadores import escolher
 
 MOMENTOS = 24
 SOBRA = 6             # erro máximo, em pixels, para o desenho ter as medidas de uma mesa de verdade
@@ -102,11 +102,10 @@ def main(video):
 
     from ultralytics import YOLO
     modelo = YOLO(os.path.join(os.path.dirname(os.path.abspath(__file__)), "yolo11n-seg.pt"))
-    separar = escolher_fundo if mesa and mesa.get("vista") == "fundo" else escolher
     melhor = None
     for t, q in momentos[:8]:                          # do começo, antes de trocarem de lado, até achar os dois jogadores
         caixas = pessoas(q, modelo) if mesa else []
-        dois = [caixas[k] for k in separar(caixas, mesa["pontos"]).values()] if mesa else []
+        dois = [caixas[k] for k in escolher(caixas, mesa["pontos"], mesa.get("vista") == "fundo").values()] if mesa else []
         if melhor is None or len(dois) > len(melhor[1]):
             melhor = q, dois, t
         if len(dois) == 2 or not mesa:

@@ -21,9 +21,17 @@
   <form data-acao="refazer"><button>Analisar de novo</button></form></section>
 {% elif not antiga %}<p class="recado">Não achei pontos neste vídeo. Confira se a mesa está certa: tudo é medido a partir dela.</p>{% endif %}
 <div class="resultado {{ video.formato }}">
-  <div class="assistir"><video src="{% url 'arquivo_video' video.pk 'pronto' %}?v={{ video.pronto_em|date:'U' }}" controls playsinline preload="metadata"></video>
-    <a class="botao" href="{% url 'arquivo_video' video.pk 'pronto' %}?baixar=1">Baixar o vídeo</a></div>
+  <div class="assistir"><video src="{% url 'arquivo_video' video.pk 'pronto' %}?v={{ video.pronto_em|date:'U' }}"{% if capa %} poster="{% url 'arquivo_video' video.pk 'capa' %}?v={{ video.pronto_em|date:'U' }}"{% endif %} controls playsinline preload="metadata"></video>
+    {% if pontos and not faltam and not video.resumo.placar and not video.original_apagado %}<form class="recado" data-acao="formato"><input type="hidden" name="formato" value="{{ video.formato }}">
+      <p>Este vídeo foi feito antes de você conferir os pontos.</p><button>Refazer com o placar</button></form>{% elif faltam and not video.original_apagado %}<p class="nota">Quando todos os pontos estiverem conferidos, dá para refazer este vídeo com o placar.</p>{% endif %}
+    <a class="botao" href="{% url 'arquivo_video' video.pk 'pronto' %}?baixar=1">Baixar o vídeo</a>
+    <button type="button" class="fraco" data-compartilhar="{% url 'arquivo_video' video.pk 'pronto' %}" data-nome="raio-x-do-rali.mp4" hidden>Compartilhar o vídeo</button></div>
   <div>
+    {% if imagem %}<div class="folha lembranca"><h2>Uma imagem para mandar</h2>
+      <a href="{% url 'arquivo_video' video.pk 'resumo' %}?v={{ video.pronto_em|date:'U' }}"><img src="{% url 'arquivo_video' video.pk 'resumo' %}?v={{ video.pronto_em|date:'U' }}" alt="Resumo com os nomes, os números e o mapa de onde a bola quicou" loading="lazy"></a>
+      <p class="nota">Só você vê esta página. A imagem e o vídeo levam o nome de {{ partida.adversario }}: combine antes de mandar para alguém.</p>
+      <button type="button" data-compartilhar="{% url 'arquivo_video' video.pk 'resumo' %}" data-nome="raio-x-do-rali.png" hidden>Compartilhar a imagem</button>
+      <a class="botao fraco" href="{% url 'arquivo_video' video.pk 'resumo' %}?baixar=1">Baixar a imagem</a></div>{% endif %}
     {% if video.resumo.estatisticas %}<div class="folha"><h2>O que a imagem mostra</h2>
       <p class="recado">Contagem automática, sem conferência. A bola pode ter sumido atrás de alguém ou se confundido com a de outra mesa.</p>
       <table class="contas"><tr><td></td>{% for e in video.resumo.estatisticas %}<th scope="col" class="{% cycle 'um' 'dois' %}">{{ e.nome }}</th>{% endfor %}</tr>
@@ -48,9 +56,10 @@
 {% if video.cantos %}<a class="botao fraco" href="?mesa=1">Conferir a mesa de novo</a>{% endif %}
 <a class="botao fraco" href="{% url 'apagar_video' video.pk %}">Apagar o vídeo</a></section>
 {% else %}
-<section id="andamento" class="folha" data-estado="{% url 'estado_video' video.pk %}" data-id="{{ video.pk }}" data-obra="{% url 'bola_js' %}">
+<section id="andamento" class="andamento" data-estado="{% url 'estado_video' video.pk %}" data-id="{{ video.pk }}" data-obra="{% url 'bola_js' %}">
   <div aria-live="polite"><h2 id="etapa">{{ video.get_situacao_display }}</h2></div><p id="detalhe">Um instante.</p>
   <div class="travessia sem" aria-hidden="true"><span></span></div><progress id="barra" aria-label="Andamento da análise"></progress>
+  <ol class="etapas" id="passos" hidden><li>Preparar o vídeo</li><li>Seguir a bola</li><li>Analisar o jogo</li><li>Separar os pontos</li><li>Montar o vídeo</li><li>Recortar cada ponto</li></ol>
   <div id="sem-placa" hidden><p class="recado"></p><button type="button" id="servidor">Deixar o servidor fazer</button></div>
   <button type="button" class="fraco" id="cancelar">Cancelar</button>
 </section>
@@ -59,4 +68,4 @@
 <p class="recado ruim" id="problema" role="alert" hidden></p>
 <div id="dados" data-acao="{% url 'acao_video' video.pk %}" hidden></div>
 {% endblock %}
-{% block programas %}<script src="{% static 'jogo/video.js' %}" defer></script>{% endblock %}
+{% block programas %}<script src="{% static 'jogo/travessia.js' %}" defer></script><script src="{% static 'jogo/video.js' %}" defer></script>{% endblock %}

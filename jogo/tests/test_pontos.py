@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from django.utils import timezone
 
-from jogo import contagem, recortes
+from jogo import contagem, recortes, trabalho
 from jogo.models import Ponto, SetJogado, Video
 
 from .apoio import Caso
@@ -145,3 +145,45 @@ class PrazoDoOriginal(ComPontos):
         Video.objects.filter(pk=self.filme.pk).update(criado=timezone.now() - timedelta(days=90))
         recortes.apagar_originais()
         self.assertTrue(self.filme.original.exists())
+
+
+class PlacarDoVideo(ComPontos):
+    """O que o site manda para o video.py: com um palpite no meio, nada de placar; com tudo conferido, o de cada ponto."""
+
+    def filmar(self, quantos, ganhei, **campos):
+        Video.objects.filter(pk=self.filme.pk).update(resumo={"fps": 30}, **campos)
+        self.filme.refresh_from_db()
+        for p, g in zip(self.analisar([achado(n, saca=n // 2 % 2) for n in range(quantos)]), ganhei):
+            Ponto.objects.filter(pk=p.pk).update(ganhei=g)
+        contagem.recontar(self.filme)
+        cmd = trabalho.comando(Video.objects.get(pk=self.filme.pk))
+        return cmd, json.loads((self.filme.pasta / "pontos_meus.json").read_text())["pontos"]
+
+    def test_palpite_no_meio_deixa_sem_placar(self):
+        cmd, pontos = self.filmar(3, [True, None, False])
+        self.assertFalse([c for c in cmd if c.startswith(("--pontos", "--sets", "--saca"))])
+        self.assertIn("--nome1=Ana", cmd)                    # um set só, sem troca de lado: os nomes são certos
+        self.assertEqual([(p["vencedor"], "placar" in p) for p in pontos], [(0, False)] * 3)
+
+    def test_tudo_conferido_leva_o_placar_de_cada_ponto(self):
+        SetJogado.objects.create(partida=self.jogo, numero=1, meus=7, dele=11)
+        cmd, pontos = self.filmar(3, [True, True, False], meu_lado=2, do_set=2, ate_set=2, comeca_meus=4, comeca_dele=6)
+        # quem está na ponta 1 é o Pedro: tudo sai na ordem dele e depois eu
+        self.assertTrue({"--nome1=Pedro", "--nome2=Ana", "--eu=2", "--pontos=6-4", "--sets=1-0", "--saca=1"} <= set(cmd), cmd)
+        self.assertEqual([p["placar"] for p in pontos], [[6, 4], [6, 5], [6, 6]])
+        self.assertEqual([p["vencedor"] for p in pontos], [2, 2, 1])
+        self.assertEqual({p["trocado"] for p in pontos}, {False})
+
+    def test_dois_sets_no_mesmo_video_trocam_de_lado(self):
+        cmd, pontos = self.filmar(4, [True, True, False, True], ate_set=2, comeca_meus=9, comeca_dele=3)
+        self.assertTrue({"--nome1=Ana", "--nome2=Pedro", "--eu=1"} <= set(cmd))
+        self.assertEqual([(p["set"], p["trocado"], p["placar"], p["sets"]) for p in pontos],
+                         [(1, False, [9, 3], [0, 0]), (1, False, [10, 3], [0, 0]), (2, True, [0, 0], [1, 0]), (2, True, [0, 1], [1, 0])])
+
+    def test_ultimo_set_avisa_quando_podem_trocar_de_lado(self):
+        SetJogado.objects.bulk_create(SetJogado(partida=self.jogo, numero=n, meus=11 * (n % 2), dele=11 * (1 - n % 2)) for n in range(1, 5))
+        cmd, _ = self.filmar(2, [None, None], do_set=5, ate_set=5, comeca_meus=2)
+        self.assertIn("--troca-em=1", cmd)                   # aos 5 pontos os dois trocam de lado; a folga é para ponto não achado
+        cmd, pontos = self.filmar(2, [True, True], do_set=5, ate_set=5, comeca_meus=4, comeca_dele=1)
+        self.assertFalse([c for c in cmd if c.startswith("--troca-em")])
+        self.assertEqual([(p["trocado"], p["placar"]) for p in pontos], [(False, [4, 1]), (True, [5, 1])])

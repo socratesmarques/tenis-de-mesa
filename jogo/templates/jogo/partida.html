@@ -4,9 +4,17 @@
 <div class="cabeca"><div>
   <h1>{% if partida.resultado == 'vitoria' %}Vitória sobre {% elif partida.resultado == 'derrota' %}Derrota para {% else %}Contra {% endif %}<a href="{% url 'adversario' partida.adversario_id %}">{{ partida.adversario }}</a></h1>
   <p class="chamada">{{ partida.data|date:"j \d\e F \d\e Y"|lower }}{% if partida.local %}, {{ partida.local }}{% endif %}. Melhor de {{ partida.get_melhor_de_display }}.</p></div></div>
-{% if partida.sets.all %}{% include "jogo/placar.html" with p=partida grande=1 %}{% else %}<p class="recado">Sem placar. <a href="{% url 'editar_partida' partida.pk %}">Colocar o placar</a></p>{% endif %}
+{% if partida.sets.all %}{% include "jogo/placar.html" with p=partida %}{% else %}<p class="recado">Sem placar. <a href="{% url 'editar_partida' partida.pk %}">Colocar o placar</a></p>{% endif %}
 
-{% if tem_mapa %}<a class="botao ir-ao-mapa" href="{% url 'mapa' %}?partida={{ partida.pk }}">Ver onde perdi pontos</a>{% endif %}
+{% if perdi %}<section class="{% if calor.lugares %}frente {% endif %}da-partida">
+  <div class="fala"><h2>{{ perdi.manchete.titulo }}</h2><p class="chamada">{{ perdi.manchete.texto }}</p>
+  {% if perdi.conclui and perdi.situacoes %}{% include "jogo/situacoes.html" with lado=perdi %}{% endif %}
+  {% if perdi.total %}<a class="botao" href="{% url 'mapa' %}?partida={{ partida.pk }}">Abrir o mapa desta partida</a>{% elif fitas %}<a class="botao" href="{% url 'conferir_pontos' fitas.0.0.pk %}">Conferir os pontos</a>{% endif %}</div>
+  {% if calor.lugares %}<a class="palco" href="{% url 'mapa' %}?partida={{ partida.pk }}" tabindex="-1" aria-hidden="true">{% include "jogo/mesao.html" with calor="calor" %}</a>{% endif %}
+</section>{{ calor|json_script:"calor" }}
+<section class="ponto-a-ponto"><h2 class="secao">Ponto a ponto</h2>
+  <p class="chaves"><span class="conferido">Conferido por você</span><span class="palpite">Palpite</span></p>
+  {% for video, sets in fitas %}{% include "jogo/fita_de_pontos.html" %}{% endfor %}</section>{% endif %}
 <h2 class="secao">Vídeos desta partida</h2>
 {% for v in partida.videos.all %}
 <div class="fita {{ v.situacao }}">
@@ -20,7 +28,7 @@
   <span class="convite"><span class="bola" aria-hidden="true"></span><b>{% if partida.videos.all %}Mais um vídeo{% else %}Solte o vídeo aqui{% endif %}</b><small>ou toque para escolher</small></span>
   <input id="arquivo" type="file" accept="video/*,.mkv,.avi">
 </label>
-<section id="andamento" class="folha" aria-live="polite" hidden>
+<section id="andamento" class="andamento" aria-live="polite" hidden>
   <h2 id="etapa">Enviando</h2><p id="detalhe"></p>
   <div class="travessia" aria-hidden="true"><span></span></div><progress id="barra" aria-label="Envio do vídeo" max="100" value="0"></progress>
   <button id="parar" class="fraco">Parar o envio</button>
@@ -28,4 +36,4 @@
 <p class="nota">Câmera parada, com a mesa inteira aparecendo. Avise quem joga com você antes de gravar.</p>
 <nav class="rodape-acoes" aria-label="Partida"><a class="botao fraco" href="{% url 'editar_partida' partida.pk %}">Editar partida</a><a class="botao fraco" href="{% url 'apagar_partida' partida.pk %}">Apagar partida</a></nav>
 {% endblock %}
-{% block programas %}<script src="{% static 'jogo/envio.js' %}" defer></script>{% endblock %}
+{% block programas %}{% if perdi %}<script src="{% static 'jogo/mesao.js' %}" defer></script>{% endif %}<script src="{% static 'jogo/travessia.js' %}" defer></script><script src="{% static 'jogo/envio.js' %}" defer></script>{% endblock %}

@@ -1,22 +1,30 @@
-{% extends "jogo/base.html" %}
+{% extends "jogo/base.html" %}{% load static %}
 {% block titulo %}Minhas partidas{% endblock %}
 {% block conteudo %}
-<div class="cabeca"><div><h1>Minhas partidas</h1>
-{% if partidas %}<p class="chamada">{{ contas.partidas }} partida{{ contas.partidas|pluralize }}, {{ contas.vitorias }} vitória{{ contas.vitorias|pluralize }} e {{ contas.derrotas }} derrota{{ contas.derrotas|pluralize }}.</p>{% endif %}</div>
-{% if partidas %}<a class="botao" href="{% url 'nova_partida' %}">Nova partida</a>{% endif %}</div>
 {% if pendentes %}<ul class="avisos">{% for v in pendentes %}
   <li><a href="{% if v.situacao == 'enviando' %}{% url 'partida' v.partida_id %}{% else %}{% url 'video' v.pk %}{% endif %}"><i class="bola" aria-hidden="true"></i><span><b>{{ v.get_situacao_display }}</b> {{ v.partida.adversario }}, {{ v.nome }}</span></a></li>{% endfor %}</ul>{% endif %}
-{% for p in partidas %}
-<a class="partida" href="{% url 'partida' p.pk %}">
-  <div class="quando"><time datetime="{{ p.data|date:'Y-m-d' }}">{{ p.data|date:"j M Y"|lower }}</time><span>{{ p.local }}</span>{% with n=p.videos.all|length %}{% if n %}<span>{{ n }} vídeo{{ n|pluralize }}</span>{% endif %}{% endwith %}</div>
-  {% if p.sets.all %}{% include "jogo/placar.html" %}{% else %}<p class="sem-placar">Contra <b>{{ p.adversario }}</b>, sem placar</p>{% endif %}
-</a>
-{% empty %}
-<section class="vazio">
-  <table class="placar" aria-hidden="true"><tr class="um"><th><span>Você</span></th><td>0</td><td class="total">0</td></tr><tr class="dois"><th><span>Quem?</span></th><td>0</td><td class="total">0</td></tr></table>
-  <h2>O placar ainda está zerado</h2>
-  <p>Registre a última partida que você jogou. O vídeo pode vir depois.</p>
-  <a class="botao" href="{% url 'nova_partida' %}">Registrar uma partida</a>
+{% if partidas %}
+<section class="frente">
+  <div class="fala"><h1>{{ frente.titulo }}</h1><p class="chamada">{{ frente.texto }}</p>
+  {% if calor.lugares %}<a class="botao" href="{% url 'mapa' %}{% if frente.zona %}?zona={{ frente.zona }}{% endif %}">{% if frente.zona %}Rever esses pontos{% else %}Abrir o mapa{% endif %}</a>
+  {% elif com_video %}<a class="botao" href="{% url 'mapa' %}">Abrir o mapa</a>{% else %}<a class="botao" href="{% url 'partida' partidas.0.pk %}">Enviar o vídeo da última</a>{% endif %}</div>
+  <a class="palco" href="{% url 'mapa' %}" tabindex="-1" aria-hidden="true">{% include "jogo/mesao.html" with calor="calor" %}</a>
 </section>
-{% endfor %}
+{{ calor|json_script:"calor" }}
+<section class="historico">
+  <div class="cabeca"><div><h2>Minhas partidas</h2><p>{{ contas.partidas }} partida{{ contas.partidas|pluralize }}, {{ contas.vitorias }} vitória{{ contas.vitorias|pluralize }} e {{ contas.derrotas }} derrota{{ contas.derrotas|pluralize }}.</p></div>
+  <a class="botao{% if calor.lugares %} fraco{% endif %}" href="{% url 'nova_partida' %}">Nova partida</a></div>
+  {% for p in partidas %}{% ifchanged p.data.year p.data.month %}<h3 class="mes">{{ p.data|date:"F \d\e Y"|capfirst }}</h3>{% endifchanged %}
+  {% include "jogo/linha_de_partida.html" %}{% endfor %}
+</section>
+{% else %}
+<section class="frente">
+  <div class="fala"><h1>A mesa está pronta. Falta a sua primeira partida</h1>
+  <p class="chamada">Diga contra quem você jogou e como foi o placar. O vídeo pode vir depois: é ele que mostra aqui onde você perde pontos.</p>
+  <a class="botao" href="{% url 'nova_partida' %}">Registrar uma partida</a></div>
+  <div class="palco" aria-hidden="true">{% include "jogo/mesao.html" with calor="calor" %}</div>
+</section>
+{{ calor|json_script:"calor" }}
+{% endif %}
 {% endblock %}
+{% block programas %}<script src="{% static 'jogo/mesao.js' %}" defer></script>{% endblock %}

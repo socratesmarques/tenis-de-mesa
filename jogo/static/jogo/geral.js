@@ -6,17 +6,25 @@ for (const b of document.querySelectorAll("[data-copiar]")) b.onclick = async ()
   b.textContent = "Copiado";
 };
 
-const melhorDe = document.getElementById("id_melhor_de");
-if (melhorDe) {
+// nova partida: quem já jogou comigo entra com um toque, e o marcador só mostra os sets que a partida pode ter
+const ficha = document.getElementById("form-partida");
+if (ficha) {
+  const grade = ficha.querySelector(".grade"), sets = [...ficha.querySelectorAll("[data-set]")], nome = ficha.elements.adversario_nome, titulo = grade.querySelector(".dois"), padrao = titulo.textContent;
+  const atalhos = [...ficha.querySelectorAll("[data-nome]")];
   const mostrar = () => {
-    for (const s of document.querySelectorAll("[data-set]")) {
-      const sobra = +s.dataset.set > +melhorDe.value, preenchido = [...s.querySelectorAll("input")].some(i => i.value !== "");
-      s.hidden = sobra && !preenchido;             // o que já foi digitado nunca some sem a pessoa ver
+    const quantos = +ficha.elements.melhor_de.value;
+    for (const s of sets) s.hidden = +s.dataset.set > quantos && ![...s.querySelectorAll("input")].some(i => i.value !== "");       // o que já foi digitado nunca some sem a pessoa ver
+    for (const s of sets) for (const [i, campo] of [...s.querySelectorAll("input")].entries()) {
+      const [meu, dele] = s.querySelectorAll("input");
+      campo.classList.toggle("ganhou", meu.value !== "" && dele.value !== "" && (i ? +dele.value > +meu.value : +meu.value > +dele.value));
     }
   };
-  melhorDe.onchange = mostrar;
+  const batizar = () => {
+    titulo.textContent = nome.value.trim() || padrao;
+    for (const b of atalhos) b.setAttribute("aria-pressed", b.dataset.nome === nome.value.trim());
+  };
+  ficha.addEventListener("input", () => { mostrar(); batizar(); });
+  for (const b of atalhos) b.onclick = () => { nome.value = b.dataset.nome; batizar(); };
   mostrar();
-  const nome = document.getElementById("id_adversario_nome"), titulo = document.querySelector(".grade>.dois"), padrao = titulo.textContent;
-  nome.oninput = () => { titulo.textContent = nome.value.trim() || padrao; };
-  nome.oninput();
+  batizar();
 }

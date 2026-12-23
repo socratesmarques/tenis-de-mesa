@@ -46,7 +46,7 @@ def normalizar(video, saida):
 
 
 def juntar_som(pasta, original):
-    """Corta o som original junto com o vídeo, ponto por ponto; o resumo final fica em silêncio."""
+    """Corta o som original junto com o vídeo, ponto por ponto; a abertura, o replay e o resumo ficam em silêncio."""
     exe, info = ffmpeg(), os.path.join(pasta, "clip.json")
     if not exe or not os.path.isfile(info):
         return
@@ -63,6 +63,7 @@ def juntar_som(pasta, original):
         with wave.open(inteiro) as e, wave.open(cortado, "wb") as s:
             taxa = e.getframerate()
             s.setparams(e.getparams())
+            s.writeframes(bytes(round(r.get("abertura", 0) * taxa) * 4))        # a abertura é muda
             for ini, fim in r["trechos"]:
                 tempos = i.get("tempos")
                 de = tempos[ini] if tempos else i["inicio"] + ini / r["fps"]
@@ -118,9 +119,9 @@ def baixar_pesos():
 
 
 def curto(nome):
-    """Sobrenome: a palavra em MAIÚSCULAS, se houver (estilo transmissão), senão a última."""
+    """Como chamar a pessoa na tela: a palavra em MAIÚSCULAS, se houver (sobrenome, estilo transmissão), senão o primeiro nome."""
     partes = nome.split()
-    return next((p for p in partes if len(p) > 1 and p.isupper()), partes[-1])[:14]
+    return next((p for p in partes if len(p) > 1 and p.isupper()), partes[0])[:14]
 
 
 def main():
@@ -129,6 +130,9 @@ def main():
     ap.add_argument("--pasta")
     ap.add_argument("--nome1", default="")
     ap.add_argument("--nome2", default="")
+    ap.add_argument("--eu", type=int, choices=[1, 2], help="qual dos dois aparece em primeiro, em amarelo")
+    ap.add_argument("--troca-em", type=int, help="a partir de quantos pontos os dois podem ter trocado de lado: com mais do que isso, o vídeo sai sem nomes")
+    ap.add_argument("--legenda", default="", help="frase da abertura, ex.: Set 1, 23 de dezembro")
     ap.add_argument("--pontos", help="antes do rali, ex.: 10-9")
     ap.add_argument("--sets", help="ex.: 1-1")
     ap.add_argument("--saca", type=int, choices=[1, 2])
@@ -246,7 +250,7 @@ def achar_o_resto(a, pasta, cam):
     padrao = ("Perto", "Fundo") if fundo else ("Esquerda", "Direita")
     nomes = [n.strip() or p for n, p in zip((a.nome1, a.nome2), padrao)]
     partida = {"nomes": dict(zip(lados, nomes)),
-               "curtos": {l: curto(n) for l, n in zip(lados, nomes)}}
+               "curtos": {l: curto(n) for l, n in zip(lados, nomes)}, "eu": lados[(a.eu or 1) - 1], "legenda": a.legenda, "troca_em": a.troca_em}
     if a.pontos:
         try:
             partida["pontos"] = dict(zip(lados, map(int, a.pontos.split("-"))))

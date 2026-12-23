@@ -26,13 +26,12 @@ function mostrar() {
   const d = dados[lado()], perdi = lado() === "perdi", verbo = perdi ? "perdido" : "ganho";
   mesa.dataset.lado = lado();
   document.querySelector(".com-nomes").dataset.lado = lado();
-  $("titulo").textContent = perdi ? "Onde você perde pontos" : "Onde você ganha pontos";
-  $("conta").textContent = !d.total ? `Nenhum ponto ${verbo} com esses filtros.` : `${plural(d.total, `ponto ${verbo}`, `pontos ${verbo}s`)}. ` +
-    (d.conferidos === d.total ? "Todos conferidos por você." : d.conferidos ? `Você conferiu ${d.conferidos}; os outros são palpite.` : "Todos são palpite: você ainda não conferiu nenhum.");
-  pintarCalor(mesa.querySelector("canvas"), d.pontos.filter(p => p.lugar).map(p => ({lugar: p.lugar, meu: perdi, conferido: p.conferido})));
+  $("titulo").textContent = dados.todos ? d.manchete.titulo : `Nenhum ponto ${verbo} com esses filtros`;
+  $("conta").textContent = dados.todos ? d.manchete.texto : "Tire um filtro para ver mais pontos.";
+  pintar(true);
   for (const b of mesa.querySelectorAll("button")) {
     const daqui = !!b.closest(".minha") === perdi, z = daqui && d.zonas[b.dataset.zona];
-    b.innerHTML = z ? `<span><b>${z.n}</b><small>${z.pct}%</small></span>` : "";
+    b.innerHTML = z ? `<span>${z.n}</span>` : "";
     b.disabled = !z;
     b.ariaLabel = daqui ? `${nomeDaZona(b.dataset.zona)}: ${z ? plural(z.n, "ponto", "pontos") + `, ${z.pct}%. Ver os vídeos` : "nenhum ponto"}` : "";
     b.setAttribute("aria-pressed", daqui && b.dataset.zona === aberta);
@@ -47,6 +46,14 @@ function mostrar() {
   const {quem, como} = dados.acerto, pct = ([a, b]) => `${a} de ${b}`;
   $("acerto").textContent = !quem[1] ? "Confira alguns pontos e eu conto aqui quanto os palpites acertam nos seus vídeos." :
     `Nos ${plural(quem[1], "palpite que você conferiu", "palpites que você conferiu")}, quem ganhou estava certo em ${pct(quem)}` + (como[1] ? ` e como terminou, em ${pct(como)}.` : ".") + (quem[1] < 20 ? " Ainda é pouco para tirar uma média." : "");
+}
+
+function pintar(crescer) {
+  const perdi = lado() === "perdi", solta = aberta && aberta !== "saque";
+  $("regua").hidden = solta;                                      // com uma zona aberta aparecem as bolas de verdade, e a legenda passa a ser delas
+  $("chaves").hidden = !solta;
+  pintarCalor(mesa.querySelector("canvas"), dados[lado()].pontos.filter(p => p.lugar).map(p => ({lugar: p.lugar, meu: perdi, conferido: p.conferido})),
+    {metade: perdi, foco: solta ? aberta : null, crescer});
 }
 
 function situacoes(d, perdi) {
@@ -66,6 +73,7 @@ function situacoes(d, perdi) {
 
 function abrir(zona) {
   aberta = zona;
+  pintar(false);
   fila = dados[lado()].pontos.filter(p => p.zona === zona);
   for (const b of mesa.querySelectorAll("button")) b.setAttribute("aria-pressed", !b.disabled && b.dataset.zona === zona);
   $("rever").hidden = false;
@@ -98,7 +106,7 @@ function tocar(i) {
   $("legenda").replaceChildren(`${i + 1} de ${fila.length}. ${p.frase}${p.conferido ? "" : ` (palpite, certeza ${p.certeza})`}. Contra ${p.nome}, set ${p.set}, ${p.data}. `, a);
 }
 $("clipe").onended = () => { if (tocando + 1 < fila.length) tocar(tocando + 1); };
-function fechar() { aberta = null; $("clipe").pause(); $("rever").hidden = true; for (const b of mesa.querySelectorAll("button")) b.setAttribute("aria-pressed", false); }
+function fechar() { const havia = aberta; aberta = null; if (havia) pintar(false); $("clipe").pause(); $("rever").hidden = true; for (const b of mesa.querySelectorAll("button")) b.setAttribute("aria-pressed", false); }
 $("fechar").onclick = fechar;
 
 form.onsubmit = e => e.preventDefault();
@@ -118,3 +126,6 @@ form.onchange = async e => {
   } catch { $("problema").textContent = "Não consegui atualizar o mapa. Confira a conexão e tente de novo."; $("problema").hidden = false; }
 };
 mostrar();
+// veio de uma frase ou de uma situação de outra tela: já abre os vídeos daquele lugar
+const pedida = new URLSearchParams(location.search).get("zona");
+if (pedida && dados.perdi.pontos.some(p => p.zona === pedida)) abrir(pedida);

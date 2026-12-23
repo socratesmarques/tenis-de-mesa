@@ -12,6 +12,7 @@ import time
 from django.conf import settings
 from django.db import close_old_connections, connection
 from django.utils import timezone
+from django.utils.formats import date_format
 
 import navegador
 from app import parar as encerrar
@@ -39,37 +40,54 @@ def por_na_fila(video, **campos):
 
 
 def pontos_da_pessoa(video):
-    """Deixa para o video.py os pontos como a pessoa os corrigiu e devolve os argumentos do placar.
-    O placar só entra quando todos foram conferidos e ninguém trocou de lado no meio: senão sairia errado."""
+    """Deixa para o video.py os pontos como a pessoa os corrigiu. Só quando todos foram conferidos vão junto quem ganhou, o placar
+    e quem estava de cada lado, e aí devolve os argumentos do começo do placar: com palpite no meio, sairia errado."""
     pontos, fps = list(video.pontos.filter(vale=True)), (video.resumo or {}).get("fps")
-    if not pontos or not fps or video.mesa_nova or not video.tem("pontos.json"):
+    if not pontos or not fps or not video.meu_lado or video.mesa_nova or not video.tem("pontos.json"):
         return []
-    f = lambda s: round(s * fps)
-    lado = pontos[0].meu_lado
-    certo = all(p.conferido and p.meu_lado == lado for p in pontos) and lado is not None
-    (video.pasta / "pontos_meus.json").write_text(json.dumps({"pontos": [
-        {"ini": f(p.ini), "fim": f(p.fim), "batidas": [[f(t), l] for t, l in p.golpes], "quiques": [f(q["t"]) for q in p.quiques],
-         "vencedor": (lado if p.ganhei else 1 - lado) + 1 if certo else 0} for p in pontos]}))
+    f, comeco = lambda s: round(s * fps), video.meu_lado - 1                    # comeco: a ponta em que a pessoa estava quando o vídeo começou
+    certo, informados = all(p.conferido and p.meu_lado is not None for p in pontos), list(video.partida.sets.all())
+    par = lambda meu, dele: [meu, dele] if comeco == 0 else [dele, meu]
+    numero, placar = video.do_set, [video.comeca_meus, video.comeca_dele]
+    sets = [sum(s.meus > s.dele for s in informados if s.numero < numero), sum(s.dele > s.meus for s in informados if s.numero < numero)]
+    abertura, saida = (list(placar), list(sets)), []
+    for p in pontos:
+        r = {"ini": f(p.ini), "fim": f(p.fim), "batidas": [[f(t), l] for t, l in p.golpes], "quiques": [f(q["t"]) for q in p.quiques], "vencedor": 0}
+        if certo:
+            if p.do_set != numero:                         # virou o set: conta para quem o ganhou e o placar volta a zero
+                acabou = next(([s.meus, s.dele] for s in informados if s.numero == numero), placar)
+                sets = [sets[0] + (acabou[0] > acabou[1]), sets[1] + (acabou[1] > acabou[0])]
+                numero, placar = p.do_set, [0, 0]
+            r.update(vencedor=(comeco if p.ganhei else 1 - comeco) + 1, saca=p.saca, set=numero, trocado=p.meu_lado != comeco, placar=par(*placar), sets=par(*sets))
+            placar = [placar[0] + p.ganhei, placar[1] + (not p.ganhei)]
+        saida.append(r)
+    (video.pasta / "pontos_meus.json").write_text(json.dumps({"pontos": saida}))
     if not certo:
         return []
-    par = lambda meu, dele: f"{meu}-{dele}" if lado == 0 else f"{dele}-{meu}"
-    antes = [s for s in video.partida.sets.all() if s.numero < video.do_set]
-    args = ["--pontos=" + par(video.comeca_meus, video.comeca_dele),
-            "--sets=" + par(sum(s.meus > s.dele for s in antes), sum(s.dele > s.meus for s in antes))]
-    return args + ([f"--saca={pontos[0].saca + 1}"] if pontos[0].saca is not None else [])
+    args = [f"--{nome}={'-'.join(map(str, par(*n)))}" for nome, n in zip(("pontos", "sets"), abertura)]
+    return args + ([f"--saca={(pontos[0].saca ^ saida[0]['trocado']) + 1}"] if pontos[0].saca is not None else [])
 
 
 def comando(video):
     """Os argumentos do rastrear.py para este vídeo."""
+    partida, varios = video.partida, video.ate_set > video.do_set
+    sets = f"Sets {video.do_set} a {video.ate_set}" if varios else f"Set {video.do_set}"
+    quando = date_format(partida.data, r"j \d\e F \d\e Y").lower()
     cmd = [sys.executable, str(settings.AQUI / "rastrear.py"), str(video.original), f"--pasta={video.pasta}",
-           f"--formato={video.formato}"]
+           f"--formato={video.formato}", f"--legenda={sets}, {quando}"]
     if video.cantos and (video.mesa_nova or not video.tem("mesa.json")):
         cmd += ["--mesa=" + " ".join(f"{x:.1f},{y:.1f}" for x, y in video.cantos), "--pontas", "--quadro-mesa=olhar_mesa.jpg"]
-    if video.do_set == video.ate_set and video.meu_lado:       # com troca de lado no meio, o nome ficaria no jogador errado
-        nomes = [video.partida.dono.perfil.nome, video.partida.adversario.nome_atual]
+    placar = pontos_da_pessoa(video)
+    if video.meu_lado:
+        nomes = [partida.dono.perfil.nome, partida.adversario.nome_atual]
         if video.meu_lado == 2:
             nomes.reverse()
-        cmd += [f"--nome{i}={n}" for i, n in enumerate(nomes, 1)] + pontos_da_pessoa(video)
+        cmd += [f"--nome{i}={n}" for i, n in enumerate(nomes, 1)] + [f"--eu={video.meu_lado}"] + placar
+        # os dois trocam de lado entre os sets e aos 5 pontos do último: até tudo ser conferido, o nome poderia ficar no jogador errado
+        # (com folga, porque um saque na rede não é achado como ponto)
+        ja, ultimo = max(video.comeca_meus, video.comeca_dele), video.do_set == partida.melhor_de
+        if not placar and (varios or ultimo and ja < 5):
+            cmd.append(f"--troca-em={max(1, (3 if ultimo else 8) - ja)}")
     if navegador_pronto() and not video.bola_aqui:
         cmd.append("--bola-fora")
     return cmd

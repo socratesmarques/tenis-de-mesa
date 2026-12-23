@@ -17,14 +17,14 @@
   {% if user.is_authenticated %}
   {% with u=request.resolver_match.url_name %}
   <nav class="borda" aria-label="Principal">
-    <a href="{% url 'partidas' %}"{% if u == 'partidas' or u == 'partida' or u == 'nova_partida' or u == 'editar_partida' or u == 'video' or u == 'conferir_pontos' %} aria-current="page"{% endif %}>Partidas</a>
-    <a href="{% url 'mapa' %}"{% if u == 'mapa' %} aria-current="page"{% endif %}>Mapa</a>
-    <a href="{% url 'evolucao' %}"{% if u == 'evolucao' %} aria-current="page"{% endif %}>Evolução</a>
-    <a href="{% url 'adversarios' %}"{% if u == 'adversarios' or u == 'adversario' %} aria-current="page"{% endif %}>Adversários</a>
-    <a href="{% url 'perfil' %}"{% if u == 'perfil' or u == 'convites' or u == 'apagar_conta' %} aria-current="page"{% endif %}>Perfil{% if pedidos_abertos %} <span class="conta" aria-label="{{ pedidos_abertos }} pedido{{ pedidos_abertos|pluralize }} esperando resposta">{{ pedidos_abertos }}</span>{% endif %}</a>
+    <a href="{% url 'partidas' %}"{% if u == 'partidas' or u == 'partida' or u == 'nova_partida' or u == 'editar_partida' or u == 'video' or u == 'conferir_pontos' %} aria-current="page"{% endif %}><i></i>Partidas</a>
+    <a href="{% url 'mapa' %}"{% if u == 'mapa' %} aria-current="page"{% endif %}><i></i>Mapa</a>
+    <a href="{% url 'evolucao' %}"{% if u == 'evolucao' %} aria-current="page"{% endif %}><i></i>Evolução</a>
+    <a href="{% url 'adversarios' %}"{% if u == 'adversarios' or u == 'adversario' %} aria-current="page"{% endif %}><i></i>Adversários</a>
   </nav>
+  <a class="retrato" href="{% url 'perfil' %}" aria-label="Perfil{% if pedidos_abertos %}, {{ pedidos_abertos }} pedido{{ pedidos_abertos|pluralize }} esperando resposta{% endif %}"{% if u == 'perfil' or u == 'convites' or u == 'apagar_conta' %} aria-current="page"{% endif %}>{% if user.perfil.foto %}<img src="{% url 'foto' user.pk %}?v={{ user.perfil.foto|slice:':8' }}" alt="" width="40" height="40">{% else %}<span aria-hidden="true">{{ user.perfil.nome|first|upper }}</span>{% endif %}{% if pedidos_abertos %}<b class="conta" aria-hidden="true">{{ pedidos_abertos }}</b>{% endif %}</a>
   {% endwith %}
-  {% else %}
+  {% elif request.resolver_match.url_name != 'account_login' %}
   <a class="entrar" href="{% url 'account_login' %}">Entrar</a>
   {% endif %}
 </header>

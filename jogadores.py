@@ -5,36 +5,64 @@ import cv2
 import numpy as np
 
 
-def escolher(caixas, pontos_mesa):
-    """Para cada lado, a maior pessoa perto da ponta da mesa (ignora fundo e reflexos)."""
+def candidatos(caixas, pontos_mesa, fundo=False):
+    """Quem pode ser o jogador de cada lado: as pessoas perto da ponta da mesa. {lado: [número da caixa]}, da maior para a menor.
+    Câmera atrás (`fundo`): separa em PERTO/LONGE pela altura dos pés em relação à rede."""
     xs = [p[0] for p in pontos_mesa[:4]]
     esq, dir_ = min(xs), max(xs)
-    meio, larg = (esq + dir_) / 2, dir_ - esq
-    escolha = {}
+    larg, folga = dir_ - esq, 1.6 if fundo else 0.8
+    lados = {}
     for i, (x1, y1, x2, y2) in enumerate(caixas):
-        cx, area = (x1 + x2) / 2, (x2 - x1) * (y2 - y1)
-        if not esq - 0.8 * larg <= cx <= dir_ + 0.8 * larg:
-            continue
-        lado = "ESQUERDA" if cx < meio else "DIREITA"
-        if lado not in escolha or area > escolha[lado][1]:
-            escolha[lado] = (i, area)
-    return {lado: v[0] for lado, v in escolha.items()}
+        cx = (x1 + x2) / 2
+        if not esq - folga * larg <= cx <= dir_ + folga * larg:
+            continue                                   # fundo da imagem, reflexos e árbitros nas laterais
+        if fundo:
+            lado = "PERTO" if y2 > (pontos_mesa[4][1] + pontos_mesa[5][1]) / 2 + 0.3 * larg else "LONGE"
+        else:
+            lado = "ESQUERDA" if cx < (esq + dir_) / 2 else "DIREITA"
+        lados.setdefault(lado, []).append(i)
+    return {lado: sorted(quais, key=lambda i: -tamanho(caixas[i])) for lado, quais in lados.items()}
 
 
-def escolher_fundo(caixas, pontos_mesa):
-    """Câmera atrás: separa em PERTO/LONGE pela altura dos pés em relação à rede."""
-    xs = [p[0] for p in pontos_mesa[:4]]
-    esq, larg = min(xs), max(xs) - min(xs)
-    rede = (pontos_mesa[4][1] + pontos_mesa[5][1]) / 2
-    escolha = {}
-    for i, (x1, y1, x2, y2) in enumerate(caixas):
-        cx, area = (x1 + x2) / 2, (x2 - x1) * (y2 - y1)
-        if not esq - 1.6 * larg <= cx <= esq + 2.6 * larg:
-            continue  # árbitros nas laterais
-        lado = "PERTO" if y2 > rede + 0.3 * larg else "LONGE"
-        if lado not in escolha or area > escolha[lado][1]:
-            escolha[lado] = (i, area)
-    return {lado: v[0] for lado, v in escolha.items()}
+def tamanho(caixa):
+    return (caixa[2] - caixa[0]) * (caixa[3] - caixa[1])
+
+
+def escolher(caixas, pontos_mesa, fundo=False):
+    """Numa imagem só, sem saber o que veio antes: a maior pessoa de cada lado."""
+    return {lado: quais[0] for lado, quais in candidatos(caixas, pontos_mesa, fundo).items()}
+
+
+def seguir(quadros, larg):
+    """A mesma pessoa do começo ao fim. `quadros`: por busca, as caixas que podem ser o jogador. Devolve a caixa escolhida em
+    cada uma, ou None. Ganha o caminho de pessoas grandes com menos pulos: um espectador que aparece maior por um instante
+    não leva o nome, e quando o jogador sai da imagem é melhor ninguém do que o juiz sentado."""
+    maiores = [max(map(tamanho, q)) for q in quadros if q]
+    if not maiores:
+        return [None] * len(quadros)
+    comum, VAZIO, PULO, SAIR = float(np.median(maiores)), -0.9, 5.0, 1.5
+    nota, voltar = [0.0], []                           # a última posição de cada lista é "ninguém"
+    antes = []
+    for q in quadros:
+        aqui, de_onde = [], []
+        for c in q:
+            passos = [n - min(PULO, 12 * max(0, abs(c[0] + c[2] - a[0] - a[2]) / 2 / larg - 0.12)) for n, a in zip(nota, antes)] + [nota[-1] - SAIR]
+            k = int(np.argmax(passos))
+            aqui.append(passos[k] + min(0.4, float(np.log(max(1.0, tamanho(c)) / comum))))
+            de_onde.append(k if k < len(antes) else -1)
+        passos = [n - SAIR for n in nota[:-1]] + [nota[-1]]
+        k = int(np.argmax(passos))
+        aqui.append(passos[k] + VAZIO)
+        de_onde.append(k if k < len(antes) else -1)
+        voltar.append(de_onde)
+        nota, antes = aqui, q
+    k, escolhidas = int(np.argmax(nota)), []
+    if k == len(antes):
+        k = -1
+    for q, de_onde in zip(reversed(quadros), reversed(voltar)):
+        escolhidas.append(q[k] if k >= 0 else None)
+        k = de_onde[k]
+    return escolhidas[::-1]
 
 
 def suavizar(saida):
@@ -53,23 +81,25 @@ def main(video, quieto=False):
     mesa = json.load(open("mesa.json"))
     modelo = YOLO(os.path.join(os.path.dirname(os.path.abspath(__file__)), "yolo11n-seg.pt"))
     cap = cv2.VideoCapture(video)
-    saida, n = {}, 0
+    vistos, n, fundo = {}, 0, mesa.get("vista") == "fundo"
     passo = max(2, round((cap.get(cv2.CAP_PROP_FPS) or 30) / 10))      # 10 vezes por segundo
     while True:
         ok, quadro = cap.read()
         if not ok:
             break
         if n % passo == 0:
-            r = modelo(quadro, classes=[0], verbose=False)[0]
-            caixas = r.boxes.xyxy.cpu().numpy().tolist()
-            saida[n] = {}
-            separar = escolher_fundo if mesa.get("vista") == "fundo" else escolher
-            for lado, i in separar(caixas, mesa["pontos"]).items():
-                saida[n][lado] = {"caixa": caixas[i]}
+            caixas = modelo(quadro, classes=[0], verbose=False)[0].boxes.xyxy.cpu().numpy().tolist()
+            vistos[n] = {lado: [caixas[i] for i in quais[:5]] for lado, quais in candidatos(caixas, mesa["pontos"], fundo).items()}
         n += 1
         if n % 30 == 0 and not quieto:
             print(f"progresso {n}/{int(cap.get(cv2.CAP_PROP_FRAME_COUNT))}", flush=True)
-    json.dump(suavizar(saida), open("jogadores.json", "w"))
+    xs, saida = [p[0] for p in mesa["pontos"][:4]], {n: {} for n in vistos}
+    for lado in ("PERTO", "LONGE") if fundo else ("ESQUERDA", "DIREITA"):
+        for n, caixa in zip(vistos, seguir([v.get(lado, []) for v in vistos.values()], max(xs) - min(xs))):
+            if caixa:
+                saida[n][lado] = {"caixa": caixa}
+    with open("jogadores.json", "w") as f:
+        json.dump(suavizar(saida), f)
     print("Salvo em jogadores.json")
 
 

@@ -145,6 +145,17 @@ class Acesso(Caso):
         self.client.logout()
         self.assertEqual(self.client.get(url).status_code, 302)
 
+    def test_imagem_do_resumo_e_capa_so_para_o_dono(self):
+        for nome, arquivo in (("resumo", "resumo.png"), ("capa", "previa.png")):
+            (self.filme.pasta / arquivo).write_bytes(b"foto")
+            url = reverse("arquivo_video", args=[self.filme.pk, nome])
+            for quem, codigo in ((self.ana, 200), (self.beto, 404)):
+                self.entrar(quem)
+                self.assertEqual(self.client.get(url).status_code, codigo, nome)
+                self.assertEqual(self.client.get(url + "?baixar=1").status_code, codigo, nome)
+            self.client.logout()
+            self.assertEqual(self.client.get(url).status_code, 302, nome)
+
     def test_cabecalhos_de_seguranca_e_cache(self):
         self.entrar(self.ana)
         r = self.client.get(reverse("arquivo_video", args=[self.filme.pk, "pronto"]))

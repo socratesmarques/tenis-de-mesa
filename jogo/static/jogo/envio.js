@@ -13,9 +13,8 @@ function falhar(texto) {
   $("parar").textContent = "Voltar";
 }
 function andar(feito, total) {
-  const p = 100 * feito / total;
-  document.querySelector(".travessia span").style.left = p + "%";
-  $("barra").value = p;
+  atravessar(feito / total);
+  $("barra").value = 100 * feito / total;
 }
 
 // XMLHttpRequest porque o fetch não conta quanto já subiu

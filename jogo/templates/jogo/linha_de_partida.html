@@ -1,0 +1,5 @@
+<a class="jogo" href="{% url 'partida' p.pk %}">
+  <span class="contra"><b>{% if so_data %}{{ p.data|date:"j M Y"|lower }}{% else %}{{ p.adversario }}{% endif %}</b><small>{% if not so_data %}<time datetime="{{ p.data|date:'Y-m-d' }}">{{ p.data|date:"j M"|lower }}</time>{% endif %}{% if p.local %}{% if not so_data %}, {% endif %}{{ p.local }}{% endif %}{% for v in p.videos.all %}{% if v.situacao == 'pronto' and forloop.first %}{% if p.local or not so_data %}, {% endif %}com vídeo{% endif %}{% endfor %}</small></span>
+  {% if p.sets.all %}<span class="parciais">{% for s in p.sets.all %}<span{% if s.meus > s.dele %} class="ganhei"{% endif %}>{{ s.meus }}–{{ s.dele }}</span> {% endfor %}</span>
+  {% include "jogo/duelo.html" with meus=p.placar.0 dele=p.placar.1 resultado=p.resultado %}{% else %}<span class="parciais">sem placar</span>{% endif %}
+</a>

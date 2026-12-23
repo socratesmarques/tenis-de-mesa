@@ -66,7 +66,8 @@ if (inteiro) {
 
 if (caixa) {
   const id = caixa.dataset.id;
-  let bola = null, trava = null, situacao = null, ritmo = {}, longe = 0, paradas = 0;
+  const palco = abrirPalco($("palco"));
+  let bola = null, trava = null, situacao = null, ritmo = {}, longe = 0, paradas = 0, vista = null;
 
   // a tela apagada para a placa de vídeo do celular
   async function acordado() { try { if (bola && !bola.fim && !document.hidden) trava = await navigator.wakeLock.request("screen"); } catch {} }
@@ -98,7 +99,8 @@ if (caixa) {
     obra.onerror = () => acabar(true);
     obra.onmessage = e => {
       esperar();
-      if (e.data.tipo === "progresso") bola.progresso = [e.data.feito, e.data.total];
+      if (e.data.tipo === "vista") palco.vista(e.data.imagem, e.data.quadro, e.data.lugares);
+      else if (e.data.tipo === "progresso") bola.progresso = [e.data.feito, e.data.total];
       else { if (e.data.tipo === "erro") console.warn(e.data.texto); acabar(e.data.tipo === "erro"); }
     };
     obra.postMessage(id);
@@ -107,6 +109,7 @@ if (caixa) {
   $("servidor").onclick = async () => { if (await pedir({qual: "bola_aqui"})) $("sem-placa").hidden = true; };
 
   function andar(feito, total) {
+    escrever("quanto", total ? Math.floor(100 * feito / total) + "%" : "");
     if (total) { atravessar(feito / total); $("barra").max = total; $("barra").value = feito; return; }
     document.querySelector(".travessia").classList.add("sem");
     $("barra").removeAttribute("value");
@@ -120,10 +123,16 @@ if (caixa) {
     return `Faltam cerca de ${s < 90 ? Math.ceil(s) + " s" : s < 5400 ? Math.ceil(s / 60) + " min" : (s / 3600).toFixed(1).replace(".", ",") + " h"} nesta etapa.`;
   }
   // em que passo está: o que já foi, o de agora e o que falta
-  const PASSOS = ["Preparando o vídeo", "Seguindo a bola neste aparelho", "Analisando o jogo", "Separando os pontos", "Montando o vídeo", "Recortando os pontos"];
+  const PASSOS = ["Preparando o vídeo", "Analisando o jogo", "Seguindo a bola neste aparelho", "Separando os pontos", "Montando o vídeo", "Recortando os pontos"];
   function marcarPassos(etapa) {
     const agora = PASSOS.indexOf(etapa);
     $("passos").hidden = agora < 0 && $("passos").hidden;
+    if (agora >= 0) {                                          // a bola pula para o passo de agora
+      const li = $("passos").children[agora];
+      $("passos").style.setProperty("--x", li.offsetLeft + "px");
+      $("passos").style.setProperty("--y", li.offsetTop + "px");
+      requestAnimationFrame(() => $("passos").classList.add("anda"));
+    }
     if (agora >= 0) [...$("passos").children].forEach((li, i) => { li.className = i < agora ? "feito" : i === agora ? "agora" : ""; li.toggleAttribute("aria-current", i === agora); });
   }
   const escrever = (onde, texto) => { if ($(onde).textContent !== texto) $(onde).textContent = texto; };
@@ -136,9 +145,14 @@ if (caixa) {
       t = await r.json();
     } catch { escrever("detalhe", "Sem conexão com o sistema. Tentando de novo."); return setTimeout(acompanhar, 4000); }
     if (situacao === null) situacao = t.situacao;
-    if (["pronto", "erro", "cancelado", "mesa"].includes(t.situacao)) { if (bola) { bola.obra.terminate(); bola.fim = true; } return location.reload(); }
+    if (["pronto", "erro", "cancelado", "mesa"].includes(t.situacao)) {
+      if (bola) { bola.obra.terminate(); bola.fim = true; }
+      if (t.situacao === "pronto") await palco.fechar();
+      return location.reload();
+    }
     if (t.pede_bola) seguirBola(t.horas_da_bola);
     const aqui = bola && !bola.fim;
+    if (!aqui && t.agora && t.agora !== vista) palco.foto(`${caixa.dataset.agora}?v=${vista = t.agora}`);
     $("pode-sair").hidden = aqui || !$("sem-placa").hidden;
     if (t.situacao === "fila" || (t.situacao === "olhar" && t.na_frente)) {
       escrever("etapa", "Na fila");

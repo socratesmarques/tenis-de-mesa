@@ -1,6 +1,6 @@
 """Vídeo pronto para publicar, em quatro formatos (veja TAMANHOS). Lê bola.json, jogadores.json, mesa.json e partida.json.
 Uso: python video.py clip.mp4 [--formato horizontal] [--vencedores 1,2]"""
-import argparse, csv, json, os, subprocess, sys, threading
+import argparse, csv, glob, json, os, subprocess, sys, threading
 import math
 from functools import lru_cache
 import cv2
@@ -286,6 +286,8 @@ def montar(args, partes, quantos, fps, tudo, tamanho):
         for tela in tudo():
             saida.write(tela)
         return saida.release()
+    for resto in glob.glob("pedaco_*.mp4"):            # de uma montagem que foi interrompida
+        os.remove(resto)
     nomes, feitos, trava = [f"pedaco_{k + 1}.mp4" for k in range(partes)], [0], threading.Lock()
     obras = [subprocess.Popen([sys.executable, os.path.abspath(__file__), *args, f"--pedaco={k + 1}/{partes}"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
                               env=dict(os.environ, PYTHONIOENCODING="utf-8", IMAGEIO_FFMPEG_EXE=exe)) for k in range(partes)]

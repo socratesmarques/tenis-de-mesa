@@ -10,7 +10,7 @@ async function abrirModelo() {
   const ort = await import("./ort/ort.webgpu.min.mjs");
   ort.env.wasm.wasmPaths = new URL("./ort/", self.location).href;
   ort.env.wasm.numThreads = 1;
-  const modelo = new Uint8Array(await (await pedir(url("modelo"))).arrayBuffer());
+  const modelo = new Uint8Array(await (await pedir(url("modelo", {v: "leve"}))).arrayBuffer());
   const sessao = await ort.InferenceSession.create(modelo, {executionProviders: ["webgpu"]});
   // há placas e versões em que a conta sai errada sem avisar: compara com um resultado conhecido
   const prova = await (await pedir(url("prova"))).json();
@@ -120,8 +120,9 @@ async function seguir(id) {
   const info = await (await pedir(url("bola_info", {id}))).json();
   const {ort, sessao} = await abrirModelo();
   const cru = new Uint8Array(await (await pedir(url("bola_fundo", {id}))).arrayBuffer());
-  const entrada = new Float32Array(QUADRO * (N + 1));
-  for (let i = 0; i < PLANO; i++) for (let k = 0; k < 3; k++) entrada[k * PLANO + i] = cru[i * 3 + k] / 255;
+  // duas entradas: enquanto a placa faz a conta com uma, o próximo quadro é preparado na outra
+  const entradas = [0, 1].map(() => new Float32Array(QUADRO * (N + 1)));
+  for (const e of entradas) for (let i = 0; i < PLANO; i++) for (let k = 0; k < 3; k++) e[k * PLANO + i] = cru[i * 3 + k] / 255;
 
   const prontos = [];
   let falha = null, avisar = () => {};
@@ -129,12 +130,12 @@ async function seguir(id) {
   decod.configure({codec: "avc1.64001F", optimizeForLatency: true});
   const tela = new OffscreenCanvas(L, A), g = tela.getContext("2d", {willReadFrequently: true});
   const posicoes = {}, candidatas = {}, inicio = performance.now();
-  let n = 0, novas = {}, novasCandidatas = {};
+  let novas = {}, novasCandidatas = {}, lidos = 0, naPlaca = null, lugares = [], mostrei = 0;
   // partida longa: a cada 300 quadros guarda no servidor; se a página fechou, recomeça dali com o mesmo resultado
   const antes = await fetch(url("bola_parcial", {id})).then(r => r.ok ? r.json() : null).catch(() => null);
   const feito = antes ? antes.feito : 0;
   if (antes) { Object.assign(posicoes, antes.posicoes); Object.assign(candidatas, antes.candidatas); }
-  let salvo = feito;
+  let salvo = feito, n = feito;                                // n: quantos já têm resultado
   const guardar = async () => {
     const r = await fetch(url("bola_parcial", {id}), {method: "POST", headers: {"X-Rali": "1"},
                           body: JSON.stringify({de: salvo, feito: n, posicoes: novas, candidatas: novasCandidatas})}).catch(() => null);
@@ -142,21 +143,37 @@ async function seguir(id) {
   };
 
   async function processar(q) {
-    if (n < feito - N) { n++; q.close(); return; }             // já feito, e longe do ponto de retomada
+    const i = lidos++;
+    if (i < feito - N) return q.close();                       // já feito, e longe do ponto de retomada
     g.drawImage(q, 0, 0, L, A);
     q.close();
-    const px = g.getImageData(0, 0, L, A).data;
-    if (n === Math.max(0, feito - N)) for (let k = 1; k <= N; k++) planos(px, entrada.subarray(QUADRO * k, QUADRO * (k + 1)));
+    const px = g.getImageData(0, 0, L, A).data, entrada = entradas[i % 2];
+    if (i === Math.max(0, feito - N)) for (let k = 1; k <= N; k++) planos(px, entrada.subarray(QUADRO * k, QUADRO * (k + 1)));
     else {
-      entrada.copyWithin(QUADRO, QUADRO * 2);
+      entrada.set(entradas[1 - i % 2].subarray(QUADRO * 2), QUADRO);
       planos(px, entrada.subarray(QUADRO * N));
     }
-    if (n < feito) { n++; return; }                            // só enche a janela de 4 quadros
-    const mapa = await calcular(ort, sessao, entrada), bola = acharBola(mapa), todas = manchas(mapa);
+    if (i < feito) return;                                     // só enche a janela de 4 quadros
+    const mostrar = performance.now() - mostrei > 60;          // umas 15 vezes por segundo a página mostra o que está passando aqui
+    if (mostrar) mostrei = performance.now();
+    const imagem = mostrar ? createImageBitmap(tela) : null, anterior = naPlaca, mapa = anterior && await anterior.mapa;
+    naPlaca = {i, imagem, mapa: calcular(ort, sessao, entrada)};
+    naPlaca.mapa.catch(() => {});                              // se falhar, quem reclama é o await de cima, no próximo quadro
+    if (anterior) await contar(anterior, mapa);
+  }
+  async function contar({i, imagem}, mapa) {
+    const bola = acharBola(mapa), todas = manchas(mapa);
     const naImagem = (x, y) => [+(x * info.largura / L).toFixed(2), +(y * info.altura / A).toFixed(2)];
-    if (bola) posicoes[n] = novas[n] = naImagem(bola[0], bola[1]);
-    if (todas.length) candidatas[n] = novasCandidatas[n] = todas.map(([x, y, pico, area]) => [...naImagem(x, y), +pico.toFixed(3), area]);
-    if (++n % 5 === 0) postMessage({tipo: "progresso", feito: n, total: info.quadros});
+    if (bola) posicoes[i] = novas[i] = naImagem(bola[0], bola[1]);
+    if (todas.length) candidatas[i] = novasCandidatas[i] = todas.map(([x, y, pico, area]) => [...naImagem(x, y), +pico.toFixed(3), area]);
+    if (bola) lugares.push([i, bola[0] / L, bola[1] / A]);
+    if (imagem) {
+      const pronta = await imagem;
+      postMessage({tipo: "vista", imagem: pronta, quadro: i, lugares}, [pronta]);
+      lugares = [];
+    }
+    n = i + 1;
+    if (n % 5 === 0) postMessage({tipo: "progresso", feito: n, total: info.quadros});
     if (antes && n % 300 === 0) await guardar();
   }
   let t = 0;
@@ -170,7 +187,8 @@ async function seguir(id) {
   }
   await decod.flush();
   while (prontos.length) await processar(prontos.shift());
-  if (n !== info.quadros) throw new Error(`li ${n} de ${info.quadros} quadros`);
+  if (naPlaca) await contar(naPlaca, await naPlaca.mapa);
+  if (lidos !== info.quadros) throw new Error(`li ${lidos} de ${info.quadros} quadros`);
   const r = await fetch(url("bola", {id}), {method: "POST", headers: {"X-Rali": "1"}, body: JSON.stringify({posicoes, candidatas})});
   if (!r.ok) throw new Error("não consegui entregar o resultado");
   postMessage({tipo: "pronto", segundos: (performance.now() - inicio) / 1000});

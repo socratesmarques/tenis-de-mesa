@@ -91,7 +91,7 @@ def main(video, quieto=False):
                 break
             caixas = modelo(quadro, classes=[0], verbose=False)[0].boxes.xyxy.cpu().numpy().tolist()
             vistos[n] = {lado: [caixas[i] for i in quais[:5]] for lado, quais in candidatos(caixas, mesa["pontos"], fundo).items()}
-            ao_vivo.mostrar(quadro, caixas=[lado[0] for lado in vistos[n].values()])
+            ao_vivo.mostrar(quadro, caixas=[lado[0] for lado in vistos[n].values() if lado])
         n += 1
         if n % 30 == 0 and not quieto:
             print(f"progresso {n}/{int(cap.get(cv2.CAP_PROP_FRAME_COUNT))}", flush=True)

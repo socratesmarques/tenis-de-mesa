@@ -2,7 +2,7 @@
 nos perdidos, na minha metade da mesa; nos ganhos, na metade do adversário."""
 from collections import Counter
 from datetime import timedelta
-from math import comb
+from math import comb, exp, lgamma, log
 
 from django.urls import reverse
 from django.utils import timezone
@@ -88,7 +88,9 @@ def titulo(fundura, ala, mao, dele):
 
 def por_acaso(n, total):
     """A chance de uma zona qualquer juntar n pontos ou mais se eles caíssem espalhados por igual nas 9 zonas."""
-    return min(1.0, 9 * sum(comb(total, k) * (1 / 9) ** k * (8 / 9) ** (total - k) for k in range(n, total + 1)))
+    # em logaritmo: com mais de mil pontos os números não cabem na conta direta
+    vezes = lambda k: exp(lgamma(total + 1) - lgamma(k + 1) - lgamma(total - k + 1) + k * log(1 / 9) + (total - k) * log(8 / 9))
+    return min(1.0, 9 * sum(map(vezes, range(n, total + 1))))
 
 
 def contar_fins(pontos):

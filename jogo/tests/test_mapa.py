@@ -258,3 +258,10 @@ class AntesEAgora(ComMapa):
     def test_conta_do_acaso(self):
         self.assertAlmostEqual(mapa.trocou_por_acaso(3, 4, 1, 4), 0.4857, places=3)          # exemplo clássico do teste de Fisher (as xícaras de chá)
         self.assertEqual(mapa.trocou_por_acaso(5, 10, 5, 10), 1.0)
+
+    def test_as_contas_do_acaso_aguentam_anos_de_pontos(self):
+        self.assertAlmostEqual(mapa.por_acaso(2, 2), 1 / 9)                     # as duas bolas na mesma zona: 9 vezes 1/81
+        self.assertAlmostEqual(mapa.por_acaso(5, 12), 0.0615, places=3)
+        self.assertEqual(mapa.por_acaso(1100, 10000), 1.0)
+        self.assertLess(mapa.por_acaso(1400, 10000), 1e-9)
+        self.assertEqual(mapa.trocou_por_acaso(500, 5000, 500, 5000), 1.0)

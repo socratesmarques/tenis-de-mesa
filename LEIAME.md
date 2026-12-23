@@ -1,7 +1,7 @@
 # Raio-X do Rali
 
 Registre suas partidas, envie o vídeo e veja onde você perde e ganha pontos: um mapa de calor na mesa, as situações que
-mais custam pontos e o vídeo de cada um deles.
+mais custam pontos, o vídeo de cada um deles, qual saque seu rende mais e um treino por semana para o seu ponto fraco.
 
 ## Como usar
 
@@ -22,7 +22,12 @@ mais custam pontos e o vídeo de cada um deles.
    recortar um ponto que a análise não achou.
 9. **Mapa**: onde a última bola caiu nos pontos perdidos e ganhos, com filtros por adversário, período, saque ou recepção
    e set. Escolha o desenho (bolas, bolinhas ou manchas) e toque numa zona para ver os vídeos daqueles pontos. Ao lado, as 3 situações que mais custam pontos.
-10. **O vídeo do jogo**: abertura com os nomes, só os pontos (sem o tempo parado) com a mesa em 3D e a linha do rali ao lado,
+10. **Saque** (dentro do Mapa): cada saque seu no lugar em que quicou na mesa do adversário, com os pontos que ele rendeu. A lista vai do
+    que mais rende ao que menos rende, e um toque abre os vídeos. Os filtros por adversário, período, partida e set valem aqui também.
+11. **Treino**: o lugar em que você mais perdeu pontos nos últimos 3 meses, com um exercício para fazer com parceiro ou sozinho. Dá para
+    escolher outro lugar na mesa. Comece a semana, marque os dias em que treinou (a sugestão é 3) e, nas partidas seguintes em
+    vídeo, a tela mostra quantos pontos em cada 100 você perdia ali e quantos perde agora.
+12. **O vídeo do jogo**: abertura com os nomes, só os pontos (sem o tempo parado) com a mesa em 3D e a linha do rali ao lado,
     o rali com mais golpes de novo em câmera lenta, com um rastro de luz na bola, e um resumo com o mapa dos quiques. O resumo também sai como imagem. O placar entra no vídeo depois que você
     confere todos os pontos: com palpite no meio, ele sairia errado. Vai em 4 formatos: vertical, 16:9, tela cheia e quadrado.
     Nada é publicado: quem manda para alguém é você, e o nome do adversário vai junto.
@@ -49,6 +54,18 @@ câmera, 24, 30 e 60 quadros/s, com tremor, sumiços e bolas de outras mesas):
 | Separar os pontos | 128 de 128 |
 | Quem perdeu o ponto | 118 de 128 (92%); com certeza alta, 78 de 79 |
 | Como terminou (rede, fora, não alcançou) | 99 de 128 (77%) |
+
+Onde o saque cai, em outros 120 saques simulados: a imagem mostrou o lugar em 117 e a zona da mesa saiu certa em 103 (88%). Quase todo
+erro é entre curto, médio e longo, em bola que quicou perto da divisa. O lado saiu certo em 116.
+
+**Saque.** Só fala em "melhor saque" com 12 saques ou mais e quando a diferença para os outros não cabe no acaso. Saque com menos de 3
+vezes fica fora da lista.
+
+**Treino.** Conta os pontos perdidos naquele lugar sobre todos os pontos jogados, antes e depois do dia em que o treino começou, e precisa
+de 24 pontos de cada lado. Só diz "Melhorou" quando a diferença não cabe no acaso: em 90 mil jogadores inventados que não mudaram
+nada, isso saiu à toa em 4% no pior caso. O preço é demorar a perceber: com 150 pontos antes e 80 depois, um ponto fraco que caiu
+para menos da metade só é notado em 1 de cada 5 vezes; com 300 e 300, em 7 de cada 10. Adversário mais fraco também faz o número cair,
+e isso a conta não separa. Os exercícios são comuns de treino e não foram revistos por um treinador.
 
 Em vídeo de verdade só há 2 amostras curtas marcadas à mão, de 1 ponto cada (`exemplos/`): a bola ficou certa em 239 de
 241 e em 119 de 119 quadros, e golpes, quem sacou, quem perdeu e como terminou saíram certos. Repetindo uma
@@ -119,7 +136,8 @@ ponto. Ela guarda tudo em `saida/` e não conversa com as contas.
   jogadores. Só mostra a mesa como achada se houver linha branca nos 4 lados e a forma for a de uma mesa; senão, pergunta.
 - `trajeto.py` descobre a câmera em metros pelos 4 cantos da mesa e escolhe a bola da mesa certa. `pontos.py` acha os
   quiques, separa os pontos e diz quem sacou e quem perdeu. `jogo/contagem.py` transforma isso nos pontos da partida, com
-  set e lado; `jogo/mapa.py` faz as contas do mapa e escreve a frase que abre as telas.
+  set e lado; `jogo/mapa.py` faz as contas do mapa e escreve a frase que abre as telas. `jogo/saque.py` faz as do saque e
+  `jogo/treino.py` tem os exercícios, a escolha do ponto fraco e a medida de quanto mudou.
 - `video.py` monta o vídeo e `arte.py` desenha a mesa, o placar, a abertura e o resumo, com as mesmas cores e o mesmo calor
   de `jogo/static/jogo/mesao.js`: mudou num, mude no outro. O som do jogo entra só nos pontos; abertura, replay e resumo são mudos.
   Cada quadro é desenhado sem depender do anterior, então um processo por núcleo monta um pedaço e no fim eles são colados

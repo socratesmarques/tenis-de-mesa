@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 import cv2
 import numpy as np
 from achar_mesa import LARG, achar_pontas, cruzar, em_volta, encaixe, linha_na_borda, linhas_brancas, montar, procurar
-from estabilizar import Cena, em_paralelo, mais_tipico, pequeno
+from estabilizar import Cena, em_paralelo, levar, mais_tipico, pequeno
 from jogadores import escolher
 
 MOMENTOS = 24
@@ -49,7 +49,7 @@ def da_mesma_camera(momentos):
     """Só os momentos da câmera que aparece na maior parte do vídeo, todos vistos da mesma posição. É o mesmo critério
     do estabilizar.py: o que fica de fora aqui também não entra na análise."""
     cena = Cena(momentos[mais_tipico(np.array([pequeno(q) for _, q in momentos]))][1])
-    juntos = [(t, cena.levar(q, H)) for (t, q), H in zip(momentos, em_paralelo(cena.alinhar, [q for _, q in momentos])) if H is not None]
+    juntos = [(t, levar(q, H)) for (t, q), H in zip(momentos, em_paralelo(cena.alinhar, [q for _, q in momentos])) if H is not None]
     return juntos if len(juntos) >= 3 else momentos
 
 

@@ -32,7 +32,7 @@ h1 a{color:inherit;text-decoration-thickness:4px;text-underline-offset:.12em}
 /* a moldura. No computador, um menu ao lado; no celular, uma barra embaixo. A bola pula para a tela aberta */
 .topo{display:flex;align-items:center;gap:14px;padding:14px 20px;background:var(--marinho);color:var(--papel)}
 .marca{display:flex;align-items:center;gap:11px;color:var(--papel);text-decoration:none;font:600 25px/1 var(--titulo);margin-right:auto}
-.selo{width:32px;height:32px;flex:none}.selo .linhas{fill:none;stroke:var(--papel);stroke-width:2}.selo circle{fill:var(--ouro);stroke:var(--marinho);stroke-width:2.5}
+.selo{width:40px;height:30px;flex:none}.selo path{fill:none;stroke:var(--papel);stroke-width:2.4}.selo circle{fill:var(--ouro);stroke:var(--marinho);stroke-width:2.5}
 .topo .botao{width:auto;margin:0}.entrar{padding:10px 22px}
 .menu a{position:relative;display:flex;align-items:center;color:var(--suave);text-decoration:none;font-weight:600}
 .menu a:hover,.menu [aria-current]{color:var(--papel)}
@@ -84,6 +84,8 @@ button.fraco:hover,.botao.fraco:hover{background:var(--marinho);color:var(--pape
 button.perigo{background:var(--erro);color:#fff}button.perigo:hover{background:#96201a}
 button:disabled{opacity:.42;cursor:default}
 .botoes{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}.botoes .botao{width:auto;margin:0}
+/* no computador o botão tem o tamanho do que diz, e os irmãos ficam lado a lado */
+@media (min-width:640px){.folha>button,.folha>.botao,.folha>form>button,.assistir>button,.assistir>.botao,.recado>button,.resultado>div>.botao{display:inline-block;width:auto;min-width:210px;margin-right:12px}}
 
 /* a frente de uma tela: a frase e a mesa que a comprova, no azul-marinho */
 .frente{display:grid;gap:26px;align-items:center}
@@ -98,12 +100,13 @@ button:disabled{opacity:.42;cursor:default}
 .historico{margin-top:52px}
 @media (min-width:960px){.so-celular{display:none}}
 @media (max-width:959px){.dentro main>.frente.noite:first-child{margin:-26px -16px 0;border-radius:0 0 26px 26px;padding-top:34px}}
-@media (min-width:860px){.frente{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:48px}.frente.noite{padding:44px 48px}.frente.noite .palco{margin:0}.palco{max-width:430px;justify-self:end;width:100%}.fala .botao{display:inline-block;width:auto;min-width:220px}}
+@media (min-width:700px){.frente{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:48px}.frente.noite{padding:44px 48px}.frente.noite .palco{margin:0}.palco{max-width:430px;justify-self:end;width:100%}.fala .botao{display:inline-block;width:auto;min-width:220px}}
 
 /* peças */
 .folha{background:var(--branco);border-radius:var(--raio);padding:24px;margin-top:20px}
-.folha>h2+p{margin-top:8px}
+h2+p{margin-top:8px}
 .recado{background:#ffefc9;color:var(--marinho);border-radius:12px;padding:13px 18px;margin:16px 0;max-width:none}
+.recado b{white-space:nowrap}#nada button{width:auto;display:inline-block;margin:0 0 0 12px}
 .recado.ruim{background:#fbe3e0;color:#7d1a14}
 .duas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:0 18px;align-items:start}
 .estreita{max-width:520px;padding-top:4vh}
@@ -366,7 +369,7 @@ fieldset{border:0;min-width:0}
 .chaves span::before{content:"";display:inline-block;width:13px;height:13px;border-radius:4px;border:2px solid var(--marinho);margin-right:9px;vertical-align:-1px}.chaves .conferido::before{background:var(--marinho)}
 .regua{display:flex;align-items:center;gap:7px;color:var(--papel);background:var(--marinho);border-radius:999px;padding:8px 18px;width:fit-content;font-size:15px;font-weight:600;margin-top:16px}.regua i{border-radius:50%;width:var(--d);height:var(--d);background:var(--c)}.regua i:first-of-type{margin-left:6px}.regua i:last-of-type{margin-right:6px}
 .regua i:nth-of-type(1){--d:7px;--c:#735a31}.regua i:nth-of-type(2){--d:10px;--c:#ae7c1a}.regua i:nth-of-type(3){--d:13px;--c:#f6aa03}.regua i:nth-of-type(4){--d:16px;--c:#ffcf62}.regua i:nth-of-type(5){--d:19px;--c:#fff2d2}
-.quadro-da-mesa .nota{margin-top:10px}
+.quadro-da-mesa{width:100%;max-width:600px}.quadro-da-mesa .nota{margin-top:10px}
 .filtros{margin-bottom:26px}.moeda{margin:0}.moeda span{font:600 24px/1.2 var(--titulo);padding:9px}.so-desta{margin-top:12px}
 .filtros details{margin-top:12px}.filtros summary span{font-weight:400;color:var(--suave)}
 .peneira{display:grid;grid-template-columns:1fr 1fr;gap:0 14px;align-items:end}.peneira .campo,.peneira .caixa{margin-top:12px}.peneira .caixa{grid-column:1/-1}.peneira label{font-size:16px}
@@ -446,7 +449,8 @@ button[aria-pressed=true].fraco{background:var(--marinho);color:var(--papel)}
   .vitrine::before{background:linear-gradient(rgba(17,27,52,.95),rgba(17,27,52,.6) 30%,rgba(17,27,52,0) 48%)}
   .vitrine::before,.vitrine::after{height:min(122vw,70svh);bottom:auto}
   .vitrine::after{background:linear-gradient(transparent 66%,var(--marinho))}
-  .vitrine h1{top:76px;font-size:min(17.6vw,96px)}
+  .capa .topo{padding:14px 16px}.capa .entrar{padding:8px 18px;font-size:15px}
+  .vitrine h1{top:86px;left:16px;right:16px;font-size:min(17.6vw,96px)}
   .vitrine .convite,.ao-vivo{position:relative;left:auto;right:auto;bottom:auto;width:auto;max-width:none;margin:0 16px}
   .ao-vivo{display:grid;grid-template-columns:minmax(0,1.25fr) 1fr;gap:18px;align-items:center;margin-top:30px;margin-bottom:34px;order:2}.ao-vivo figcaption{margin:0;padding:0}
   .mesinha i{width:20px;height:20px;margin:-10px;font-size:13px}

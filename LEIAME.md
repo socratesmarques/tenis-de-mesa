@@ -26,6 +26,19 @@ por quadro; em vídeo longo o programa pergunta antes.
 O que ainda é estimativa: a contagem de golpes e quiques e a separação dos pontos. Com outras mesas ao fundo, a bola
 pode ser confundida. Quem fez o ponto ainda não é sugerido.
 
+### Quanto demora
+Medido em 22/12/2026 num i5-9400F com uma RX 6600, em 720p:
+
+| Vídeo | Tempo da análise | Memória | Disco no pico |
+|---|---|---|---|
+| 13 s a 24 quadros/s | 1 min 42 s | 0,7 GB | 37 MB |
+| 3 min a 24 quadros/s | 19 min | 0,7 GB | 490 MB |
+| 8 s a 60 quadros/s | 2 min 7 s | 0,6 GB | 32 MB |
+
+A placa segue de 6,4 a 6,7 quadros por segundo, então o que manda é o número de quadros: a 60 quadros/s demora 2,5 vezes
+mais. **Estimativa, ainda não medida**, para uma partida de 25 min: 2 h 40 a 24 quadros/s e de 6 a 7 h a 60, com uns
+4 GB livres no disco. Até isso melhorar, grave a 30 quadros/s e, se puder, um vídeo por set.
+
 ### Onde ficam as suas coisas
 Tudo em `dados/`, que não vai para o repositório: o banco (`rali.sqlite3`), os vídeos, as fotos, as cópias de segurança e
 os e-mails. Neste computador nenhum e-mail é enviado: a mensagem de recuperar a senha vira um arquivo em `dados/emails`.
@@ -71,7 +84,7 @@ As seções abaixo explicam as etapas por dentro, para quem quiser rodar uma de 
 
 ## Antes de gravar
 Celular deitado, no tripé, de lado e alinhado com a rede, a 1,5-2 m de altura.
-1080p, 60 ou 120 fps, som ligado, mesa e jogadores inteiros no quadro.
+1080p, som ligado, 60 fps para mais precisão ou 30 para a análise sair na metade do tempo, mesa e jogadores inteiros no quadro.
 Sem roupa branca (com bola branca) e sem espelhos.
 
 ## Instalar (uma vez)

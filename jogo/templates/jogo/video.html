@@ -1,0 +1,42 @@
+{% extends "jogo/base.html" %}{% load static %}
+{% block titulo %}Vídeo contra {{ partida.adversario }}{% endblock %}
+{% block conteudo %}
+<div class="cabeca"><div><h1>Contra <a href="{% url 'partida' partida.pk %}">{{ partida.adversario }}</a></h1>
+<p class="chamada">{% if video.cantos %}{% if video.do_set == video.ate_set %}Set {{ video.do_set }}{% else %}Sets {{ video.do_set }} a {{ video.ate_set }}{% endif %}, {% endif %}{{ partida.data|date:"j \d\e F \d\e Y"|lower }}</p></div></div>
+{% if video.situacao == 'pronto' %}
+<div class="resultado {{ video.formato }}">
+  <div class="assistir"><video src="{% url 'arquivo_video' video.pk 'pronto' %}?v={{ video.pronto_em|date:'U' }}" controls playsinline preload="metadata"></video>
+    <a class="botao" href="{% url 'arquivo_video' video.pk 'pronto' %}?baixar=1">Baixar o vídeo</a></div>
+  <div>
+    {% if video.resumo.estatisticas %}<div class="folha"><h2>O que a imagem mostra</h2>
+      <p class="recado">Contagem automática, sem conferência. A bola pode ter sido confundida com outra mesa ou com o público.</p>
+      <table class="contas"><tr><td></td>{% for e in video.resumo.estatisticas %}<th scope="col" class="{% cycle 'um' 'dois' %}">{{ e.nome }}</th>{% endfor %}</tr>
+      <tr><th scope="row">Golpes</th>{% for e in video.resumo.estatisticas %}<td>{{ e.golpes }}</td>{% endfor %}</tr>
+      <tr><th scope="row">Bolas curtas</th>{% for e in video.resumo.estatisticas %}<td>{{ e.curtas }}</td>{% endfor %}</tr>
+      <tr><th scope="row">Bolas médias</th>{% for e in video.resumo.estatisticas %}<td>{{ e.medias }}</td>{% endfor %}</tr>
+      <tr><th scope="row">Bolas longas</th>{% for e in video.resumo.estatisticas %}<td>{{ e.longas }}</td>{% endfor %}</tr></table>
+      <p class="nota">{{ video.resumo.ralis|length }} {% if video.resumo.ralis|length == 1 %}ponto encontrado{% else %}pontos encontrados{% endif %}. Curta, média e longa: onde a bola quicou, da rede ao fim da mesa.</p>
+      <a class="botao fraco" href="{% url 'arquivo_video' video.pk 'planilha' %}?baixar=1">Baixar planilha</a></div>{% endif %}
+    <form class="folha" data-acao="formato">{% include "jogo/formatos.html" with atual=video.formato %}<button class="fraco">Gerar neste formato</button></form>
+    <a class="botao fraco" href="?mesa=1">Corrigir a mesa ou o meu lado</a>
+    <a class="botao fraco" href="{% url 'apagar_video' video.pk %}">Apagar o vídeo</a>
+  </div>
+</div>
+{% elif video.situacao == 'erro' or video.situacao == 'cancelado' %}
+<section class="folha"><h2>{% if video.situacao == 'erro' %}Não deu certo{% else %}Análise cancelada{% endif %}</h2><p>{{ video.aviso|default:"O que já foi feito está guardado. Dá para continuar dali." }}</p>
+<form data-acao="continuar"><button>Continuar de onde parou</button></form>
+{% if video.cantos %}<a class="botao fraco" href="?mesa=1">Conferir a mesa de novo</a>{% endif %}
+<a class="botao fraco" href="{% url 'apagar_video' video.pk %}">Apagar o vídeo</a></section>
+{% else %}
+<section id="andamento" class="folha" data-estado="{% url 'estado_video' video.pk %}" data-id="{{ video.pk }}" data-obra="{% url 'bola_js' %}">
+  <div aria-live="polite"><h2 id="etapa">{{ video.get_situacao_display }}</h2></div><p id="detalhe">Um instante.</p>
+  <div class="travessia sem" aria-hidden="true"><span></span></div><progress id="barra" aria-label="Andamento da análise"></progress>
+  <div id="sem-placa" hidden><p class="recado"></p><button type="button" id="servidor">Deixar o servidor fazer</button></div>
+  <button type="button" class="fraco" id="cancelar">Cancelar</button>
+</section>
+<p class="nota" id="pode-sair">Pode sair desta página: a análise continua e o vídeo fica em Minhas partidas.</p>
+{% endif %}
+<p class="recado ruim" id="problema" role="alert" hidden></p>
+<div id="dados" data-acao="{% url 'acao_video' video.pk %}" hidden></div>
+{% endblock %}
+{% block programas %}<script src="{% static 'jogo/video.js' %}" defer></script>{% endblock %}

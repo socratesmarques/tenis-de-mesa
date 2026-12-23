@@ -1,0 +1,5 @@
+<fieldset class="campo escolha{% if c.errors %} com-erro{% endif %}">
+  <legend>{{ c.label }}</legend>
+  <div>{% for r in c %}<label>{{ r.tag }}<span>{{ r.choice_label }}</span></label>{% endfor %}</div>
+  {{ c.errors }}
+</fieldset>

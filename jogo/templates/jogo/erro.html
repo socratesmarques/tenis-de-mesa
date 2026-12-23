@@ -1,0 +1,4 @@
+{% extends "jogo/base.html" %}
+{% block titulo %}{{ titulo }}{% endblock %}
+{% block conteudo %}<section class="estreita fora"><svg viewBox="0 0 320 120" aria-hidden="true"><path d="M0 60H230" stroke="#fff" stroke-width="5"/><path d="M0 68H226" stroke="#165494" stroke-width="12"/><path d="M116 60V34" stroke="#fff" stroke-width="4"/><path d="M40 52Q130 -20 206 54Q250 14 290 104" fill="none" stroke="#ff9628" stroke-width="3" stroke-dasharray="2 9" stroke-linecap="round"/><circle cx="290" cy="106" r="10" fill="#ff9628"/></svg>
+<h1>{{ titulo }}</h1><p class="chamada">{{ texto }}</p><a class="botao" href="/">Ir para o começo</a></section>{% endblock %}

@@ -1,0 +1,35 @@
+{% extends "jogo/base.html" %}{% load static %}
+{% block titulo %}Conferir a mesa{% endblock %}
+{% block conteudo %}
+<form id="conferir" data-enviar="{% url 'confirmar_mesa' video.pk %}" data-pronto="{% url 'video' video.pk %}">
+<section>
+  <h1>{% if olhar.cantos %}A mesa está certa?{% else %}Onde está a mesa?{% endif %}</h1>
+  <p class="chamada">{% if olhar.cantos %}As linhas brancas ficam na borda da mesa. A laranja fica embaixo da rede. Arraste os cantos se precisar.{% else %}Não consegui achar sozinho. Arraste os 4 cantos até a borda do tampo.{% endif %}</p>
+  <div class="cena" id="cena-mesa"><img src="{% url 'arquivo_video' video.pk 'mesa' %}" alt="Quadro do vídeo com a mesa" width="{{ olhar.largura }}" height="{{ olhar.altura }}">
+    <svg viewBox="0 0 {{ olhar.largura }} {{ olhar.altura }}" id="desenho"></svg><canvas id="lupa" width="132" height="132" hidden></canvas></div>
+  <button type="button" class="fraco" id="virar">A linha laranja está do lado errado</button>
+</section>
+<section>
+  <h2 class="secao">Quem é você no começo do vídeo?</h2>
+  <p>Toque em você. {% if olhar.jogadores|length < 2 %}Se não der para tocar, escolha pelo lado da mesa.{% endif %}</p>
+  <div class="cena" id="cena-jogo"><img src="{% url 'arquivo_video' video.pk 'jogo' %}" alt="Quadro do vídeo com os jogadores" width="{{ olhar.largura }}" height="{{ olhar.altura }}"></div>
+  <fieldset class="escolha"><legend>Meu lado da mesa</legend><div><label><input type="radio" name="ponta" value="0" required><span id="nome-0"></span></label><label><input type="radio" name="ponta" value="1"><span id="nome-1"></span></label></div></fieldset>
+  {% if partida.melhor_de > 1 %}<p class="nota">Se o vídeo tiver mais de um set, a troca de lado é acompanhada sozinha.</p>{% endif %}
+</section>
+<section class="folha">
+  <h2>O que este vídeo mostra</h2>
+  <div class="duas"{% if partida.melhor_de == 1 %} hidden{% endif %}>
+    <div class="campo"><label for="do_set">Do set</label><select id="do_set" name="do_set">{% for n in sets %}<option{% if n == video.do_set %} selected{% endif %}>{{ n }}</option>{% endfor %}</select></div>
+    <div class="campo"><label for="ate_set">Até o set</label><select id="ate_set" name="ate_set">{% for n in sets %}<option{% if n == ate_sugerido %} selected{% endif %}>{{ n }}</option>{% endfor %}</select></div>
+  </div>
+  <details{% if video.comeca_meus or video.comeca_dele %} open{% endif %}><summary>O vídeo começa com o set já andando</summary>
+  <div class="duas"><div class="campo"><label for="comeca_meus">Meus pontos</label><input type="number" inputmode="numeric" min="0" max="99" id="comeca_meus" name="comeca_meus" value="{{ video.comeca_meus }}"></div>
+  <div class="campo"><label for="comeca_dele">Pontos de {{ partida.adversario }}</label><input type="number" inputmode="numeric" min="0" max="99" id="comeca_dele" name="comeca_dele" value="{{ video.comeca_dele }}"></div></div></details>
+  {% include "jogo/formatos.html" with atual=video.formato %}
+</section>
+<p class="recado ruim" id="problema" role="alert" hidden></p>
+<button id="analisar">Analisar o vídeo</button>
+</form>
+{{ olhar|json_script:"olhar" }}{{ partida.adversario.nome_atual|json_script:"adversario" }}
+{% endblock %}
+{% block programas %}<script src="{% static 'jogo/conferir.js' %}" defer></script>{% endblock %}

@@ -1,0 +1,4 @@
+{% extends "allauth/layouts/base.html" %}
+{% block head_title %}Confirme que é você{% endblock %}
+{% block content %}<h1>Confirme que é você</h1><p class="chamada">Digite sua senha para continuar.</p><form method="post" action="{% url 'account_reauthenticate' %}">{% csrf_token %}{{ redirect_field }}{{ form.non_field_errors }}
+{% include "jogo/campo.html" with c=form.password sem_ajuda=1 %}<button>Continuar</button></form><a class="botao fraco" href="{% url 'perfil' %}">Voltar</a>{% endblock %}

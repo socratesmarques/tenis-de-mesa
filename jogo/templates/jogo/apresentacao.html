@@ -1,0 +1,32 @@
+{% extends "jogo/base.html" %}
+{% block corpo %}capa{% endblock %}
+{% block conteudo %}
+<section class="abertura">
+  <div>
+    <h1>Veja o jogo que você não viu jogando</h1>
+    <p class="chamada">Grave a partida, conte contra quem foi e receba o vídeo com placar, trajetória da bola e onde ela quicou.</p>
+    {% if primeira_conta %}
+    <a class="botao" href="{% url 'account_signup' %}">Criar a primeira conta</a>
+    <p class="nota">Ela será a dona deste sistema e poderá convidar outras pessoas.</p>
+    {% else %}
+    <a class="botao" href="{% url 'account_login' %}">Entrar</a>
+    <p class="nota">Contas novas só com convite, por enquanto. Recebeu um? Abra o link que veio nele.</p>
+    {% endif %}
+  </div>
+  <svg class="mesa-viva" viewBox="-14 -12 302 176.5" role="img" aria-label="Mesa de tênis de mesa vista de cima, com o caminho da bola em um rali">
+    <rect x="-3" y="-3" width="280" height="158.5" fill="#fff"/><rect width="274" height="152.5" fill="#165494"/>
+    <path d="M0 76.25H274" stroke="#fff" stroke-width="1"/><path d="M137 -9V161.5" stroke="#fff" stroke-width="3"/>
+    <path class="voo" pathLength="1" d="M-10 104 L52 92 L214 38 L286 26 L232 60 L38 128 L-12 140 L30 116 L246 118 L286 118"/>
+    <g class="quiques"><circle cx="52" cy="92" r="5"/><circle cx="214" cy="38" r="5"/><circle cx="38" cy="128" r="5"/><circle cx="246" cy="118" r="5"/></g>
+  </svg>
+</section>
+<section class="passos">
+  <h2>Como funciona</h2>
+  <ol>
+    <li><b>Registre a partida</b><span>Adversário, data e placar. Já vale para o histórico, mesmo sem vídeo.</span></li>
+    <li><b>Envie o vídeo</b><span>Pode ser a partida inteira. Se a internet cair, o envio continua de onde parou.</span></li>
+    <li><b>Confira a mesa e diga quem é você</b><span>Um toque na imagem. O resto a análise faz sozinha.</span></li>
+  </ol>
+</section>
+<p class="nota"><a href="{% url 'privacidade' %}">Como seus dados são usados</a></p>
+{% endblock %}

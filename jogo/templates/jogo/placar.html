@@ -1,0 +1,7 @@
+{% with sets=p.sets.all %}
+<table class="placar{% if grande %} grande{% endif %}">
+  <caption class="so-leitor">Placar contra {{ p.adversario }}{% if p.resultado == 'vitoria' %}, vitória{% elif p.resultado == 'derrota' %}, derrota{% endif %}</caption>
+  <tr class="um"><th scope="row"><span>{% if grande %}{{ user.perfil.nome }}{% else %}Você{% endif %}</span></th><td class="total">{{ p.placar.0 }}</td>{% for s in sets %}<td{% if s.meus > s.dele %} class="ganhou"{% endif %}>{{ s.meus }}</td>{% endfor %}</tr>
+  <tr class="dois"><th scope="row"><span>{{ p.adversario }}</span></th><td class="total">{{ p.placar.1 }}</td>{% for s in sets %}<td{% if s.dele > s.meus %} class="ganhou"{% endif %}>{{ s.dele }}</td>{% endfor %}</tr>
+</table>
+{% endwith %}

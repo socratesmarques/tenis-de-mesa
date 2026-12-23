@@ -1,0 +1,7 @@
+{% extends "jogo/base.html" %}
+{% block titulo %}Convite não vale mais{% endblock %}
+{% block conteudo %}
+<section class="estreita"><h1>Este convite não vale mais</h1>
+<p class="chamada">Cada convite serve para uma pessoa só e dura 14 dias. Peça outro a quem mandou.</p>
+<a class="botao" href="{% url 'account_login' %}">Já tenho conta</a></section>
+{% endblock %}

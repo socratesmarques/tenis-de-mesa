@@ -1,0 +1,107 @@
+// Andamento da análise. A bola é seguida aqui, na placa de vídeo de quem está usando.
+const $ = id => document.getElementById(id), caixa = $("andamento"), acao = $("dados").dataset.acao;
+const cabecalhos = {"X-CSRFToken": document.querySelector("meta[name=csrf]").content};
+
+async function pedir(campos) {
+  const dados = new FormData();
+  for (const k in campos) dados.set(k, campos[k]);
+  try {
+    const r = await fetch(acao, {method: "POST", headers: cabecalhos, body: dados});
+    if (r.ok) return true;
+    $("problema").textContent = (await r.json().catch(() => ({}))).erro || "Não consegui fazer isso. Recarregue a página.";
+  } catch { $("problema").textContent = "Sem conexão com o sistema. Tente de novo."; }
+  $("problema").hidden = false;
+  return false;
+}
+for (const f of document.querySelectorAll("form[data-acao]")) f.onsubmit = async e => {
+  e.preventDefault();
+  if (await pedir({...Object.fromEntries(new FormData(f)), qual: f.dataset.acao})) location.href = location.pathname;
+};
+
+if (caixa) {
+  const id = caixa.dataset.id;
+  let bola = null, trava = null, situacao = null, ritmo = {};
+
+  // a tela apagada para a placa de vídeo do celular
+  async function acordado() { try { if (bola && !bola.fim && !document.hidden) trava = await navigator.wakeLock.request("screen"); } catch {} }
+  document.addEventListener("visibilitychange", acordado);
+
+  function seguirBola(horas) {
+    if (bola) return;
+    const obra = new Worker(caixa.dataset.obra, {type: "module"});
+    bola = {obra, progresso: null};
+    acordado();
+    const acabar = falhou => {
+      clearTimeout(vigia);
+      obra.terminate();
+      bola.fim = true;
+      if (trava) trava.release().catch(() => {});
+      if (!falhou) return;
+      if (horas <= 1) return pedir({qual: "bola_aqui"});       // vídeo curto: o servidor assume sozinho
+      $("sem-placa").hidden = false;
+      $("sem-placa").querySelector("p").textContent = `Este aparelho não conseguiu seguir a bola. Abra esta página num computador com placa de vídeo, no Chrome ou no Edge, ou deixe o servidor fazer: cerca de ${horas} horas.`;
+    };
+    let vigia;                                                 // placa travada não avisa: sem notícia por 90 s, desiste
+    const esperar = () => { clearTimeout(vigia); vigia = setTimeout(() => acabar(true), 90000); };
+    esperar();
+    obra.onerror = () => acabar(true);
+    obra.onmessage = e => {
+      esperar();
+      if (e.data.tipo === "progresso") bola.progresso = [e.data.feito, e.data.total];
+      else { if (e.data.tipo === "erro") console.warn(e.data.texto); acabar(e.data.tipo === "erro"); }
+    };
+    obra.postMessage(id);
+  }
+  addEventListener("beforeunload", e => { if (bola && !bola.fim) e.preventDefault(); });
+  $("servidor").onclick = async () => { if (await pedir({qual: "bola_aqui"})) $("sem-placa").hidden = true; };
+
+  function andar(feito, total) {
+    const t = document.querySelector(".travessia");
+    t.classList.toggle("sem", !total);
+    t.firstElementChild.style.left = total ? 100 * feito / total + "%" : "";
+    if (total) { $("barra").max = total; $("barra").value = feito; } else $("barra").removeAttribute("value");
+  }
+  function restante(etapa, feito, total) {
+    if (!total) return "Pode levar alguns minutos.";
+    const agora = Date.now();
+    if (ritmo.etapa !== etapa || feito < ritmo.feito) ritmo = {etapa, feito, quando: agora};
+    if (feito === ritmo.feito) return "Calculando o tempo.";
+    const s = (agora - ritmo.quando) / (feito - ritmo.feito) * (total - feito) / 1000;
+    return `Faltam cerca de ${s < 90 ? Math.ceil(s) + " s" : s < 5400 ? Math.ceil(s / 60) + " min" : (s / 3600).toFixed(1).replace(".", ",") + " h"} nesta etapa.`;
+  }
+  const escrever = (onde, texto) => { if ($(onde).textContent !== texto) $(onde).textContent = texto; };
+
+  async function acompanhar() {
+    let t;
+    try {
+      const r = await fetch(caixa.dataset.estado);
+      if (r.redirected || r.status === 404) { if (bola) bola.fim = true; return location.reload(); }     // saiu da conta ou apagou o vídeo
+      t = await r.json();
+    } catch { escrever("detalhe", "Sem conexão com o sistema. Tentando de novo."); return setTimeout(acompanhar, 4000); }
+    if (situacao === null) situacao = t.situacao;
+    if (["pronto", "erro", "cancelado", "mesa"].includes(t.situacao)) { if (bola) { bola.obra.terminate(); bola.fim = true; } return location.reload(); }
+    if (t.pede_bola) seguirBola(t.horas_da_bola);
+    const aqui = bola && !bola.fim;
+    $("pode-sair").hidden = aqui || !$("sem-placa").hidden;
+    if (t.situacao === "fila" || (t.situacao === "olhar" && t.na_frente)) {
+      escrever("etapa", "Na fila");
+      escrever("detalhe", t.na_frente ? `${t.na_frente} ${t.na_frente > 1 ? "vídeos" : "vídeo"} na frente.` : "Já vai começar.");
+      andar();
+    } else if (t.situacao === "olhar") {
+      escrever("etapa", "Procurando a mesa");
+      escrever("detalhe", "Leva menos de um minuto. Depois você confere.");
+      andar();
+    } else {
+      const [feito, total] = aqui ? bola.progresso || [0, 0] : [t.feito, t.total], etapa = aqui ? "Seguindo a bola neste aparelho" : t.etapa || "Preparando a bola";
+      escrever("etapa", etapa);
+      escrever("detalhe", restante(etapa, feito, total) + (aqui ? " Deixe esta página aberta. Se ela fechar, abra de novo para continuar de onde parou." : ""));
+      andar(feito, total);
+    }
+    setTimeout(acompanhar, 1500);
+  }
+  acompanhar();
+  $("cancelar").onclick = async () => {
+    if (bola && !bola.fim) { bola.obra.terminate(); bola.fim = true; }
+    if (await pedir({qual: "cancelar"})) $("cancelar").disabled = true;
+  };
+}

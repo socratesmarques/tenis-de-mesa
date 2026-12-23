@@ -1,0 +1,22 @@
+{% extends "jogo/base.html" %}
+{% block titulo %}Você e {{ adversario }}{% endblock %}
+{% block conteudo %}
+<section class="confronto" aria-label="Confronto direto">
+  <div class="um"><b>{{ contas.vitorias }}</b><span>Você</span></div><div class="dois"><b>{{ contas.derrotas }}</b><span>{{ adversario }}</span></div>
+</section>
+<h1 class="so-leitor">Você e {{ adversario }}</h1>
+<p class="chamada">{% if adversario.perfil and adversario.perfil.foto %}<img class="miudo" src="{% url 'foto' adversario.perfil.conta_id %}" alt=""> {% endif %}{% if adversario.mao_atual %}{{ adversario }}: {{ adversario.mao_atual|lower }}{% if adversario.estilo_atual %}, {{ adversario.estilo_atual|lower }}{% endif %}.{% else %}Você ainda não disse a mão nem o estilo de {{ adversario }}.{% endif %}</p>
+<div class="folha">{% include "jogo/contas.html" with outro=adversario.nome_atual %}</div>
+<h2 class="secao">Partidas</h2>
+{% for p in partidas %}<a class="partida" href="{% url 'partida' p.pk %}"><div class="quando"><time datetime="{{ p.data|date:'Y-m-d' }}">{{ p.data|date:"j M Y"|lower }}</time><span>{{ p.local }}</span></div>{% if p.sets.all %}{% include "jogo/placar.html" %}{% else %}<p class="sem-placar">Sem placar</p>{% endif %}</a>{% empty %}<p>Nenhuma partida registrada.</p>{% endfor %}
+<a class="botao" href="{% url 'nova_partida' %}?contra={{ adversario.nome|urlencode }}">Nova partida contra {{ adversario }}</a>
+<details class="folha"{% if form.errors %} open{% endif %}><summary>Editar {{ adversario.nome }}</summary>
+<form method="post">{% csrf_token %}{% include "jogo/campo.html" with c=form.nome %}<div class="duas">{% include "jogo/campo.html" with c=form.mao opcional=1 %}{% include "jogo/campo.html" with c=form.estilo opcional=1 %}</div>
+<button>Salvar</button>{% if not partidas %}<button name="apagar" value="1" class="fraco" formnovalidate>Apagar adversário</button>{% endif %}</form></details>
+<div class="folha"><h2>{% if adversario.perfil %}Ligado à conta de {{ adversario }}{% else %}{{ adversario }} usa o Raio-X do Rali?{% endif %}</h2>
+{% if not vinculo %}<p>Peça para ligar este adversário à conta dele. Se ele aceitar, vocês veem o nome, a foto, a mão e o estilo um do outro.</p>
+<form method="post" action="{% url 'pedir_vinculo' adversario.pk %}" class="em-linha">{% csrf_token %}{% include "jogo/campo.html" with c=form_vinculo.email %}<button>Pedir</button></form>
+{% elif vinculo.situacao == 'recusado' %}<p>O pedido não foi aceito.</p>
+{% else %}<p>{% if vinculo.situacao == 'pendente' %}Pedido feito para {{ vinculo.email }}. Ele aparece no perfil dessa pessoa quando ela entrar.{% else %}Nome, foto, mão e estilo vêm do perfil dessa pessoa.{% endif %}</p>
+<form method="post" action="{% url 'pedir_vinculo' adversario.pk %}">{% csrf_token %}<button name="desfazer" value="1" class="fraco">{% if vinculo.situacao == 'pendente' %}Cancelar o pedido{% else %}Desligar{% endif %}</button></form>{% endif %}</div>
+{% endblock %}

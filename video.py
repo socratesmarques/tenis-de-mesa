@@ -1,9 +1,10 @@
 """Vídeo vertical 1080x1920. Lê bola.json, jogadores.json, mesa.json e partida.json.
 Uso: python video.py clip.mp4 [--vencedor perto|longe|esquerda|direita]"""
-import argparse, json, os, subprocess
+import argparse, csv, json, os, subprocess
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
+from estabilizar import em_paralelo
 from eventos import detectar, ralis as separar_ralis
 
 W, H = 1080, 1920
@@ -90,8 +91,8 @@ class Gravador:
             import imageio_ffmpeg
             self.p = subprocess.Popen(
                 [imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
-                 "-s", f"{W}x{H}", "-r", f"{fps:.3f}", "-i", "-", "-c:v", "libx264", "-preset", "medium",
-                 "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart", caminho], stdin=subprocess.PIPE)
+                 "-s", f"{W}x{H}", "-r", f"{fps:.3f}", "-i", "-", "-c:v", "libx264", "-preset", "veryfast",
+                 "-crf", "19", "-pix_fmt", "yuv420p", "-movflags", "+faststart", caminho], stdin=subprocess.PIPE)
             self.cv = None
         except ImportError:
             self.p, self.cv = None, cv2.VideoWriter(caminho, cv2.VideoWriter_fourcc(*"mp4v"), fps, (W, H))
@@ -125,6 +126,64 @@ def placar_apos(inicial, sets, vencedores, lados):
             sets[quem] += 1
             fim_de_set = True
     return pontos, sets, fim_de_set
+
+
+def sacador(inicial, primeiro, vencedores, lados):
+    """Quem saca o ponto seguinte a `vencedores`: troca a cada 2 pontos, a cada 1 depois do 10-10
+    e a cada set. None quando não dá para saber (falta dizer quem fez algum ponto)."""
+    if primeiro not in lados or any(v not in (1, 2) for v in vencedores):
+        return None
+    vez = lambda n: (n // 2 if n < 20 else n) % 2         # 0: quem abriu o set sacando
+    abriu = (lados.index(primeiro) + vez(sum(inicial.values()))) % 2
+    pontos = dict(inicial)
+    for v in vencedores:
+        quem, outro = lados[v - 1], lados[2 - v]
+        pontos[quem] += 1
+        if pontos[quem] >= 11 and pontos[quem] - pontos[outro] >= 2:
+            pontos, abriu = {l: 0 for l in lados}, 1 - abriu
+    return lados[(abriu + vez(sum(pontos.values()))) % 2]
+
+
+def estatisticas(ralis, fora, vencedores, saques, lugar, pos, lados):
+    """Números de cada jogador, só com os pontos que entram no vídeo. `lugar` diz onde a bola
+    quicou: (distância da rede, de 0 a 1; lado em que caiu)."""
+    e = {l: {"pontos": 0, "golpes": 0, "curtas": 0, "medias": 0, "longas": 0, "saques": 0, "saques_ganhos": 0}
+         for l in lados}
+    for n, r in enumerate(ralis):
+        if n in fora:
+            continue
+        quem = lados[vencedores[n] - 1] if vencedores[n] in (1, 2) else None
+        if quem:
+            e[quem]["pontos"] += 1
+        if quem and saques[n]:
+            e[saques[n]]["saques"] += 1
+            e[saques[n]]["saques_ganhos"] += quem == saques[n]
+        for _, lado in r["batidas"]:
+            e[lado]["golpes"] += 1
+        for q in r["quiques"]:
+            if q in pos:
+                fundura, caiu = lugar(q)
+                autor = lados[1 - lados.index(caiu)]      # caiu de um lado: veio do outro
+                e[autor]["curtas" if fundura < 1 / 3 else "medias" if fundura < 2 / 3 else "longas"] += 1
+    return e
+
+
+def planilha(caminho, numeros, nomes, ralis, fora, vencedores, saques, fps):
+    """CSV que o Excel em português abre direto (ponto e vírgula, vírgula decimal)."""
+    decimal = lambda v: f"{v:.2f}".replace(".", ",")
+    with open(caminho, "w", encoding="utf-8-sig", newline="") as fh:
+        w = csv.writer(fh, delimiter=";")
+        w.writerow(["Jogador", "Pontos", "Golpes", "Bolas curtas", "Bolas médias", "Bolas longas",
+                    "Pontos sacando", "Ganhos no saque"])
+        for lado, e in numeros.items():
+            w.writerow([nomes[lado], *e.values()])
+        w.writerow([])
+        w.writerow(["Ponto", "Começo (s)", "Fim (s)", "Golpes", "Quiques", "Saque", "Vencedor", "No vídeo"])
+        lados = list(numeros)
+        for n, r in enumerate(ralis):
+            w.writerow([n + 1, decimal(r["ini"] / fps), decimal(r["fim"] / fps), len(r["batidas"]), len(r["quiques"]),
+                        nomes.get(saques[n], ""), nomes[lados[vencedores[n] - 1]] if vencedores[n] else "",
+                        "não" if n in fora else "sim"])
 
 
 def trechos_dos_ralis(ralis, fps, total, cortes):
@@ -217,6 +276,9 @@ def main():
     meios = {(r["ini"] + r["fim"]) // 2: n for n, r in enumerate(ralis)}
     faixas = [x for x in faixas if x[2] not in fora]
     vencedores = (vencedores + [0] * len(ralis))[:len(ralis)]
+    # ponto fora do vídeo e sem dono costuma ser alarme falso: não conta na troca de saque
+    valem = lambda ate: [v for n, v in enumerate(vencedores[:ate]) if v or n not in fora]
+    saques = [sacador(pontos0, P.get("saca"), valem(n), LADOS) for n in range(len(ralis) + 1)]
     todos_quiques = [q for r in dentro for q in r["quiques"] if q in pos]
     if not fim_vista:                          # câmera de lado: mesinha deitada
         mh = min(423, H - 95 - my - 175)
@@ -234,14 +296,18 @@ def main():
         c, l = float(np.clip(c / 2.74, 0, 1)), float(np.clip(l / 1.525, 0, 1))
         return ((l, 1 - c) if fim_vista else (c, 1 - l)), LADOS[0] if c < 0.5 else LADOS[1]
 
-    def placar(d, pontos, sets):
+    def fundura(q):
+        c = float(cv2.perspectiveTransform(np.float32([[pos[q]]]), Hm)[0][0][0]) / 2.74
+        return min(1.0, abs(c - 0.5) * 2), LADOS[0] if c < 0.5 else LADOS[1]
+
+    def placar(d, pontos, sets, saca=None):
         for i, lado in enumerate(LADOS):
             y = 180 + i * 108
             d.rounded_rectangle((40, y - 48, 1040, y + 48), 26, CARTAO)
             d.rounded_rectangle((62, y - 24, 74, y + 24), 6, COR[lado])
             texto(d, (100, y), nomes[lado], 46, ancora="lm", maximo=600)
             if tem_placar:
-                if P.get("saca") == lado:
+                if saca == lado:
                     d.ellipse((745, y - 10, 765, y + 10), fill=COR[lado])
                 texto(d, (845, y), str(sets[lado]), 46, CINZA)
                 d.rounded_rectangle((910, y - 40, 1024, y + 40), 18, COR[lado])
@@ -269,25 +335,11 @@ def main():
             d.ellipse((px - 15, py - 15, px + 15, py + 15), fill=COR[dono], outline=BRANCO, width=3)
             texto(d, (px, py), str(n + 1), 18, (10, 12, 20))
 
-    saida = Gravador("vertical.mp4", fps)
-    f, pessoas, tela, escritos, inicios = 0, {}, None, 0, {}
-    while True:
-        ok, q = cap.read()
-        if not ok:
-            break
-        pessoas = jog.get(str(f), pessoas)
-        if f in meios:                         # miniatura de cada ponto, para a página
-            cv2.imwrite(f"rali_{meios[f] + 1}.jpg",
-                        cv2.resize(q[y0:y0 + ar, x0:x0 + lr], (320, round(320 * ar / lr))))
-        atual = next((n for ini, fim, n in faixas if ini <= f <= fim), None)
-        if atual is None:
-            f += 1
-            if f % 30 == 0:
-                print(f"progresso {f}/{total}", flush=True)
-            continue
+    def desenhar(item):
+        """Um quadro do vídeo vertical. Não depende dos outros: roda em paralelo."""
+        f, q, atual, pessoas = item
         rali = ralis[atual]
         batidas, quiques = rali["batidas"], rali["quiques"]
-        inicios.setdefault(atual, round(escritos / fps, 2))     # onde o ponto começa no vídeo
         rastro = [(pos[g], 1 - (f - g) / 12) for g in range(f - 11, f + 1) if g in pos]
         q = brilho_rastro(q, rastro)
         escala_px = largura / 1920
@@ -314,7 +366,7 @@ def main():
         pontos, sets, _ = placar_apos(pontos0, sets0, vencedores[:feitos], LADOS)
         if varios:
             texto(d, (W / 2, 118), f"PONTO {atual + 1} DE {len(ralis)}", 22, BRANCO)
-        placar(d, pontos, sets)
+        placar(d, pontos, sets, saques[atual])
 
         dados = [("GOLPES", str(sum(b[0] <= f for b in batidas))), ("QUIQUES", str(sum(m <= f for m in quiques))),
                  ("TEMPO", f"{max(0, min(f, rali['fim']) - rali['ini']) / fps if varios else f / fps:.1f}s")]
@@ -336,13 +388,35 @@ def main():
             texto(d, (x + lateral / 2, y + alto * 0.56), meus, 100 if fim_vista else 64)
             texto(d, (x + lateral / 2, y + alto * 0.86), "golpes", 26, CINZA, forte=False)
         texto(d, (W / 2, H - 45), "onde a bola quicou", 28, CINZA, forte=False)
+        return f, atual, tela
+
+    def quadros_do_video():
+        pessoas, f = {}, 0
+        while True:
+            ok, q = cap.read()
+            if not ok:
+                return
+            pessoas = jog.get(str(f), pessoas)
+            if f in meios:                     # miniatura de cada ponto, para a página
+                cv2.imwrite(f"rali_{meios[f] + 1}.jpg",
+                            cv2.resize(q[y0:y0 + ar, x0:x0 + lr], (320, round(320 * ar / lr))))
+            atual = next((n for ini, fim, n in faixas if ini <= f <= fim), None)
+            if atual is not None:
+                yield f, q, atual, pessoas
+            f += 1
+            lidos[0] = f
+            if f % 30 == 0:
+                print(f"progresso {f}/{total}", flush=True)
+
+    saida = Gravador("vertical.mp4", fps)
+    escritos, inicios, lidos = 0, {}, [0]
+    for f, atual, tela in em_paralelo(desenhar, quadros_do_video()):
+        inicios.setdefault(atual, round(escritos / fps, 2))     # onde o ponto começa no vídeo
         saida.write(tela)
-        if atual == min(inicios) and f == (rali["ini"] + rali["fim"]) // 2:
+        if atual == min(inicios) and f == (ralis[atual]["ini"] + ralis[atual]["fim"]) // 2:
             tela.save("previa.png")
-        f += 1
         escritos += 1
-        if f % 30 == 0:
-            print(f"progresso {f}/{total}", flush=True)
+    f = lidos[0]
 
     pontos, sets, fim_de_set = placar_apos(pontos0, sets0, vencedores, LADOS)
     fim = base.copy()
@@ -373,11 +447,15 @@ def main():
     for _ in range(int(fps * 3)):
         saida.write(fim)
     saida.release()
+    numeros = estatisticas(ralis, fora, vencedores, saques, fundura, pos, LADOS)
+    planilha("estatisticas.csv", numeros, nomes, ralis, fora, vencedores, saques, fps)
+    no_video = {n: round((min(fim, total - 1) - ini + 1) / fps, 2) for ini, fim, n in faixas}
     with open("resumo.json", "w", encoding="utf-8") as fh:
-        resumo = [{"de": round(r["ini"] / fps, 2), "ate": round(r["fim"] / fps, 2), "inicio": inicios.get(n), "entra": n not in fora, "golpes": len(r["batidas"]),
+        resumo = [{"de": round(r["ini"] / fps, 2), "ate": round(r["fim"] / fps, 2), "inicio": inicios.get(n), "no_video": no_video.get(n), "entra": n not in fora, "golpes": len(r["batidas"]),
                    "quiques": len(r["quiques"]), "duracao": round((r["fim"] - r["ini"]) / fps, 1)}
                   for n, r in enumerate(ralis)]
         json.dump({"trechos": [[ini, fim] for ini, fim, _ in faixas], "fps": fps, "manual": bool(marcados), "ralis": resumo, "nomes": [nomes[l] for l in LADOS], "vencedores": vencedores,
+                   "estatisticas": [{"nome": nomes[l], **numeros[l]} for l in LADOS],
                    "inteiro": escritos == f}, fh, ensure_ascii=False)
     print(f"vertical.mp4 pronto ({len(dentro)} ponto(s), {escritos} quadros + resumo).")
 

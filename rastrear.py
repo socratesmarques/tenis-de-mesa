@@ -40,7 +40,7 @@ def normalizar(video, saida):
         return
     filtro = "scale='if(gte(iw,ih),min(1920,iw),-2)':'if(gte(iw,ih),-2,min(1920,ih))',fps='min(60,source_fps)'"
     r = subprocess.run([exe, "-v", "error", "-y", "-i", video, "-an", "-vf", filtro, "-c:v", "libx264",
-                        "-preset", "veryfast", "-crf", "17", "-pix_fmt", "yuv420p", saida])
+                        "-preset", "ultrafast", "-crf", "15", "-pix_fmt", "yuv420p", saida])
     if r.returncode:
         sys.exit("Não consegui ler esse arquivo de vídeo.")
 
@@ -179,8 +179,40 @@ def main():
     ok, quadro = cap.read()
     if ok:
         cv2.imwrite(cam("quadro.jpg"), quadro)
+    # a bola não depende da mesa: vai sendo seguida enquanto a mesa e os jogadores são procurados
+    bola = None
+    com_modelo = os.path.isfile(cam("bola.json")) or baixar_pesos()
+    if not all(os.path.isfile(cam(n)) for n in ("mesa.json", "jogadores.json", "bola.json")):
+        etapa("Analisando o jogo")
+    if com_modelo and not os.path.isfile(cam("bola.json")):
+        bola = subprocess.Popen([sys.executable, os.path.join(AQUI, "tracknet.py"), "clip.mp4", "--pesos", PESOS],
+                                cwd=pasta)
+    try:
+        achar_o_resto(a, pasta, cam)
+        if bola and bola.wait():
+            sys.exit("Parou em tracknet.py.")
+    finally:
+        if bola and bola.poll() is None:         # a mesa não foi achada: pergunta logo, sem esperar a bola
+            bola.kill()
+            bola.wait()
+    if not com_modelo:
+        rodar(pasta, "bola.py", "clip.mp4")
+    etapa("Montando o vídeo")
+    quem = a.vencedores or (str(a.vencedor) if a.vencedor else "")
+    extras = [f"--vencedores={quem}"] if quem else []
+    if a.fora:
+        extras.append(f"--fora={a.fora}")
+    if a.trechos:
+        extras.append(f"--trechos={a.trechos}")
+    rodar(pasta, "video.py", "clip.mp4", *extras)
+    juntar_som(pasta, video)
+    previa_fonte(pasta)
+    print(f"\nPronto: {cam('vertical.mp4')}")
+
+
+def achar_o_resto(a, pasta, cam):
+    """Mesa, nomes de cada lado e jogadores."""
     if not os.path.isfile(cam("mesa.json")):
-        etapa("Procurando a mesa")
         rodar(pasta, "achar_mesa.py", "clip.mp4")
 
     with open(cam("mesa.json")) as f:
@@ -203,26 +235,7 @@ def main():
         json.dump(partida, f, ensure_ascii=False)
 
     if not os.path.isfile(cam("jogadores.json")):
-        etapa("Achando os jogadores")
-        rodar(pasta, "jogadores.py", "clip.mp4")
-    if not os.path.isfile(cam("bola.json")):
-        if baixar_pesos():
-            etapa("Seguindo a bola")
-            rodar(pasta, "tracknet.py", "clip.mp4", "--pesos", PESOS)
-        else:
-            etapa("Seguindo a bola")
-            rodar(pasta, "bola.py", "clip.mp4")
-    etapa("Montando o vídeo")
-    quem = a.vencedores or (str(a.vencedor) if a.vencedor else "")
-    extras = [f"--vencedores={quem}"] if quem else []
-    if a.fora:
-        extras.append(f"--fora={a.fora}")
-    if a.trechos:
-        extras.append(f"--trechos={a.trechos}")
-    rodar(pasta, "video.py", "clip.mp4", *extras)
-    juntar_som(pasta, video)
-    previa_fonte(pasta)
-    print(f"\nPronto: {cam('vertical.mp4')}")
+        rodar(pasta, "jogadores.py", "clip.mp4", "--quieto")
 
 
 if __name__ == "__main__":

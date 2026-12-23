@@ -1,6 +1,6 @@
 """Acha a mesa sozinho: região de cor uniforme, com 4 cantos e linhas brancas na borda.
 Gera mesa.json. Uso: python achar_mesa.py clip.mp4"""
-import json, sys
+import json, os, sys
 import cv2
 import numpy as np
 from mesa import calibrar, ordenar_fundo
@@ -126,8 +126,10 @@ def procurar(img):
             cor = np.median(lab[y - 3:y + 4, x - 3:x + 4].reshape(-1, 3), axis=0)
             if any(np.linalg.norm(cor - c) < 6 and m[y, x] for c, m in vistos):
                 continue
+            dif = lab - cor
+            distancia = np.einsum("ijk,ijk->ij", dif, dif)      # ao quadrado: bem mais rápido que a raiz
             for tol in (10, 17, 26):
-                parecido = (np.linalg.norm(lab - cor, axis=2) < tol).astype(np.uint8)
+                parecido = (distancia < tol * tol).astype(np.uint8)
                 for k in (9, 17):   # junta as metades separadas pela linha central e pela rede
                     m = cv2.morphologyEx(parecido, cv2.MORPH_CLOSE, np.ones((k, k), np.uint8))
                     m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
@@ -182,7 +184,9 @@ def main(video):
         sys.exit(3)     # quem chamou decide: pedir os 4 cantos à pessoa
     dados = montar(cantos)
     dados["confianca"] = round(float(nota), 3)
-    json.dump(dados, open("mesa.json", "w"))
+    with open("mesa.json.part", "w") as f:
+        json.dump(dados, f)
+    os.replace("mesa.json.part", "mesa.json")      # outro programa pode estar lendo
     print(f"Mesa encontrada (confiança {nota:.0%}).")
 
 

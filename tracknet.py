@@ -85,6 +85,48 @@ def carregar(caminho):
     return m.eval()
 
 
+def na_placa(pesos):
+    """Modelo rodando em placa AMD, Intel ou NVIDIA pelo DirectML do Windows, ou None se não der.
+    Na primeira vez converte os pesos para ONNX (fica ao lado deles)."""
+    try:
+        import onnxruntime as ort
+        if "DmlExecutionProvider" not in ort.get_available_providers():
+            return None
+        arquivo = os.path.splitext(pesos)[0] + ".onnx"
+        if not os.path.isfile(arquivo):
+            parte = arquivo + ".part"
+            torch.onnx.export(carregar(pesos), torch.zeros(1, 3 * (N + 1), A, L), parte, input_names=["x"],
+                              output_names=["y"], dynamic_axes={"x": {0: "n"}, "y": {0: "n"}},
+                              opset_version=17, dynamo=False)
+            os.replace(parte, arquivo)
+        op = ort.SessionOptions()
+        op.enable_mem_pattern = False               # exigência do DirectML
+        op.log_severity_level = 3
+        sessao = ort.InferenceSession(arquivo, op, providers=["DmlExecutionProvider"])
+        if sessao.get_providers()[0] != "DmlExecutionProvider":
+            return None
+        sessao.run(None, {"x": np.zeros((1, 3 * (N + 1), A, L), np.float32)})     # confere que a placa responde
+        return lambda x: sessao.run(None, {"x": x})[0]
+    except Exception as e:                          # sem placa, driver antigo, pacote faltando...
+        print(f"Sem DirectML ({type(e).__name__}).", flush=True)
+        return None
+
+
+def preparar(pesos):
+    """(função que faz a conta, nome do que está sendo usado, tamanho do lote)."""
+    if not torch.cuda.is_available():
+        conta = na_placa(pesos)
+        if conta:
+            return conta, "placa", 4
+    placa = torch.cuda.is_available()
+    modelo = carregar(pesos).to("cuda" if placa else "cpu")
+
+    def conta(x):
+        with torch.inference_mode():
+            return modelo(torch.from_numpy(x).to("cuda" if placa else "cpu")).cpu().numpy()
+    return conta, "placa" if placa else "processador", 8 if placa else 2
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("video", nargs="?", default="clip.mp4")
@@ -95,11 +137,8 @@ def main():
     fps = cap.get(cv2.CAP_PROP_FPS) or 30
     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
     w, h = int(cap.get(3)), int(cap.get(4))
-    modelo = carregar(a.pesos)
-    dispositivo = "cuda" if torch.cuda.is_available() else "cpu"
-    modelo.to(dispositivo)
-    lote = 8 if dispositivo == "cuda" else 2
-    print(f"Usando {'a placa de vídeo' if dispositivo == 'cuda' else 'o processador'}.", flush=True)
+    conta, onde, lote = preparar(a.pesos)
+    print(f"Usando {'a placa de vídeo' if onde == 'placa' else 'o processador'}.", flush=True)
 
     def pequenos():
         """Quadros já reduzidos, um de cada vez (vídeo longo não cabe na memória)."""
@@ -118,9 +157,9 @@ def main():
     pos, conf, fila, n = {}, {}, [], 0
 
     def rodar_lote():
-        with torch.inference_mode():
-            calor = modelo(torch.from_numpy(np.stack([e for _, e in fila])).to(dispositivo))[:, -1].cpu().numpy()
-        for (i, _), mapa in zip(fila, calor):
+        calor = conta(np.stack([e for _, e in fila]))
+        for (i, _), m in zip(fila, calor):
+            mapa = m[-1]            # só a última das N respostas acerta a bola; as outras não servem de atalho
             cont, _ = cv2.findContours(np.uint8(mapa > a.limiar), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
             if cont:
                 x, y, lw, lh = max((cv2.boundingRect(c) for c in cont), key=lambda r: r[2] * r[3])
@@ -132,8 +171,8 @@ def main():
     for i, q in enumerate(pequenos()):
         t = tensor(q)
         janela = (janela or [t] * (N - 1))[-(N - 1):] + [t]
-        fila.append((i, np.concatenate([fundo] + janela)))
         n = i + 1
+        fila.append((i, np.concatenate([fundo] + janela)))
         if len(fila) == lote:
             rodar_lote()
         if i % 10 == 0:

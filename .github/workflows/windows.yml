@@ -25,5 +25,7 @@ jobs:
             try { Invoke-WebRequest http://127.0.0.1:8000/ -UseBasicParsing | Out-Null; $ok = $true; break } catch { Start-Sleep 5 }
           }
           if (-not $ok) { Get-Content servidor.log; exit 1 }
+          .venv\Scripts\python teste_placar.py
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           .venv\Scripts\python teste_servidor.py
           if ($LASTEXITCODE -ne 0) { Get-Content servidor.log; exit 1 }

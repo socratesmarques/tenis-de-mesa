@@ -12,6 +12,7 @@ EXTENSOES = {".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm", ".3gp", ".wmv", ".
 LIMITE = 8 << 30                      # 8 GB (partida inteira)
 CODIGO = ""                           # exigido quando --rede
 trabalhos, fila = {}, queue.Queue()
+trava, trava_clipe = threading.Lock(), threading.Lock()
 
 
 def opcoes(q):
@@ -27,6 +28,11 @@ def opcoes(q):
         if q.get(campo) in ("1", "2"):
             args.append(f"--{campo}={q[campo]}")
     return args
+
+
+def campos_de(args):
+    """O caminho de volta: argumentos -> campos, para a página mostrar o que foi informado."""
+    return dict(a[2:].split("=", 1) for a in args if "=" in a)
 
 
 def guardar(t):
@@ -62,6 +68,31 @@ def resumo_de(t):
         return None
 
 
+def clipe(t, n):
+    """Corta um ponto do vídeo pronto. Refaz se o vídeo mudou desde o último corte."""
+    r = resumo_de(t)
+    ralis = r["ralis"] if r else []
+    if not 1 <= n <= len(ralis) or not ralis[n - 1].get("no_video"):
+        return None
+    inicio = ralis[n - 1]["inicio"]
+    origem, final = (os.path.join(t["pasta"], nome) for nome in ("vertical.mp4", f"ponto_{n}.mp4"))
+    with trava_clipe:
+        if os.path.isfile(final) and os.path.getmtime(final) >= os.path.getmtime(origem):
+            return final
+        from rastrear import ffmpeg
+        exe, parte = ffmpeg(), final + ".parte.mp4"
+        if not exe:
+            return None
+        ok = subprocess.run([exe, "-v", "error", "-y", "-ss", str(inicio), "-i", origem, "-t", str(ralis[n - 1]["no_video"]),
+                             "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac",
+                             "-movflags", "+faststart", parte]).returncode == 0
+        if ok:
+            os.replace(parte, final)
+        elif os.path.exists(parte):
+            os.remove(parte)
+        return final if ok else None
+
+
 def parar(p):
     """Encerra o processamento e os programas que ele abriu."""
     if os.name == "nt":
@@ -77,9 +108,10 @@ def processar():
     """Um vídeo de cada vez."""
     while True:
         t = trabalhos.get(fila.get())
-        if not t or t["estado"] != "fila":          # cancelado ou apagado enquanto esperava
-            continue
-        t.update(estado="rodando", etapa="Começando", progresso="", log=[])
+        with trava:
+            if not t or t["estado"] != "fila":      # cancelado ou apagado enquanto esperava
+                continue
+            t.update(estado="rodando", etapa="Começando", progresso="", log=[])
         extra = [f"--mesa={t.pop('mesa')}"] if t.get("mesa") else []
         for campo in ("vencedores", "fora", "trechos"):
             if t.get(campo):
@@ -88,7 +120,10 @@ def processar():
         ambiente = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=ambiente,
                              encoding="utf-8", errors="replace", start_new_session=True)
-        t["processo"] = p
+        with trava:
+            t["processo"] = p
+            if t.get("cancelar"):                   # cancelado enquanto o programa abria
+                parar(p)
         for linha in p.stdout:
             linha = linha.rstrip()
             if linha.startswith("=== "):
@@ -98,11 +133,12 @@ def processar():
             elif linha:
                 t["log"] = (t["log"] + [linha])[-30:]
         codigo = p.wait()
-        t.pop("processo", None)
-        if t.pop("cancelar", False):
-            t["estado"] = "cancelado"
-        else:
-            t["estado"] = "pronto" if codigo == 0 else "mesa" if codigo == 3 else "erro"
+        with trava:
+            t.pop("processo", None)
+            if t.pop("cancelar", False):
+                t["estado"] = "cancelado"
+            else:
+                t["estado"] = "pronto" if codigo == 0 else "mesa" if codigo == 3 else "erro"
         guardar(t)
 
 
@@ -145,15 +181,21 @@ class Pagina(BaseHTTPRequestHandler):
             dados = {k: t.get(k) for k in ("estado", "etapa", "progresso", "log")}
             if t["estado"] == "pronto":
                 dados["resumo"] = resumo_de(t)
+                dados["campos"] = campos_de(t["args"])
             return self.responder(200, dados)
         arquivo = {"/quadro": ("quadro.jpg", "image/jpeg"), "/video": ("vertical.mp4", "video/mp4"),
-                   "/fonte": ("fonte.mp4", "video/mp4")}.get(url.path)
+                   "/fonte": ("fonte.mp4", "video/mp4"),
+                   "/planilha": ("estatisticas.csv", "text/csv; charset=utf-8")}.get(url.path)
         if url.path == "/ponto" and re.fullmatch(r"\d{1,4}", q.get("n", "")):
             arquivo = (f"rali_{int(q['n'])}.jpg", "image/jpeg")
+        if url.path == "/clipe" and t["estado"] == "pronto" and re.fullmatch(r"\d{1,4}", q.get("n", "")):
+            feito = clipe(t, int(q["n"]))
+            arquivo = feito and (os.path.basename(feito), "video/mp4")
         caminho = arquivo and os.path.join(t["pasta"], arquivo[0])
         if not caminho or not os.path.isfile(caminho):
             return self.responder(404, {"erro": "não encontrado"})
-        self.enviar_arquivo(caminho, arquivo[1], "baixar" in q)
+        nome = {"/clipe": f"ponto-{q.get('n')}.mp4", "/planilha": "estatisticas.csv"}.get(url.path, "rali.mp4")
+        self.enviar_arquivo(caminho, arquivo[1], nome if "baixar" in q else None)
 
     def enviar_arquivo(self, caminho, tipo, baixar):
         """Com suporte a pedaços (Range), que o iPhone exige para tocar vídeo."""
@@ -176,7 +218,7 @@ class Pagina(BaseHTTPRequestHandler):
         if status == 206:
             self.send_header("Content-Range", f"bytes {ini}-{fim}/{total}")
         if baixar:
-            self.send_header("Content-Disposition", 'attachment; filename="rali.mp4"')
+            self.send_header("Content-Disposition", f'attachment; filename="{baixar}"')
         self.end_headers()
         with open(caminho, "rb") as f:
             f.seek(ini)
@@ -205,12 +247,20 @@ class Pagina(BaseHTTPRequestHandler):
             pasta = os.path.join(SAIDA, ident)
             os.makedirs(pasta)
             video = os.path.join(pasta, "original" + ext)
-            with open(video, "wb") as f:
-                while tamanho > 0 and (bloco := self.rfile.read(min(tamanho, 1 << 20))):
-                    f.write(bloco)
-                    tamanho -= len(bloco)
+            try:
+                with open(video, "wb") as f:
+                    while tamanho > 0 and (bloco := self.rfile.read(min(tamanho, 1 << 20))):
+                        f.write(bloco)
+                        tamanho -= len(bloco)
+            except OSError:                             # conexão caiu ou disco cheio
+                pass
             if tamanho:
-                return self.responder(400, {"erro": "O envio foi interrompido."})
+                shutil.rmtree(pasta, ignore_errors=True)     # não deixa vídeo pela metade ocupando disco
+                self.close_connection = True
+                try:
+                    return self.responder(400, {"erro": "O envio foi interrompido ou o disco está cheio."})
+                except OSError:
+                    return
             trabalhos[ident] = {"pasta": pasta, "video": video, "args": opcoes(q), "estado": "fila", "log": [],
                                 "nome": os.path.basename(q["nome"])[:80], "quando": int(time.time())}
             guardar(trabalhos[ident])
@@ -222,15 +272,18 @@ class Pagina(BaseHTTPRequestHandler):
             if not re.fullmatch(r"(\d{1,5},\d{1,5} ){3}\d{1,5},\d{1,5}", cantos):
                 return self.responder(400, {"erro": "Marque os 4 cantos."})
             t.update(mesa=cantos, estado="fila")
+            guardar(t)
             fila.put(q["id"])
             return self.responder(200, {"id": q["id"]})
         if url.path == "/cancelar" and t and t["estado"] in ("fila", "rodando"):
-            if t.get("processo"):
-                t["cancelar"] = True
-                parar(t["processo"])
-            else:
-                t["estado"] = "cancelado"
-                guardar(t)
+            with trava:
+                if t["estado"] == "fila":
+                    t["estado"] = "cancelado"
+                    guardar(t)
+                elif t["estado"] == "rodando":
+                    t["cancelar"] = True
+                    if t.get("processo"):
+                        parar(t["processo"])
             return self.responder(200, {"id": q["id"]})
         if url.path == "/apagar" and t and t["estado"] not in ("fila", "rodando"):
             shutil.rmtree(t["pasta"], ignore_errors=True)      # a pasta deste vídeo, em saida/
@@ -247,6 +300,8 @@ class Pagina(BaseHTTPRequestHandler):
                 t["trechos"] = trechos
             if "vencedores" in q or "fora" in q or trechos is not None:
                 t.update(vencedores=vencedores, fora=fora)
+            if "nome1" in q:                            # nomes e placar corrigidos depois de pronto
+                t["args"] = opcoes({**q, "vencedor": campos_de(t["args"]).get("vencedor", "")})
             t["estado"] = "fila"
             guardar(t)
             fila.put(q["id"])

@@ -4,10 +4,15 @@
 
 1. Instale o Python 3.10 ou mais novo (python.org).
 2. Windows: dois cliques em **iniciar.bat**. Mac e Linux: `./iniciar.sh`.
-3. No navegador, envie o vídeo: um ponto só ou uma partida inteira.
+3. No navegador, coloque o vídeo (um ponto só ou uma partida inteira). Ele começa sozinho.
 4. Se vierem vários pontos, a página mostra cada um. Desmarque os que não quer, diga quem fez
    cada ponto (o placar anda sozinho) e clique em **Gerar de novo**.
 5. Se ele juntar, perder ou inventar pontos, abra **Marque na mão** e marque começo e fim de cada um.
+
+6. Nomes, placar e quem saca também dão para corrigir depois de pronto, no mesmo lugar. Com quem saca
+   o primeiro ponto e quem fez cada um, a bolinha do saque troca de jogador sozinha.
+7. **Estatísticas** mostra pontos, golpes e onde caíram as bolas de cada jogador, com planilha para baixar.
+   Cada ponto também pode ser baixado sozinho.
 
 A primeira vez demora: instala as bibliotecas e baixa o modelo da bola (46 MB).
 A mesa, o tipo de câmera e os cortes são automáticos. Se a mesa não for achada, a página
@@ -17,6 +22,7 @@ Para usar pelo celular (mesmo Wi-Fi): `iniciar.bat --rede` ou `./iniciar.sh --re
 Pelo terminal: `python rastrear.py jogo.mp4` (veja `python rastrear.py --help`).
 
 Com placa NVIDIA, o iniciar.bat instala o PyTorch com CUDA e o processamento fica bem mais rápido.
+Com placa AMD ou Intel no Windows, ele instala o DirectML e também usa a placa.
 Sem placa, conte cerca de 1,5 segundo por quadro: serve para pontos soltos, não para partidas.
 
 Limites: os pontos são separados quando a bola some por mais de 1 s ou a câmera muda, então pode
@@ -50,7 +56,7 @@ Abra bola_teste.mp4 (câmera lenta) e veja se o rastro segue a bola.
 Ao trocar de vídeo, apague mesa.json e jogadores.json e rode os passos de novo.
 
 ## Falta
-Achar os pontos pelo som, placar e vídeo vertical.
+Achar os pontos pelo som e dizer sozinho quem fez cada um.
 
 ## Câmera atrás de um jogador
 Use "python mesa.py clip.mp4 --fundo". Os jogadores passam a ser PERTO e LONGE.

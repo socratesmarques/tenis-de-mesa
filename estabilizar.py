@@ -1,6 +1,8 @@
 """Fica só com a câmera principal e alinha os quadros (câmera de TV que se mexe).
 Lê o vídeo em passadas, sem guardar quadros na memória. Gera o clipe e um .json ao lado."""
-import json, os, sys
+import json, os, sys, threading
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 import cv2
 import numpy as np
 
@@ -16,6 +18,19 @@ def quadros(caminho, quais=None):
         if quais is None or i in quais:
             yield i, q
         i += 1
+
+
+def em_paralelo(funcao, itens):
+    """Como map(), usando todos os núcleos, na ordem e com poucos quadros na memória."""
+    nucleos = os.cpu_count() or 4
+    with ThreadPoolExecutor(nucleos) as grupo:
+        espera = deque()
+        for item in itens:
+            espera.append(grupo.submit(funcao, item))
+            if len(espera) > nucleos * 2:
+                yield espera.popleft().result()
+        while espera:
+            yield espera.popleft().result()
 
 
 def pequeno(q):
@@ -74,7 +89,7 @@ def main(entrada, saida):
     reduz = min(1.0, 960 / w)
     S = np.diag([reduz, reduz, 1.0])
     Smini = np.diag([64 / w, 36 / h, 1.0])
-    orb = cv2.ORB_create(2500)
+    local = threading.local()             # cada núcleo com o seu detector
     # ignora o que é fixo na TELA (placar embaixo à esquerda, logos no canto)
     mascara = np.full((round(h * reduz), round(w * reduz)), 255, np.uint8)
     mh, mw = mascara.shape
@@ -83,15 +98,16 @@ def main(entrada, saida):
 
     def pontos(q):
         g = cv2.cvtColor(cv2.resize(q, (mw, mh), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
-        return orb.detectAndCompute(g, mascara)
+        if not hasattr(local, "orb"):
+            local.orb, local.casar = cv2.ORB_create(2500), cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=True)
+        return local.orb.detectAndCompute(g, mascara)
 
     kr, dr = pontos(ref)
-    casar = cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=True)
 
     def alinhamento(q):
         """Matriz que leva o quadro até a referência, ou None se for outra cena."""
         k, d = pontos(q)
-        par = casar.match(d, dr) if d is not None and dr is not None else []
+        par = local.casar.match(d, dr) if d is not None and dr is not None else []
         if len(par) < 40:
             return None
         a = np.float32([k[x.queryIdx].pt for x in par])
@@ -105,8 +121,8 @@ def main(entrada, saida):
         return H if (np.abs(mini - ref_mini).max(axis=2) < 30).mean() >= 0.75 else None
 
     matrizes = {}
-    for n, (i, q) in enumerate(quadros(entrada, set(usados))):
-        matrizes[i] = alinhamento(q)
+    for n, (i, m) in enumerate(em_paralelo(lambda x: (x[0], alinhamento(x[1])), quadros(entrada, set(usados)))):
+        matrizes[i] = m
         if n % 30 == 0:
             print(f"progresso {n}/{len(usados)}", flush=True)
     trechos = sequencias([matrizes[i] is not None for i in usados], max(10, int(fps_real)))

@@ -137,6 +137,7 @@ def main():
     ap.add_argument("--fora", help="pontos que não entram no vídeo, ex.: 2,5")
     ap.add_argument("--trechos", help='pontos marcados à mão, em segundos: "3.5-9,20-31"')
     ap.add_argument("--mesa", help='4 cantos em pixels de quadro.jpg: "x,y x,y x,y x,y"')
+    ap.add_argument("--pontas", action="store_true", help="com --mesa: os 2 primeiros cantos são uma ponta da mesa (a rede é paralela a eles)")
     ap.add_argument("--formato", default="vertical", choices=["vertical", "horizontal", "transmissao", "quadrado"])
     ap.add_argument("--bola-fora", action="store_true",
                     help="não segue a bola aqui: prepara o vídeo para o navegador e sai com o código 4 se bola.json faltar")
@@ -168,16 +169,16 @@ def main():
                 json.dump({"inicio": 0, "duracao": dur, "continuo": True}, f)
 
     import cv2
+    cap = cv2.VideoCapture(cam("clip.mp4"))
     if a.mesa:
         from achar_mesa import montar
         cantos = [[float(v) for v in p.split(",")] for p in a.mesa.split()]
         if len(cantos) != 4:
             sys.exit("--mesa precisa de 4 cantos.")
         with open(cam("mesa.json"), "w") as f:
-            json.dump(montar(cantos), f)
+            json.dump(montar(cantos, (int(cap.get(3)), int(cap.get(4))), a.pontas), f)
         if os.path.exists(cam("jogadores.json")):    # a posição da bola não depende da mesa
             os.remove(cam("jogadores.json"))
-    cap = cv2.VideoCapture(cam("clip.mp4"))
     cap.set(cv2.CAP_PROP_POS_FRAMES, int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) // 3)
     ok, quadro = cap.read()
     if ok:

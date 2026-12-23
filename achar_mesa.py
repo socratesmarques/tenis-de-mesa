@@ -3,7 +3,7 @@ Gera mesa.json. Uso: python achar_mesa.py clip.mp4"""
 import json, os, sys
 import cv2
 import numpy as np
-from mesa import calibrar, ordenar_fundo
+from mesa import COMPRIMENTO, LARGURA, calibrar, ordenar_fundo
 
 LARG = 1280          # a busca é feita nesta largura
 
@@ -152,13 +152,55 @@ def procurar(img):
     return nota, None if q is None else q / esc
 
 
-def montar(cantos):
-    """Dos 4 cantos da imagem, decide o tipo de câmera e monta o mesa.json."""
-    q = em_volta(np.float64(cantos))      # cima-esq, cima-dir, baixo-dir, baixo-esq
-    ce, cd, bd, be = q
-    largura = (np.linalg.norm(cd - ce) + np.linalg.norm(bd - be)) / 2
-    altura = abs((be[1] + bd[1]) / 2 - (ce[1] + cd[1]) / 2)
-    fundo = largura / max(altura, 1) < 2.6
+FOCAIS = (0.7, 0.8, 0.9, 1.0, 1.15, 1.35, 1.6, 2.0, 2.6)     # de celular, em larguras da imagem
+
+
+def encaixe(ponta, tam):
+    """Quanto sobra de erro (em pixels, numa imagem de 1280) se a mesa de 2,74 x 1,525 m tiver
+    `ponta[0]`-`ponta[1]` como uma das duas pontas. Os 4 cantos vêm em volta da mesa."""
+    esc = LARG / max(tam)
+    img = np.float64(ponta) * esc
+    obj = np.float64([[0, 0, 0], [LARGURA, 0, 0], [LARGURA, COMPRIMENTO, 0], [0, COMPRIMENTO, 0]])
+    menor = np.inf
+    for k in FOCAIS:
+        K = np.float64([[k * LARG, 0, tam[0] * esc / 2], [0, k * LARG, tam[1] * esc / 2], [0, 0, 1]])
+        ok, r, t = cv2.solvePnP(obj, img, K, None, flags=cv2.SOLVEPNP_ITERATIVE)
+        if ok and t[2, 0] > 0:
+            volta = cv2.projectPoints(obj, r, t, K, None)[0][:, 0]
+            menor = min(menor, float(np.sqrt(((volta - img) ** 2).sum(1).mean())))
+    return menor
+
+
+def achar_pontas(q, tam=None):
+    """Põe os 4 cantos (já em volta da mesa) começando por uma ponta, o lado de 1,525 m.
+    Decide pela perspectiva; sem o tamanho da imagem ou em caso de empate, pela forma na tela."""
+    outro = np.roll(q, -1, axis=0)
+    if tam:
+        a, b = encaixe(q, tam), encaixe(outro, tam)
+        if abs(a - b) > 1:
+            return q if a < b else outro
+    meio = lambda p: (p[0] + p[1]) / 2
+    deitado = [np.abs(meio(p) - meio(p[2:]))[0] for p in (q, outro)]     # quanto as pontas se afastam na horizontal
+    baixo, alto = (q, outro) if deitado[0] < deitado[1] else (outro, q)
+    largura = (np.linalg.norm(baixo[1] - baixo[0]) + np.linalg.norm(baixo[3] - baixo[2])) / 2
+    altura = abs(meio(baixo)[1] - meio(baixo[2:])[1])
+    return baixo if largura / max(altura, 1) < 2.6 else alto
+
+
+def montar(cantos, tam=None, em_ordem=False):
+    """Dos 4 cantos da imagem, decide o tipo de câmera e monta o mesa.json.
+    tam: (largura, altura) da imagem. em_ordem: a pessoa já disse que os 2 primeiros são uma ponta da mesa."""
+    q = np.float64(cantos)
+    if em_ordem:
+        (ax, ay), (bx, by) = q[:2] - q.mean(0)
+        if ax * by - ay * bx < 0:                      # sempre no sentido horário da tela
+            q = q[[1, 0, 3, 2]]
+    else:
+        q = achar_pontas(em_volta(q), tam)
+    um, dois = (q[0] + q[1]) / 2, (q[2] + q[3]) / 2     # o meio de cada ponta
+    fundo = abs(um[1] - dois[1]) >= abs(um[0] - dois[0])     # a bola vai e volta mais para cima e para baixo na tela
+    if (um[1] < dois[1]) if fundo else (um[0] > dois[0]):
+        q = np.roll(q, -2, axis=0)                     # começa pela ponta de perto, ou pela da esquerda
 
     def meio(a, b, c, d):
         """Ponto da borda a-b no meio real da mesa (perspectiva, não a média)."""
@@ -166,11 +208,12 @@ def montar(cantos):
         return cv2.perspectiveTransform(np.float32([[[0.5, 0], [0.5, 1]]]), H)[0]
 
     if fundo:
-        # comprimento vai para o fundo: a "rede" fica a meio caminho entre perto e longe
-        esq, dir_ = meio(be, ce, cd, bd)
-        dados = calibrar(ordenar_fundo([list(be), list(bd), list(cd), list(ce), esq.tolist(), dir_.tolist()]))
+        pd, pe, le, ld = q                             # perto-direita, perto-esquerda, longe-esquerda, longe-direita
+        esq, dir_ = meio(pe, le, ld, pd)
+        dados = calibrar(ordenar_fundo([list(pe), list(pd), list(ld), list(le), esq.tolist(), dir_.tolist()]))
         dados["vista"] = "fundo"
     else:
+        be, ce, cd, bd = q                             # baixo e cima de cada ponta: esquerda, depois direita
         perto, longe = meio(be, bd, cd, ce)
         dados = calibrar([list(be), list(bd), list(cd), list(ce), perto.tolist(), longe.tolist()])
     return dados
@@ -182,7 +225,7 @@ def main(video):
     cv2.imwrite("mesa_fundo.jpg", img)
     if cantos is None or nota < 0.55:
         sys.exit(3)     # quem chamou decide: pedir os 4 cantos à pessoa
-    dados = montar(cantos)
+    dados = montar(cantos, (img.shape[1], img.shape[0]))
     dados["confianca"] = round(float(nota), 3)
     with open("mesa.json.part", "w") as f:
         json.dump(dados, f)

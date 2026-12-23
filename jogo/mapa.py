@@ -142,7 +142,7 @@ def manchete(lado, ganhei=False, todos=0, sem_palpite=0, por_conferir=0):
     if not lado["conclui"]:
         n = lado["faltam"]
         return {"titulo": f"O mapa está começando: {conta}", "zona": "",
-                "texto": f"Com mais {n} ponto{'s' * (n != 1)} que você {feito}, dá para dizer onde você {verbo} mais. Antes disso seria chute."}
+                "texto": f"Com mais {n} ponto{'s' * (n != 1)} {'ganho' if ganhei else 'perdido'}{'s' * (n != 1)}, dá para dizer onde você {verbo} mais. Antes disso seria chute."}
     palpites = total - lado["conferidos"]
     base = f"{'Contando' if palpites < total else 'Tudo ainda é'} {palpites if palpites < total else ''} palpite{'s' * (1 < palpites < total)}".replace("  ", " ") if palpites else "Todos conferidos por você"
     if not lado["destaca"]:

@@ -411,7 +411,7 @@ def main():
         if depois or formato == "transmissao":
             virada = None if replay or not depois or not vencedores[atual] else (ORDEM.index(LADOS[vencedores[atual] - 1]), (f - rali["fim"]) / fps)
             arte.placar_na_mesa(tela, l_placar, linhas(len(ralis) - 1 if replay else atual, depois), tem_placar, virada)
-        aviso = ("Replay lento" if replay else f"Set {rali['set']}, ponto {sum(rali['placar']) + 1}" if rali.get("placar")
+        aviso = (("Replay do maior rali" if varios else "Replay lento") if replay else f"Set {rali['set']}, ponto {sum(rali['placar']) + 1}" if rali.get("placar")
                  else f"Ponto {atual + 1} de {len(ralis)}" if varios else "")
         if aviso:                                  # etiqueta no canto do vídeo
             meia = d.textlength(aviso, font=fonte(36)) + 36

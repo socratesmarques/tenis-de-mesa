@@ -10,7 +10,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from . import arquivos, copia, mapa
+from . import arquivos, copia, mapa, vitrine
 from .formularios import FormAdversario, FormConvite, FormPartida, FormPerfil, FormVinculo
 from .models import Adversario, Conta, Convite, Partida, Ponto, Video, Vinculo
 from .telas_pontos import listar, por_set
@@ -19,7 +19,7 @@ from .telas_pontos import listar, por_set
 def apresentacao(request):
     if request.user.is_authenticated:
         return redirect("partidas")
-    return render(request, "jogo/apresentacao.html", {"primeira_conta": not Conta.objects.exists(), "exemplo": mapa.EXEMPLO})
+    return render(request, "jogo/apresentacao.html", {"primeira_conta": not Conta.objects.exists(), "exemplo": mapa.EXEMPLO, "com_video": vitrine.versao()})
 
 
 def privacidade(request):

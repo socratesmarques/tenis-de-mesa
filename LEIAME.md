@@ -12,7 +12,7 @@ mais custam pontos e o vídeo de cada um deles.
 5. Na partida, solte o vídeo na mesa. Se a internet cair ou a página fechar, escolha o mesmo arquivo de novo: o envio
    continua de onde parou.
 6. Em cerca de um minuto o programa mostra onde achou a mesa, mesmo que ela não apareça no começo do vídeo. Dê o play para
-   passar por vários momentos do jogo com as linhas por cima. Arraste os cantos se precisar, confira se a linha laranja
+   passar por vários momentos do jogo com as linhas por cima. Arraste os cantos se precisar, confira se a linha dourada
    está embaixo da rede, toque em quem é você e diga quais sets o vídeo mostra.
 7. A análise anda sozinha, menos a parte da bola, que usa a placa de vídeo de quem está com a página aberta. Se fechar,
    abra de novo: ela continua de onde parou.
@@ -85,6 +85,17 @@ os e-mails. Neste computador nenhum e-mail é enviado: a mensagem de recuperar a
 - O vídeo inteiro é apagado sozinho 30 dias depois do envio, e só se cada ponto já tiver o seu recorte. O vídeo resumido,
   os recortes e os números ficam até você apagar. Para mudar o prazo: `DIAS_DO_ORIGINAL` em `raiox/settings.py`.
 - Para voltar uma cópia: feche o programa, apague `rali.sqlite3-wal` e `rali.sqlite3-shm` e ponha a cópia no lugar de `rali.sqlite3`.
+
+### O vídeo da página inicial
+A página inicial passa um rali de verdade no fundo, com a bola, os quiques e os golpes desenhados por cima. Escolha um
+vídeo pronto pelo código que aparece no endereço da página dele (basta o começo):
+
+    python manage.py vitrine 965147c7
+    python manage.py vitrine --tirar
+
+Ele pega o rali com mais golpes, desfoca a plateia e guarda o trecho em `dados/vitrine`, fora do repositório. Leva uns 3
+minutos. **Quem abre o site vê esse trecho sem entrar**, e os dois jogadores aparecem nele: use só com o ok dos dois. Se o
+vídeo original for apagado, o trecho some junto. Sem vídeo escolhido, a página desenha o rali numa mesa, sem ninguém.
 
 ### O programa antigo, sem contas
 `python app.py` abre a página única de antes, com a correção de pontos à mão, o placar dentro do vídeo e o vídeo de cada

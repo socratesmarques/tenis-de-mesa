@@ -18,8 +18,18 @@ NOME_DE_PASTA = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
 @receiver(post_delete, sender=Video)
 def apagar_pasta(instance, **_):
-    pasta = instance.pasta                         # depois de apagado, o registro perde o número
-    transaction.on_commit(lambda: shutil.rmtree(pasta, ignore_errors=True))
+    pasta, codigo = instance.pasta, str(instance.pk)          # depois de apagado, o registro perde o número
+
+    def sumir():
+        shutil.rmtree(pasta, ignore_errors=True)
+        if de_quem_e_a_vitrine() == codigo:                   # o trecho dele que passa na página inicial vai junto
+            shutil.rmtree(settings.VITRINE, ignore_errors=True)
+    transaction.on_commit(sumir)
+
+
+def de_quem_e_a_vitrine():
+    origem = settings.VITRINE / "origem.txt"
+    return origem.read_text() if origem.is_file() else ""
 
 
 @receiver(post_delete, sender=Perfil)
@@ -36,6 +46,9 @@ def varrer():
     for pasta in settings.VIDEOS.iterdir():
         if NOME_DE_PASTA.fullmatch(pasta.name) and not Video.objects.filter(pk=pasta.name).exists():
             shutil.rmtree(pasta, ignore_errors=True)
+    codigo = de_quem_e_a_vitrine()
+    if settings.VITRINE.is_dir() and not (codigo and Video.objects.filter(pk=codigo).exists()):
+        shutil.rmtree(settings.VITRINE, ignore_errors=True)
 
 
 def guardar_foto(perfil, enviada):

@@ -17,7 +17,7 @@ class Caso(TestCase):
         cache.clear()                                    # zera o limite de tentativas de entrar
         self.pasta = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.pasta, ignore_errors=True)
-        troca = override_settings(VIDEOS=self.pasta / "videos", FOTOS=self.pasta / "fotos", COPIAS=self.pasta / "copias",
+        troca = override_settings(VIDEOS=self.pasta / "videos", FOTOS=self.pasta / "fotos", COPIAS=self.pasta / "copias", VITRINE=self.pasta / "vitrine",
                                   FOLGA_DISCO=0)
         troca.enable()
         self.addCleanup(troca.disable)

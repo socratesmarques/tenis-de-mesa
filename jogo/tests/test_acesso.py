@@ -9,7 +9,7 @@ from jogo.urls import urlpatterns
 
 from .apoio import Caso
 
-ABERTAS = {"apresentacao", "privacidade", "usar_convite"}
+ABERTAS = {"apresentacao", "privacidade", "usar_convite", "vitrine"}      # vitrine: só o vídeo escolhido, veja test_vitrine.py
 
 
 class Acesso(Caso):

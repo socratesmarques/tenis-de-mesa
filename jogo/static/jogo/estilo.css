@@ -122,6 +122,8 @@ summary::marker{color:var(--ouro)}
 .linha button{width:auto;margin:0}
 .abas{display:flex;gap:6px;overflow-x:auto;margin:26px 0 22px;padding:5px;background:var(--areia);border-radius:999px;width:fit-content;max-width:100%;scrollbar-width:none}
 .abas button{width:auto;flex:none;margin:0;padding:9px 20px;font-size:16px;background:transparent}
+.abas a{flex:none;padding:9px 22px;border-radius:999px;font-weight:600;font-size:16px;line-height:1.35;text-decoration:none}.abas a:hover{background:rgba(17,27,52,.08)}.abas [aria-current]{background:var(--marinho);color:var(--papel)}
+nav.abas{margin:0 0 26px}.abas.par{width:fit-content}
 .abas button:hover{background:rgba(17,27,52,.08)}.abas [aria-selected=true],.abas [aria-pressed=true]{background:var(--marinho);color:var(--papel)}.abas [aria-selected=true]:hover,.abas [aria-pressed=true]:hover{background:var(--marinho)}
 
 /* formulários */
@@ -406,6 +408,39 @@ fieldset{border:0;min-width:0}
 .tiras button[aria-current]{border-color:var(--ouro);opacity:1}.tiras button:hover{opacity:1}.tiras button:focus-visible{outline:3px solid var(--foco)}
 .tiras img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:var(--marinho)}
 @media (min-width:1080px){.mapa{grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:44px}.quadro-da-mesa{position:sticky;top:24px;align-self:start}.filtros{display:grid;grid-template-columns:280px 1fr;gap:0 28px;align-items:end}.filtros .so-desta{grid-column:1/-1;grid-row:2}.filtros details{margin:0}.peneira{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}.peneira .campo,.peneira .caixa{margin-top:0}.peneira .caixa{grid-column:auto;min-height:50px}.peneira .caixa label{line-height:1.2}.metade button span{font-size:25px;min-width:36px;padding:5px 9px 6px}}
+
+/* o raio-x do saque: cada marca é um saque, e a lista vai do que mais rende ao que menos rende */
+.dos-saques .metade button span{font-size:17px;min-width:0;padding:2px 6px 3px;left:4px;top:4px}
+.marcas .ganhei::before{border-radius:50%;background:var(--ouro)}
+.marcas .perdi::before{content:"\00d7";border:0;width:auto;height:auto;font:600 30px/13px var(--titulo);vertical-align:-3px;margin-right:7px}
+.saques{margin-top:16px;background:var(--branco);border-radius:var(--raio);overflow:hidden}.saques li+li{border-top:1px solid var(--fio)}
+.saques button{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:1fr auto;gap:0 14px;align-items:baseline;width:100%;padding:14px 20px 16px;transition:background .15s}
+.saques button:hover{background:var(--areia)}.saques button:focus-visible{outline:3px solid var(--foco);outline-offset:-3px;border-radius:var(--raio)}.saques [aria-pressed=true]{background:var(--areia)}
+.saques b{font:600 25px/1.1 var(--titulo)}.saques em{font:600 25px/1.1 var(--titulo);font-variant-numeric:tabular-nums}.saques small{grid-column:1/-1;font-size:15px;color:var(--suave);margin-top:7px}
+meter{-webkit-appearance:none;appearance:none;display:block;width:100%;height:10px;border:0;border-radius:5px;background:var(--areia);margin-top:10px;overflow:hidden}
+meter::-webkit-meter-bar{background:var(--areia);border:0;border-radius:5px;height:10px}meter::-webkit-meter-optimum-value{background:var(--marinho);border-radius:5px}meter::-moz-meter-bar{background:var(--marinho);border-radius:5px}
+.saques meter{grid-column:1/-1}.saques .bom meter::-webkit-meter-optimum-value{background:var(--ouro)}.saques .bom meter::-moz-meter-bar{background:var(--ouro)}
+.sacando dl{display:flex;flex-wrap:wrap;gap:14px 44px;margin-top:12px}.sacando dt{font-weight:600}.sacando dd{margin:0;color:var(--suave);font-size:16px}.sacando dd b{display:block;color:var(--tinta);font:600 44px/1 var(--titulo)}
+
+/* o treino da semana */
+.dias-de-treino{display:flex;gap:12px;margin-top:22px}
+.dias-de-treino i{width:34px;height:34px;border-radius:50%;box-shadow:inset 0 0 0 2.5px var(--suave)}.dias-de-treino .feita{background:var(--ouro);box-shadow:none}
+.faixa-do-treino{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-top:16px;padding:18px 22px;background:var(--branco);border-radius:var(--raio);text-decoration:none}
+.faixa-do-treino:hover{background:var(--areia)}.faixa-do-treino b{display:block;font:600 25px/1.1 var(--titulo)}.faixa-do-treino .dias-de-treino{margin:0;gap:7px;flex:none}.faixa-do-treino .dias-de-treino i{width:22px;height:22px}
+.exercicio,.mudou,.outro{margin-top:56px;max-width:760px}.exercicio>h2,.mudou>h2,.outro>h2{font-size:clamp(34px,8.6vw,46px);line-height:.98}
+.roteiro{counter-reset:p;display:grid;gap:20px}
+.roteiro li{counter-increment:p;display:grid;grid-template-columns:44px 1fr;align-items:start;font-size:19px;line-height:1.4}.roteiro li::before{content:counter(p);font:600 46px/.86 var(--titulo)}
+.meta-do-dia{margin-top:28px;padding:16px 20px;background:var(--branco);border-radius:var(--raio);color:var(--tinta);font-size:18px;width:fit-content}.meta-do-dia b{display:block;color:var(--suave);font-size:16px}
+.mudou ul{display:grid;gap:14px;margin-top:20px}.mudou li{background:var(--branco);border-radius:var(--raio);padding:20px 22px}.mudou h3{font:600 27px/1.1 var(--titulo)}
+.mudou dl{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin:14px 0 16px}.mudou dd{margin:0;color:var(--suave);font-size:15px;line-height:1.35}.mudou dd b{display:block;color:var(--tinta);font:600 48px/1 var(--titulo)}.mudou dt{font-weight:600}.mudou meter{margin:6px 0 9px}
+.mudou .melhorou div+div meter::-webkit-meter-optimum-value{background:var(--ouro)}.mudou .melhorou div+div meter::-moz-meter-bar{background:var(--ouro)}
+.minha-metade{max-width:420px;margin:20px 0 18px}
+.tabela-de-zonas{display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);aspect-ratio:1525/1370;gap:2px;background:var(--marca);border:3px solid var(--papel);border-top:0;box-shadow:0 0 0 6px var(--marinho);margin:12px 6px 14px;position:relative}
+.tabela-de-zonas::before{content:"";position:absolute;left:-19px;right:-19px;top:-3px;height:5px;background:linear-gradient(90deg,var(--marinho) 13px,var(--papel) 13px calc(100% - 13px),var(--marinho) 0)}
+.tabela-de-zonas a{display:grid;place-items:center;background:var(--marinho);color:var(--papel);text-decoration:none}.tabela-de-zonas b{font:600 34px/1 var(--titulo)}
+.tabela-de-zonas a:hover{background:var(--marca)}.tabela-de-zonas a:focus-visible{outline:4px solid var(--ouro);outline-offset:-4px}.tabela-de-zonas [aria-current]{background:var(--ouro);color:var(--marinho)}
+.outro form button{width:auto}
+@media (min-width:1080px){.filtros.sem-moeda{grid-template-columns:1fr;max-width:860px}.oficina{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:64px}.outro{position:sticky;top:0;align-self:start}}
 
 /* conferir ponto por ponto */
 .conferencia{display:grid;gap:20px}.conferencia .tela{min-width:0}

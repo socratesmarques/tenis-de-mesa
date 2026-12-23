@@ -4,7 +4,7 @@ import json
 from django.conf import settings
 from django.urls import get_resolver, reverse
 
-from jogo.models import Conta, Partida, Ponto, Video, Vinculo
+from jogo.models import Conta, Partida, Ponto, Treino, Video, Vinculo
 from jogo.urls import urlpatterns
 
 from .apoio import Caso
@@ -58,13 +58,28 @@ class Acesso(Caso):
     def test_mapa_so_conta_os_meus_pontos(self):
         self.entrar(self.beto)
         for filtro in ({"partida": self.jogo.pk}, {"contra": self.rival.pk}):
-            for nome in ("mapa", "dados_do_mapa"):
+            for nome in ("mapa", "dados_do_mapa", "saque"):
                 self.assertEqual(self.client.get(reverse(nome), filtro).status_code, 404)
         self.assertEqual(self.client.get(reverse("dados_do_mapa")).json()["todos"], 0)
         self.assertNotContains(self.client.get(reverse("mapa")), "Pedro Secreto")
         self.entrar(self.ana)
         for filtro in ({}, {"partida": self.jogo.pk}, {"contra": self.rival.pk}):
             self.assertEqual(self.client.get(reverse("dados_do_mapa"), filtro).json()["todos"], 1)
+
+    def test_treino_e_saque_so_mostram_e_mudam_o_que_e_meu(self):
+        meu = Treino.objects.create(dono=self.ana, foco="longa-esquerda")
+        self.entrar(self.beto)
+        for fazer in ("fiz", "parar"):
+            self.client.post(reverse("treino"), {"fazer": fazer, "dono": self.ana.pk, "pk": meu.pk})
+        meu.refresh_from_db()
+        self.assertEqual((meu.feitos, meu.terminou), ([], None))
+        self.assertNotContains(self.client.get(reverse("treino")), "Treinei hoje")
+        self.assertNotContains(self.client.get(reverse("partidas")), "Treino da semana")
+        self.assertContains(self.client.get(reverse("saque")), "Onde os seus saques caem?")
+        self.client.post(reverse("treino"), {"fazer": "comecar", "foco": "saque"})
+        self.assertEqual((self.beto.treinos.count(), self.ana.treinos.count()), (1, 1))
+        self.entrar(self.ana)
+        self.assertContains(self.client.get(reverse("treino")), "Treinei hoje")
 
     def test_outra_pessoa_nao_alcanca_os_arquivos_da_analise(self):
         self.entrar(self.beto)
@@ -90,7 +105,7 @@ class Acesso(Caso):
 
     def test_listas_so_mostram_o_que_e_meu(self):
         self.entrar(self.beto)
-        for nome in ("partidas", "adversarios", "evolucao", "perfil", "nova_partida", "mapa"):
+        for nome in ("partidas", "adversarios", "evolucao", "perfil", "nova_partida", "mapa", "saque", "treino"):
             self.assertNotContains(self.client.get(reverse(nome)), "Pedro Secreto")
         self.entrar(self.ana)
         self.assertContains(self.client.get(reverse("partidas")), "Pedro Secreto")

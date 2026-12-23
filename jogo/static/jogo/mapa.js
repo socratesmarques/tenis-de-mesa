@@ -1,8 +1,7 @@
 // O mapa de calor: filtros, zonas da mesa, as 3 situações e os vídeos de cada zona.
-const $ = id => document.getElementById(id), ler = id => JSON.parse($(id).textContent);
 const form = $("filtros"), mesa = document.querySelector(".mesao"), mao = ler("mao");
-let dados = ler("dados"), aberta = null, fila = [], tocando = 0, pedido = 0;
-const lado = () => form.elements.lado.value, plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+let dados = ler("dados"), aberta = null, pedido = 0;
+const lado = () => form.elements.lado.value;
 
 montarZonas(mesa, ({zona, meu}) => { if (meu === (lado() === "perdi")) abrir(zona); });
 
@@ -83,37 +82,9 @@ function abrir(zona) {
   pintar(false);
   fila = dados[lado()].pontos.filter(p => p.zona === zona);
   for (const b of mesa.querySelectorAll("button")) b.setAttribute("aria-pressed", !b.disabled && b.dataset.zona === zona);
-  $("rever").hidden = false;
-  $("titulo-rever").textContent = `${nomeDaZona(zona)}: ${plural(fila.length, "ponto", "pontos")}`;
-  $("tiras").replaceChildren(...fila.map((p, i) => {
-    const b = document.createElement("button"), img = new Image();
-    b.type = "button";
-    b.className = p.conferido ? "conferido" : "palpite";
-    b.ariaLabel = `${p.frase}. Contra ${p.nome}, set ${p.set}`;
-    img.src = p.capa;
-    img.alt = "";
-    img.loading = "lazy";
-    b.append(img);
-    b.onclick = () => tocar(i);
-    return b;
-  }));
-  tocar(0);
-  if ($("rever").getBoundingClientRect().top < 0 || $("legenda").getBoundingClientRect().bottom > innerHeight - 80) $("rever").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth", block: "start"});
+  abrirVideos(`${nomeDaZona(zona)}: ${plural(fila.length, "ponto", "pontos")}`);
 }
-function tocar(i) {
-  const p = fila[tocando = i], v = $("clipe");
-  v.poster = p.capa;
-  v.src = p.clipe;
-  v.play().catch(() => {});
-  [...$("tiras").children].forEach((b, k) => b.toggleAttribute("aria-current", k === i));
-  $("tiras").children[i].scrollIntoView({block: "nearest", inline: "center"});
-  const a = document.createElement("a");
-  a.href = p.conferir;
-  a.textContent = p.conferido ? "Mudar" : "Conferir";
-  $("legenda").replaceChildren(`${i + 1} de ${fila.length}. ${p.frase}${p.conferido ? "" : ` (palpite, certeza ${p.certeza})`}. Contra ${p.nome}, set ${p.set}, ${p.data}. `, a);
-}
-$("clipe").onended = () => { if (tocando + 1 < fila.length) tocar(tocando + 1); };
-function fechar() { const havia = aberta; aberta = null; if (havia) pintar(false); $("clipe").pause(); $("rever").hidden = true; for (const b of mesa.querySelectorAll("button")) b.setAttribute("aria-pressed", false); }
+function fechar() { const havia = aberta; aberta = null; if (havia) pintar(false); fecharVideos(); for (const b of mesa.querySelectorAll("button")) b.setAttribute("aria-pressed", false); }
 $("fechar").onclick = fechar;
 
 form.onsubmit = e => e.preventDefault();

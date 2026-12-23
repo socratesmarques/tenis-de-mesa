@@ -10,7 +10,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from . import arquivos, copia, mapa, vitrine
+from . import arquivos, copia, mapa, treino, vitrine
 from .formularios import FormAdversario, FormConvite, FormPartida, FormPerfil, FormVinculo
 from .models import Adversario, Conta, Convite, Partida, Ponto, Video, Vinculo
 from .telas_pontos import listar, por_set
@@ -120,13 +120,18 @@ def contas_de(partidas):
     return soma
 
 
+def faixa_do_treino(conta):
+    t = treino.atual(conta)
+    return t and {"nome": treino.nome_do(t.foco, conta.perfil.mao), **treino.andamento(t)}
+
+
 @login_required
 def partidas(request):
     lista = list(minhas_partidas(request.user))
     pendentes = [v for p in lista for v in p.videos.all() if v.situacao not in ("pronto",)]
     perdi = mapa.so_perdi(request.user, request.user.perfil.mao)
     return render(request, "jogo/partidas.html", {
-        "partidas": lista, "contas": contas_de(lista), "pendentes": pendentes, "frente": perdi["manchete"], "calor": mapa.miniatura(perdi),
+        "partidas": lista, "contas": contas_de(lista), "pendentes": pendentes, "frente": perdi["manchete"], "calor": mapa.miniatura(perdi), "treino": faixa_do_treino(request.user),
         "com_video": any(v.situacao == "pronto" for p in lista for v in p.videos.all())})
 
 
@@ -177,6 +182,30 @@ def evolucao(request):
     return render(request, "jogo/evolucao.html", {
         "linha": linha[-24:], "todas": len(lista), "contas": contas_de(lista), "mudanca": mapa.antes_e_agora(request.user, request.user.perfil.mao),
         "minimo": mapa.MINIMO_PARA_CONCLUIR})
+
+
+@login_required
+def ver_treino(request):
+    conta, mao = request.user, request.user.perfil.mao
+    if request.method == "POST":
+        fazer, foco = request.POST.get("fazer"), request.POST.get("foco")
+        if fazer == "comecar" and foco in treino.FOCOS:
+            treino.comecar(conta, foco)
+        elif fazer in ("fiz", "nao_fiz"):
+            treino.marcar_hoje(conta, fazer == "fiz")
+        elif fazer == "parar":
+            treino.parar(conta)
+        return redirect("treino")
+    atual, pedido = treino.atual(conta), request.GET.get("foco", "")
+    pedido = pedido if pedido in treino.FOCOS else ""
+    vendo = atual if atual and not pedido else None
+    proposta = treino.propor(conta, mao, vendo.foco if vendo else pedido)
+    semana = vendo and treino.andamento(vendo)
+    return render(request, "jogo/treino.html", {
+        "atual": atual, "vendo": vendo, "semana": semana, "proposta": proposta, "plano": proposta["plano"], "calor": proposta["calor"], "dias": treino.JANELA,
+        "novo": treino.propor(conta, mao) if semana and semana["acabou"] else None, "resultados": treino.resultados(conta, mao),
+        "zonas": [(f"{f}-{a}", treino.nome_do(f"{f}-{a}", mao), proposta["por_zona"][f"{f}-{a}"]) for f in mapa.FUNDURAS for a in mapa.ALAS],
+        "alas": [mapa.nome_da_ala(a, mao) for a in mapa.ALAS], "erros_de_saque": proposta["por_zona"][treino.SAQUE]})
 
 
 # adversários

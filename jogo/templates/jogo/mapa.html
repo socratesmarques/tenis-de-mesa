@@ -2,17 +2,14 @@
 {% block titulo %}Mapa de calor{% endblock %}
 {% block conteudo %}
 {% if dados.todos or filtros.partida or filtros.contra %}
+{% include "jogo/abas_do_mapa.html" with aqui="mapa" %}
 <div class="cabeca titulo-do-mapa"><div><h1 id="titulo">{{ dados.perdi.manchete.titulo }}</h1>
 <p class="chamada" id="conta" aria-live="polite">{{ dados.perdi.manchete.texto }}</p></div></div>
 <form id="filtros" class="filtros" data-dados="{% url 'dados_do_mapa' %}">
   <fieldset class="escolha moeda"><legend class="so-leitor">Quais pontos</legend><div><label><input type="radio" name="lado" value="perdi" checked><span>Perdi</span></label><label><input type="radio" name="lado" value="ganhei"><span>Ganhei</span></label></div></fieldset>
   {% if partida %}<input type="hidden" name="partida" value="{{ partida.pk }}"><p class="so-desta">Só a partida de {{ partida.data|date:"j \d\e F"|lower }} contra <a href="{% url 'partida' partida.pk %}">{{ partida.adversario }}</a>. <a href="{% url 'mapa' %}">Ver todas</a></p>
   {% endif %}<details id="mais-filtros"><summary>Filtros: <span id="ligados">nenhum</span></summary><div class="peneira">
-  {% if not partida %}<div class="campo"><label for="contra">Adversário</label><select id="contra" name="contra"><option value="">Todos</option>{% for a in adversarios %}<option value="{{ a.pk }}"{% if contra.pk == a.pk %} selected{% endif %}>{{ a }}</option>{% endfor %}</select></div>
-  <div class="campo"><label for="dias">Período</label><select id="dias" name="dias"><option value="">Todos</option>{% for dias, nome in periodos %}<option value="{{ dias }}"{% if filtros.dias|stringformat:"s" == dias %} selected{% endif %}>{{ nome }}</option>{% endfor %}</select></div>{% endif %}
-  <div class="campo"><label for="fase">Saque</label><select id="fase" name="fase"><option value="">Todos</option><option value="saque"{% if filtros.fase == 'saque' %} selected{% endif %}>Quando eu saco</option><option value="recepcao"{% if filtros.fase == 'recepcao' %} selected{% endif %}>Quando recebo</option></select></div>
-  <div class="campo"><label for="set">Set</label><select id="set" name="set"><option value="">Todos</option>{% for n in sets %}<option value="{{ n }}"{% if filtros.do_set == n %} selected{% endif %}>Set {{ n }}</option>{% endfor %}</select></div>
-  <div class="caixa"><label><input type="checkbox" name="conferidos" value="1"{% if filtros.conferidos %} checked{% endif %}> Só os que conferi</label></div></div></details>
+  {% include "jogo/filtros.html" with com_fase=1 %}</div></details>
 </form>
 <p class="recado ruim" id="problema" role="alert" hidden></p>
 <div class="mapa">
@@ -27,8 +24,7 @@
     <p class="nota" id="estimativa"></p><p class="nota" id="fora-do-mapa"></p></figcaption>
   </figure>
   <div class="ao-lado">
-    <section id="rever" class="rever" hidden><div class="cabeca-rever"><h2 id="titulo-rever"></h2><button type="button" class="fraco" id="fechar">Fechar</button></div>
-      <video id="clipe" controls playsinline preload="metadata"></video><p id="legenda" aria-live="polite"></p><div class="tiras" id="tiras"></div></section>
+    {% include "jogo/rever.html" %}
     <section><h2 id="titulo-situacoes">O que mais custa pontos</h2><p id="aviso-situacoes"></p><ol class="situacoes" id="situacoes"></ol></section>
     <p class="nota" id="acerto"></p>
   </div>
@@ -42,4 +38,4 @@
 <script id="calor" type="application/json">{"lugares": [], "zona": null}</script>
 {% endif %}
 {% endblock %}
-{% block programas %}<script src="{% static 'jogo/mesao.js' %}" defer></script>{% if dados.todos or filtros.partida or filtros.contra %}<script src="{% static 'jogo/mapa.js' %}" defer></script>{% endif %}{% endblock %}
+{% block programas %}<script src="{% static 'jogo/mesao.js' %}" defer></script>{% if dados.todos or filtros.partida or filtros.contra %}<script src="{% static 'jogo/rever.js' %}" defer></script><script src="{% static 'jogo/mapa.js' %}" defer></script>{% endif %}{% endblock %}

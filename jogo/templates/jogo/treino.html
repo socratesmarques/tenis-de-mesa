@@ -1,0 +1,52 @@
+{% extends "jogo/base.html" %}{% load static %}
+{% block titulo %}Treino da semana{% endblock %}
+{% block conteudo %}
+<section class="frente noite">
+  <div class="fala">
+  {% if vendo %}
+    <h1>{% if semana.acabou %}A semana acabou: {{ plano.nome|lower }}{% else %}Nesta semana: {{ plano.nome|lower }}{% endif %}</h1>
+    <p class="chamada">{% if semana.acabou %}Você treinou {{ semana.feitos }} dia{{ semana.feitos|pluralize }}. O resultado aparece aqui embaixo, com as próximas partidas em vídeo.{% else %}Treine {{ semana.sessoes }} dias. {% if semana.restam == 1 %}Hoje é o último dia{% else %}Faltam {{ semana.restam }} dias para fechar a semana{% endif %}.{% endif %}</p>
+    <p class="dias-de-treino" role="img" aria-label="{{ semana.feitos }} de {{ semana.sessoes }} dias treinados">{% for feita in semana.bolas %}<i{% if feita %} class="feita"{% endif %}></i>{% endfor %}</p>
+    <form method="post" class="botoes">{% csrf_token %}
+    {% if semana.acabou %}{% if novo.plano %}<input type="hidden" name="foco" value="{{ novo.plano.foco }}"><button class="botao" name="fazer" value="comecar">{% if novo.plano.foco == plano.foco %}Mais uma semana neste{% else %}Começar {{ novo.plano.nome|lower }}{% endif %}</button>{% else %}<input type="hidden" name="foco" value="{{ plano.foco }}"><button class="botao" name="fazer" value="comecar">Mais uma semana neste</button>{% endif %}
+    {% elif semana.hoje %}<button class="botao fraco" name="fazer" value="nao_fiz">Hoje está marcado. Desmarcar</button>
+    {% else %}<button class="botao" name="fazer" value="fiz">Treinei hoje</button>{% endif %}</form>
+  {% elif plano %}
+    <h1>{% if proposta.escolhido %}{{ plano.nome }}{% else %}Treine esta semana: {{ plano.nome|lower }}{% endif %}</h1>
+    <p class="chamada">{% if proposta.n %}{{ proposta.n }} dos {{ proposta.total }} pontos que você perdeu nos últimos 3 meses foram {% if plano.foco == 'saque' %}no saque errado{% else %}ali{% endif %}.{% if not proposta.escolhido and not proposta.certo %} É o lugar em que você mais perdeu, mas a diferença para os outros ainda pode ser acaso.{% endif %}{% elif not proposta.total %}Ainda não há pontos seus em vídeo para dizer quanto você perde aí.{% else %}Você não perdeu nenhum ponto {% if plano.foco == 'saque' %}no saque{% else %}ali{% endif %} nos últimos 3 meses, em vídeo.{% endif %}</p>
+    <form method="post" class="botoes">{% csrf_token %}<input type="hidden" name="foco" value="{{ plano.foco }}"><button class="botao" name="fazer" value="comecar">{% if atual %}Trocar por este treino{% else %}Começar esta semana{% endif %}</button>{% if atual %}<a class="botao fraco" href="{% url 'treino' %}">Voltar ao meu treino</a>{% endif %}</form>
+  {% else %}
+    <h1>O treino sai dos pontos que você perde</h1>
+    <p class="chamada">{% if proposta.total %}Com mais {{ proposta.faltam }} ponto{{ proposta.faltam|pluralize }} perdido{{ proposta.faltam|pluralize }} em vídeo, a sugestão vem pronta.{% else %}Envie o vídeo de uma partida e a sugestão vem pronta.{% endif %} Enquanto isso, escolha você o lugar da mesa.</p>
+    <a class="botao" href="#outro">Escolher na mesa</a>
+  {% endif %}</div>
+  <div class="palco" aria-hidden="true">{% include "jogo/mesao.html" with calor="calor" %}</div>
+</section>
+{{ calor|json_script:"calor" }}
+
+<div class="oficina"><div>
+{% if plano %}<section class="exercicio"><h2>{{ plano.exercicio }}</h2>
+  {% if plano.dica %}<p class="chamada">{{ plano.dica }}</p>{% endif %}
+  {% if plano.recebendo %}<p class="chamada">Em {{ plano.recebendo }} desses pontos você estava recebendo o saque. Peça ao parceiro para começar sacando.</p>{% endif %}
+  <div data-abas>
+    <section id="parceiro" data-aba="Com parceiro"><h3 class="so-leitor">Com parceiro</h3><ol class="roteiro">{% for p in plano.parceiro %}<li>{{ p }}</li>{% endfor %}</ol></section>
+    <section id="sozinho" data-aba="Sozinho"><h3 class="so-leitor">Sozinho</h3><ol class="roteiro">{% for p in plano.sozinho %}<li>{{ p }}</li>{% endfor %}</ol></section>
+  </div>
+  <p class="meta-do-dia"><b>Meta de cada dia</b> {{ plano.meta }}</p>
+  <p class="nota">São exercícios comuns de treino, não uma aula feita para você. Se tiver um treinador, vale o que ele disser.</p>
+</section>{% endif %}
+
+{% if resultados %}<section class="mudou"><h2>O que mudou no jogo</h2>
+<ul>{% for r in resultados %}<li class="{{ r.situacao }}"><h3>{{ r.nome }}</h3>
+  {% if r.era is not None %}<dl><div><dt>Antes</dt><dd><b>{{ r.era }}%</b><meter min="0" max="{{ r.escala }}" value="{{ r.era }}">{{ r.era }}%</meter>{{ r.verbo }} {{ r.antes.0 }} de {{ r.antes.1 }} {{ r.coisa }}</dd></div>
+  {% if r.ficou is not None %}<div><dt>Depois</dt><dd><b>{{ r.ficou }}%</b><meter min="0" max="{{ r.escala }}" value="{{ r.ficou }}">{{ r.ficou }}%</meter>{{ r.verbo }} {{ r.depois.0 }} de {{ r.depois.1 }} {{ r.coisa }}</dd></div>{% endif %}</dl>{% endif %}
+  <p><b>{{ r.titulo }}.</b> {{ r.texto }}</p></li>{% endfor %}</ul></section>{% endif %}</div>
+
+<section class="outro" id="outro"><h2>{% if plano %}Treinar outro lugar{% else %}Escolha o lugar{% endif %}</h2>
+<p>Seu lado da mesa. O número é quantos pontos você perdeu em cada lugar nos últimos 3 meses.</p>
+<div class="minha-metade"><div class="tabela-de-zonas">{% for foco, nome, n in zonas %}<a href="?foco={{ foco }}" aria-label="{{ nome }}: {{ n }} ponto{{ n|pluralize }} perdido{{ n|pluralize }}"{% if plano.foco == foco %} aria-current="true"{% endif %}><b>{{ n }}</b></a>{% endfor %}</div>
+<div class="alas" aria-hidden="true">{% for a in alas %}<span>{{ a|capfirst }}</span>{% endfor %}</div></div>
+<div class="botoes"><a class="botao fraco" href="?foco=saque">Treinar o saque{% if erros_de_saque %} ({{ erros_de_saque }} erro{{ erros_de_saque|pluralize }}){% endif %}</a></div>
+{% if vendo and not semana.acabou %}<form method="post">{% csrf_token %}<button class="fraco" name="fazer" value="parar">Parar este treino</button></form>{% endif %}</section></div>
+{% endblock %}
+{% block programas %}<script src="{% static 'jogo/mesao.js' %}" defer></script><script src="{% static 'jogo/abas.js' %}" defer></script>{% endblock %}

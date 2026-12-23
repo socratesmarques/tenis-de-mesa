@@ -1,7 +1,7 @@
 // Transforma as partes de uma tela em abas. O endereço guarda a aba aberta, para o "voltar" cair no mesmo lugar.
 for (const caixa of document.querySelectorAll("[data-abas]")) {
   const partes = [...caixa.querySelectorAll(":scope>[data-aba]")], fila = document.createElement("div");
-  fila.className = "abas";
+  fila.className = partes.length > 2 ? "abas" : "abas par";
   fila.setAttribute("role", "tablist");
   const botoes = partes.map(parte => {
     const b = document.createElement("button");

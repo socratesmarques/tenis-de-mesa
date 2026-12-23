@@ -1,0 +1,38 @@
+{% extends "jogo/base.html" %}{% load static %}
+{% block titulo %}Raio-x do saque{% endblock %}
+{% block conteudo %}
+{% if dados.todos or filtros.partida or filtros.contra or filtros.dias or filtros.do_set or filtros.conferidos %}
+{% include "jogo/abas_do_mapa.html" with aqui="saque" %}
+<div class="cabeca titulo-do-mapa"><div><h1>{% if dados.todos %}{{ dados.titulo }}{% else %}Nenhum ponto com esses filtros{% endif %}</h1>
+<p class="chamada">{% if dados.todos %}{{ dados.texto }}{% else %}Tire um filtro para ver mais saques.{% endif %}</p></div></div>
+<form id="filtros" class="filtros sem-moeda" method="get">
+  {% if partida %}<input type="hidden" name="partida" value="{{ partida.pk }}"><p class="so-desta">Só a partida de {{ partida.data|date:"j \d\e F"|lower }} contra <a href="{% url 'partida' partida.pk %}">{{ partida.adversario }}</a>. <a href="{% url 'saque' %}">Ver todas</a></p>
+  {% endif %}<details id="mais-filtros"><summary>Filtros: <span id="ligados">nenhum</span></summary><div class="peneira">
+  {% include "jogo/filtros.html" %}</div></details><noscript><button>Filtrar</button></noscript>
+</form>
+<div class="mapa">
+  <figure class="quadro-da-mesa dos-saques">
+    <div class="com-nomes" data-lado="ganhei"><div class="funduras" aria-hidden="true"><span>Curto</span><span>Médio</span><span>Longo</span></div>{% include "jogo/mesao.html" with lado="ganhei" %}<div class="alas" aria-hidden="true">{% for a in dados.alas %}<span>{{ a|capfirst }}</span>{% endfor %}</div></div>
+    <figcaption><p class="chaves marcas"><span class="ganhei">Ganhei o ponto</span><span class="perdi">Perdi</span></p>
+    <p class="nota">Cada marca é um saque seu, no lugar em que quicou do lado do adversário. O número de cada zona conta os pontos ganhos e os saques: 3/5 são 3 pontos em 5 saques.{% if dados.alas.0 != 'direita' %} Forehand e backhand são estimativa: contam a mão do adversário e o lado em que a bola caiu.{% else %} Esquerda e direita são as do adversário, que está de frente para você.{% endif %}</p>
+    {% if dados.erros or dados.sem_lugar or dados.nao_vi %}<p class="nota">Fora da mesa:{% if dados.erros %} {{ dados.erros }} erro{{ dados.erros|pluralize }} de saque{% if dados.sem_lugar or dados.nao_vi %},{% endif %}{% endif %}{% if dados.sem_lugar %} {{ dados.sem_lugar }} saque{{ dados.sem_lugar|pluralize }} em que não deu para ver o quique{% if dados.nao_vi %},{% endif %}{% endif %}{% if dados.nao_vi %} {{ dados.nao_vi }} ponto{{ dados.nao_vi|pluralize }} em que não deu para ver quem sacou{% endif %}.</p>{% endif %}</figcaption>
+  </figure>
+  <div class="ao-lado">
+    {% include "jogo/rever.html" %}
+    {% if dados.linhas or dados.poucos %}<section><h2>Do que mais rende ao que menos rende</h2><p>Toque em um saque para ver os vídeos dele.</p>
+    <ol class="saques" id="saques">{% for l in dados.linhas %}<li><button type="button" data-zona="{{ l.zona }}"{% if l.destaque %} class="{{ l.destaque }}"{% endif %}><b>{{ l.nome|capfirst }}</b><em>{{ l.ganhos }} de {{ l.n }}</em><meter min="0" max="100" value="{{ l.pct }}">{{ l.pct }}%</meter>{% if l.curtos %}<small>{{ l.curtos }} acab{{ l.curtos|pluralize:"ou,aram" }} na devolução</small>{% endif %}</button></li>{% endfor %}</ol>
+    {% if dados.poucos %}<p class="nota">Com menos de 3 saques, ainda sem lugar na lista: {% for l in dados.poucos %}{{ l.nome }} ({{ l.ganhos }} de {{ l.n }}){% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}</section>{% endif %}
+    {% if dados.comparar|length == 2 %}<section class="sacando"><h2>Sacando e recebendo</h2><dl>{% for c in dados.comparar %}<div><dt>{{ c.nome }}</dt><dd><b>{{ c.pct }}%</b> {{ c.ganhos }} de {{ c.n }} pontos</dd></div>{% endfor %}</dl></section>{% endif %}
+    {% if dados.erros > 2 %}<p class="chamada">Você perdeu {{ dados.erros }} pontos errando o saque. <a href="{% url 'treino' %}?foco=saque">Treinar o saque</a></p>{% endif %}
+  </div>
+</div>
+{{ dados.pontos|json_script:"pontos" }}{{ dados.zonas|json_script:"zonas" }}
+{% else %}
+{% include "jogo/abas_do_mapa.html" with aqui="saque" %}
+<section class="frente noite"><div class="fala"><h1>{{ dados.titulo }}</h1><p class="chamada">{{ dados.texto }}</p>
+  <a class="botao" href="{% url 'partidas' %}">Escolher a partida do vídeo</a></div>
+  <div class="palco" aria-hidden="true">{% include "jogo/mesao.html" with calor="calor" lado="ganhei" %}</div></section>
+<script id="calor" type="application/json">{"lugares": [], "zona": null}</script>
+{% endif %}
+{% endblock %}
+{% block programas %}<script src="{% static 'jogo/mesao.js' %}" defer></script>{% if dados.todos or filtros.partida or filtros.contra or filtros.dias or filtros.do_set or filtros.conferidos %}<script src="{% static 'jogo/rever.js' %}" defer></script><script src="{% static 'jogo/saque.js' %}" defer></script>{% endif %}{% endblock %}

@@ -17,6 +17,7 @@ urlpatterns = [
     path("partidas/<int:pk>/editar/", telas.editar_partida, name="editar_partida"),
     path("partidas/<int:pk>/apagar/", telas.apagar_partida, name="apagar_partida"),
     path("evolucao/", telas.evolucao, name="evolucao"),
+    path("treino/", telas.ver_treino, name="treino"),
     path("adversarios/", telas.adversarios, name="adversarios"),
     path("adversarios/<int:pk>/", telas.adversario, name="adversario"),
     path("adversarios/<int:pk>/vinculo/", telas.pedir_vinculo, name="pedir_vinculo"),
@@ -38,6 +39,7 @@ urlpatterns = [
     path("pontos/<int:pk>/capa/", telas_pontos.capa_do_ponto, name="capa_do_ponto"),
     path("mapa/", telas_pontos.ver_mapa, name="mapa"),
     path("mapa/dados/", telas_pontos.dados_do_mapa, name="dados_do_mapa"),
+    path("saque/", telas_pontos.ver_saque, name="saque"),
     # o que o bola.js pede: os caminhos são os mesmos do app.py
     path("analise/bola.js", analise.programa, {"nome": "bola.js"}, name="bola_js"),
     path("analise/placa.js", analise.programa, {"nome": "placa.js"}, name="placa_js"),

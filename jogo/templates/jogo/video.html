@@ -24,7 +24,9 @@
 </div>
 {% elif video.situacao == 'erro' or video.situacao == 'cancelado' %}
 <section class="folha"><h2>{% if video.situacao == 'erro' %}Não deu certo{% else %}Análise cancelada{% endif %}</h2><p>{{ video.aviso|default:"O que já foi feito está guardado. Dá para continuar dali." }}</p>
-<form data-acao="continuar"><button>Continuar de onde parou</button></form>
+{% if video.cantos or video.situacao == 'cancelado' %}<form data-acao="continuar"><button>Continuar de onde parou</button></form>
+{% else %}<a class="botao" href="{% url 'partida' partida.pk %}">Enviar outro arquivo</a>
+<form data-acao="continuar"><button class="fraco">Tentar de novo com este</button></form>{% endif %}
 {% if video.cantos %}<a class="botao fraco" href="?mesa=1">Conferir a mesa de novo</a>{% endif %}
 <a class="botao fraco" href="{% url 'apagar_video' video.pk %}">Apagar o vídeo</a></section>
 {% else %}

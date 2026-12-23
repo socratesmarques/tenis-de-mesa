@@ -2,7 +2,7 @@
 {% block titulo %}Apagar a conta{% endblock %}
 {% block conteudo %}
 <section class="estreita"><h1>Apagar a conta?</h1>
-<p class="chamada">Somem de vez: seu perfil, {{ partidas }} partida{{ partidas|pluralize }}, {{ videos }} vídeo{{ videos|pluralize }} e tudo o que saiu dele{{ videos|pluralize }}. Não dá para desfazer.</p>
+<p class="chamada">Somem de vez: seu perfil{% if partidas %}, {{ partidas }} partida{{ partidas|pluralize }}{% endif %}{% if videos %}, {{ videos }} vídeo{{ videos|pluralize }} e tudo o que saiu dele{{ videos|pluralize }}{% endif %}. Não dá para desfazer.</p>
 {% if user.is_staff %}<p class="recado ruim">Esta é a conta que faz convites. Sem ela, ninguém novo entra enquanto houver outras contas.</p>{% endif %}
 <form method="post">{% csrf_token %}<button class="perigo">Apagar minha conta e meus dados</button></form>
 <a class="botao fraco" href="{% url 'perfil' %}">Manter a conta</a></section>

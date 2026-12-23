@@ -1,1 +1,1 @@
-Mandamos um link para {{ email }}.
+{% if not email_em_arquivo %}Mandamos um link para {{ email }}.{% endif %}

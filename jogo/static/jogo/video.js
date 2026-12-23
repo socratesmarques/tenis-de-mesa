@@ -44,7 +44,7 @@ if (inteiro) {
 
 if (caixa) {
   const id = caixa.dataset.id;
-  let bola = null, trava = null, situacao = null, ritmo = {};
+  let bola = null, trava = null, situacao = null, ritmo = {}, longe = 0, paradas = 0;
 
   // a tela apagada para a placa de vídeo do celular
   async function acordado() { try { if (bola && !bola.fim && !document.hidden) trava = await navigator.wakeLock.request("screen"); } catch {} }
@@ -61,6 +61,11 @@ if (caixa) {
       bola.fim = true;
       if (trava) trava.release().catch(() => {});
       if (!falhou) return;
+      // caiu a rede ou a placa engasgou: o que já foi seguido está guardado, então continua dali. Só desiste se não sair do lugar
+      const ate = bola.progresso ? bola.progresso[0] : 0;
+      paradas = ate > longe ? 0 : paradas + 1;
+      longe = Math.max(longe, ate);
+      if (paradas < 2) return setTimeout(() => { bola = null; }, 5000);
       if (horas <= 1) return pedir({qual: "bola_aqui"});       // vídeo curto: o servidor assume sozinho
       $("sem-placa").hidden = false;
       $("sem-placa").querySelector("p").textContent = `Este aparelho não conseguiu seguir a bola. Abra esta página num computador com placa de vídeo, no Chrome ou no Edge, ou deixe o servidor fazer: cerca de ${horas} horas.`;

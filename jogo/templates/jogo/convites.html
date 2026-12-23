@@ -7,12 +7,13 @@
   {% include "jogo/campo.html" with c=form.para ajuda="Só para você se lembrar. A pessoa não vê." %}
   <button>Criar convite</button>
 </form>
+{% if so_aqui %}<p class="recado">Os links abaixo só abrem neste computador. Para convidar quem está no mesmo Wi-Fi, abra o programa com <b>--rede</b>, entre pelo endereço que ele mostrar e copie o link de lá.</p>{% endif %}
 {% for c, link in convites %}
 <div class="folha convite">
   <h2>{{ c.para }}</h2>
-  {% if c.usado %}<p>Conta criada em {{ c.usado|date:"j \d\e F" }}.</p>
-  {% elif not c.vale %}<p>Venceu em {{ c.expira|date:"j \d\e F" }} sem ser usado.</p>
-  {% else %}<p>Vale até {{ c.expira|date:"j \d\e F" }}.</p>
+  {% if c.usado %}<p>Conta criada em {{ c.usado|date:"j \d\e F"|lower }}.</p>
+  {% elif not c.vale %}<p>Venceu em {{ c.expira|date:"j \d\e F"|lower }} sem ser usado.</p>
+  {% else %}<p>Vale até {{ c.expira|date:"j \d\e F"|lower }}.</p>
   <div class="link"><input type="text" readonly value="{{ link }}" aria-label="Link do convite para {{ c.para }}"><button type="button" class="fraco" data-copiar>Copiar link</button></div>{% endif %}
 </div>
 {% endfor %}

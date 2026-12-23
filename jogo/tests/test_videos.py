@@ -210,6 +210,16 @@ class Fila(Caso, TransactionTestCase):
         self.assertFalse(any(v.tem(n) for n in trabalho.SOBRAS))
         self.assertTrue(v.original.exists() and v.tem("vertical.mp4"))
 
+    def test_um_trabalhador_so(self):
+        with override_settings(DADOS=self.pasta):
+            primeiro = trabalho.ficar_sozinho()
+            self.assertIsNotNone(primeiro)
+            self.assertIsNone(trabalho.ficar_sozinho())
+            primeiro.close()
+            segundo = trabalho.ficar_sozinho()
+            self.assertIsNotNone(segundo)
+            segundo.close()
+
     def test_interrompido_volta_para_a_fila(self):
         import threading
         Video.objects.update(situacao="rodando")

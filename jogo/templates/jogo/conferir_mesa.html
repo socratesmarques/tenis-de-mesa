@@ -5,9 +5,8 @@
 <section>
   <h1>{% if olhar.cantos %}A mesa está certa?{% else %}Onde está a mesa?{% endif %}</h1>
   <p class="chamada">{% if olhar.cantos %}As linhas brancas ficam na borda da mesa. A laranja fica embaixo da rede. Arraste os cantos se precisar.{% else %}Não consegui achar sozinho. Arraste os 4 cantos até a borda do tampo.{% endif %}</p>
-  <div class="cena" id="cena-mesa"><img src="{% url 'arquivo_video' video.pk 'mesa' %}" alt="Quadro do vídeo com a mesa" width="{{ olhar.largura }}" height="{{ olhar.altura }}">
-    <svg viewBox="0 0 {{ olhar.largura }} {{ olhar.altura }}" id="desenho"></svg><canvas id="lupa" width="132" height="132" hidden></canvas></div>
-  <button type="button" class="fraco" id="virar">A linha laranja está do lado errado</button>
+  <div class="cena" id="cena-mesa"><svg id="desenho" role="group" aria-label="Quadro do vídeo com a mesa e os 4 cantos"><image href="{% url 'arquivo_video' video.pk 'mesa' %}" width="{{ olhar.largura }}" height="{{ olhar.altura }}"/></svg><canvas id="lupa" width="132" height="132" hidden></canvas></div>
+  <div class="lado-a-lado"><button type="button" class="fraco" id="aproximar">Ver a imagem toda</button><button type="button" class="fraco" id="virar">Virar a linha da rede</button></div>
 </section>
 <section>
   <h2 class="secao">Quem é você no começo do vídeo?</h2>

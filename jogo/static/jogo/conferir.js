@@ -27,11 +27,11 @@ const alcas = cantos.map((_, i) => {
   g.onpointerdown = e => { g.setPointerCapture(e.pointerId); g.focus({preventScroll: true}); ampliar(i); };
   g.onpointermove = e => {
     if (!g.hasPointerCapture(e.pointerId)) return;
-    const r = desenho.getBoundingClientRect();
-    mover(i, (e.clientX - r.left) * L / r.width, (e.clientY - r.top) * A / r.height);
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(desenho.getScreenCTM().inverse());
+    mover(i, p.x, p.y);
     ampliar(i);
   };
-  g.onpointerup = g.onpointercancel = () => { $("lupa").hidden = true; };
+  g.onpointerup = g.onpointercancel = () => { $("lupa").hidden = true; enquadrar(); };
   g.onkeydown = e => {
     const passo = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[e.key];
     if (!passo) return;
@@ -42,13 +42,27 @@ const alcas = cantos.map((_, i) => {
 });
 function mover(i, x, y) { cantos[i] = [Math.max(-L * .15, Math.min(L * 1.15, x)), Math.max(-A * .15, Math.min(A * 1.15, y))]; desenhar(); }
 
+// abre perto da mesa: na imagem toda, em tela de celular, os cantos ficam grudados
+let perto = !!olhar.cantos, janela = [0, 0, L, A];
+function enquadrar() {
+  const xs = cantos.map(c => c[0]), ys = cantos.map(c => c[1]), x = Math.min(...xs), y = Math.min(...ys), l = Math.max(...xs) - x, a = Math.max(...ys) - y;
+  const w = Math.min(Math.max(l * 1.4, a * 2.6), L * 1.3), h = w * 10 / 16;
+  janela = perto ? [x + l / 2 - w / 2, y + a / 2 - h / 2, w, h] : [0, 0, L, A];
+  desenho.setAttribute("viewBox", janela.join(" "));
+  $("aproximar").textContent = perto ? "Ver a imagem toda" : "Aproximar da mesa";
+  desenhar();
+}
+$("aproximar").onclick = () => { perto = !perto; enquadrar(); };
+
 // o dedo cobre o canto: a lupa mostra o que está embaixo
+const foto = new Image();
+foto.src = desenho.querySelector("image").getAttribute("href");
 function ampliar(i) {
-  const c = $("lupa"), g = c.getContext("2d"), [x, y] = cantos[i], lado = L / 14;
+  const c = $("lupa"), g = c.getContext("2d"), [x, y] = cantos[i], lado = janela[2] / 9;
   c.hidden = false;
-  c.classList.toggle("direita", x < L / 2);
+  c.classList.toggle("direita", x < janela[0] + janela[2] / 2);
   g.fillStyle = "#571614"; g.fillRect(0, 0, 132, 132);
-  g.drawImage(document.querySelector("#cena-mesa img"), x - lado / 2, y - lado / 2, lado, lado, 0, 0, 132, 132);
+  g.drawImage(foto, x - lado / 2, y - lado / 2, lado, lado, 0, 0, 132, 132);
   g.fillStyle = "#ff9628"; g.fillRect(65, 46, 2, 40); g.fillRect(46, 65, 40, 2);
 }
 
@@ -58,13 +72,13 @@ function nomesDosLados() {
                                                         : (a[0] < b[0] ? ["Esquerda", "Direita"] : ["Direita", "Esquerda"]);
 }
 function desenhar() {
-  const p = projetar(cantos), k = L / desenho.getBoundingClientRect().width || 1;
+  const p = projetar(cantos), k = 1 / desenho.getScreenCTM().a;         // tamanho de 1 pixel da tela na imagem
   borda.setAttribute("points", cantos.map(c => c.join()).join(" "));
   ligar(linha, p(.5, 0), p(.5, 1));
   ligar(rede, p(0, .5), p(1, .5));
   alcas.forEach((g, i) => {
     g.setAttribute("transform", `translate(${cantos[i]})`);
-    g.children[0].setAttribute("r", 26 * k);
+    g.children[0].setAttribute("r", 24 * k);
     g.children[1].setAttribute("r", 9 * k);
   });
   nomesDosLados().forEach((n, i) => { $("nome-" + i).textContent = n; });
@@ -107,7 +121,7 @@ $("virar").onclick = () => {
   desenhar();
 };
 addEventListener("resize", desenhar);
-desenhar();
+enquadrar();
 if (olhar.meu_lado) {                                          // já tinha respondido: lado 1 é perto ou esquerda
   const nomes = nomesDosLados(), um = nomes.findIndex(n => n === "Perto da câmera" || n === "Esquerda");
   marcar(olhar.meu_lado === 1 ? um : 1 - um);

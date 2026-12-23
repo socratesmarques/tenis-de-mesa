@@ -16,4 +16,7 @@ if (melhorDe) {
   };
   melhorDe.onchange = mostrar;
   mostrar();
+  const nome = document.getElementById("id_adversario_nome"), titulo = document.querySelector(".grade>.dois"), padrao = titulo.textContent;
+  nome.oninput = () => { titulo.textContent = nome.value.trim() || padrao; };
+  nome.oninput();
 }

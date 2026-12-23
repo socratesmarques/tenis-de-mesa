@@ -8,6 +8,13 @@ from .adaptador import convite_da_visita
 from .models import MAOS, VERSAO_PRIVACIDADE, Adversario, Consentimento, Conta, Convite, Partida, Perfil, SetJogado, Vinculo
 
 
+def sem_tracos(form):
+    """Nas listas opcionais, "Não informar" no lugar dos tracinhos do Django."""
+    for campo in form.fields.values():
+        if isinstance(campo, forms.TypedChoiceField) and not campo.required:
+            campo.choices = [("", "Não informar")] + [c for c in campo.choices if c[0]]
+
+
 class Cadastro(forms.Form):
     """Campos a mais ao criar a conta. Só nome e mão são pedidos; o resto do perfil fica para depois."""
     nome = forms.CharField(label="Nome", max_length=40)
@@ -48,6 +55,7 @@ class FormPerfil(forms.ModelForm):
     def __init__(self, *a, **k):
         super().__init__(*a, **k)
         self.fields["mao"].choices = MAOS
+        sem_tracos(self)
 
     def clean_arquivo_foto(self):
         foto = self.cleaned_data["arquivo_foto"]
@@ -66,6 +74,10 @@ class FormAdversario(forms.ModelForm):
     class Meta:
         model = Adversario
         fields = ["nome", "mao", "estilo"]
+
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        sem_tracos(self)
 
     def clean_nome(self):
         nome = " ".join(self.cleaned_data["nome"].split())

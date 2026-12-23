@@ -2,6 +2,7 @@
 Roda num processo só, separado do site (python manage.py trabalhador)."""
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -159,6 +160,17 @@ def cuidar():
 
 
 cuidar.ultima = 0.0
+
+
+def ficar_sozinho():
+    """Reserva o lugar de trabalhador; None se já houver outro. O Windows e o Linux soltam a reserva se o processo morrer."""
+    trava = sqlite3.connect(settings.DADOS / "trabalhador.trava", timeout=2, isolation_level=None)
+    try:
+        trava.execute("BEGIN EXCLUSIVE")
+        return trava
+    except sqlite3.OperationalError:
+        trava.close()
+        return None
 
 
 def trabalhar(fim):

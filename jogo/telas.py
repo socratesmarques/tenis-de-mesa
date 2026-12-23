@@ -46,7 +46,8 @@ def convites(request):
         form.save()
         return redirect("convites")
     meus = [(c, request.build_absolute_uri(f"/convite/{c.codigo}/")) for c in request.user.convites.order_by("-criado")]
-    return render(request, "jogo/convites.html", {"form": form, "convites": meus})
+    return render(request, "jogo/convites.html", {
+        "form": form, "convites": meus, "so_aqui": request.get_host().split(":")[0] in ("127.0.0.1", "localhost")})
 
 
 # perfil

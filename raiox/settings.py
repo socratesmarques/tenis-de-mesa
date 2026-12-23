@@ -118,6 +118,7 @@ STATIC_URL = "static/"
 STATIC_ROOT = DADOS / "estaticos" if NO_SITE else None
 STATICFILES_DIRS = [("fontes", AQUI / "fontes")]
 WHITENOISE_USE_FINDERS = True                                   # dispensa o collectstatic
+WHITENOISE_MAX_AGE = 0                                          # o navegador pergunta se mudou; assim uma atualização vale na hora
 MESSAGE_STORAGE = "django.contrib.messages.storage.session.SessionStorage"
 
 # segurança

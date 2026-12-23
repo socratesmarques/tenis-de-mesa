@@ -113,7 +113,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--bola);margin:0;fl
 .bola{display:block;width:22px;height:22px;border-radius:50%;background:var(--bola);flex:none}
 .vazio{max-width:560px;padding:24px 0}.vazio h2{margin-top:26px;font-size:34px}.vazio p{margin-top:6px}.vazio .botao{max-width:320px}
 .sets{margin-top:22px}.sets .grade{display:grid;gap:8px;margin-top:8px;max-width:360px;grid-template-columns:64px 1fr 1fr}
-.grade>b{text-align:center;padding:2px;line-height:1.2}.grade>.um{box-shadow:inset 0 -4px var(--um)}.grade>.dois{box-shadow:inset 0 -4px var(--dois)}
+.grade>b{text-align:center;padding:2px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.grade>.um{border-bottom:4px solid var(--um)}.grade>.dois{border-bottom:4px solid var(--dois)}
 .set{display:contents}.set>span{align-self:center;font-weight:600}.set input{margin:0;text-align:center;font-weight:600}.set .errorlist{grid-column:1/-1;margin:0}
 .rodape-acoes{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:40px}
 
@@ -149,7 +149,9 @@ progress{position:absolute;width:1px;height:1px;opacity:0}
 /* conferir a mesa */
 .cena{position:relative;margin-top:16px;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .cena img{display:block;width:100%;height:auto;background:var(--fundo)}
-#desenho{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#cena-mesa{touch-action:pan-y}
+#desenho{display:block;width:100%;aspect-ratio:16/10;max-height:72vh;background:var(--fundo)}
+.lado-a-lado{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 #desenho .borda-mesa{fill:rgba(22,84,148,.28);stroke:#fff;stroke-width:3;vector-effect:non-scaling-stroke;stroke-linejoin:round}
 #desenho .meio{stroke:#fff;stroke-width:1.5;vector-effect:non-scaling-stroke;opacity:.8}
 #desenho .rede-mesa{stroke:var(--bola);stroke-width:5;vector-effect:non-scaling-stroke}
@@ -189,16 +191,16 @@ fieldset{border:0;min-width:0}
 .contas{width:100%;border-collapse:collapse;margin-top:10px;font-variant-numeric:tabular-nums;font-size:22px}
 .contas th,.contas td{padding:10px 6px;border-top:2px solid var(--piso);text-align:center;font-weight:600;overflow-wrap:anywhere}
 .contas tr:first-child>*{border:0}.contas th[scope=row]{text-align:left;font-weight:500;color:var(--claro)}
-.contas th.um{box-shadow:inset 0 -5px var(--um)}.contas th.dois{box-shadow:inset 0 -5px var(--dois)}
+.contas th.um{background:linear-gradient(var(--um),var(--um)) bottom/100% 5px no-repeat}.contas th.dois{background:linear-gradient(var(--dois),var(--dois)) bottom/100% 5px no-repeat}
 
 /* evolução: cada quadrado é um set; a rede separa os que ganhei dos que perdi */
 .rede{position:relative;margin-top:26px;background:var(--sombra);padding:16px 16px 12px}
 .rede figcaption{display:flex;flex-wrap:wrap;gap:4px 20px;font-weight:600;min-height:32px}
 .rede figcaption span::before{content:"";display:inline-block;width:16px;height:12px;margin-right:7px}
 .rede .um::before{background:var(--um)}.rede .dois::before{background:var(--dois)}
-.colunas{position:relative;display:grid;grid-template-columns:repeat(var(--n,1),minmax(0,64px));justify-content:space-between;height:276px;padding-top:36px}
-.colunas::before{content:"";position:absolute;left:-16px;right:-16px;top:calc(36px + (100% - 36px)/2 - 2px);height:4px;background:#fff}
-.colunas a{display:grid;grid-template-rows:1fr 1fr;gap:4px;padding:0 2px}
+.colunas{position:relative;display:grid;grid-template-columns:repeat(var(--n,1),minmax(0,64px));justify-content:space-between;height:252px;padding-top:30px}
+.colunas::before{content:"";position:absolute;left:-16px;right:-16px;top:calc(30px + (100% - 30px)/2 - 2px);height:4px;background:#fff}
+.colunas a{display:grid;grid-template-rows:1fr 1fr;gap:4px;padding:0 min(12%,5px)}
 .cima,.baixo{display:flex;flex-direction:column;gap:3px;padding:4px 0}.cima{justify-content:flex-end}
 .colunas i{height:22px;background:var(--um)}.baixo i{background:var(--dois)}
 .colunas a:hover,.colunas a:focus-visible{background:rgba(255,255,255,.14)}
@@ -234,7 +236,7 @@ fieldset{border:0;min-width:0}
 .mesa-viva{width:100%;height:auto;display:block}
 .voo{fill:none;stroke:var(--bola);stroke-width:2.2;stroke-linejoin:round;stroke-dasharray:1;animation:voar 3.4s cubic-bezier(.4,0,.5,1) both .3s}
 .quiques circle{fill:var(--mesa);stroke:var(--bola);stroke-width:2.4;transform-box:fill-box;transform-origin:center;animation:quicar .35s ease-out both}
-.quiques circle:nth-child(1){animation-delay:.65s}.quiques circle:nth-child(2){animation-delay:1.2s}.quiques circle:nth-child(3){animation-delay:2.1s}.quiques circle:nth-child(4){animation-delay:3.2s}
+.quiques circle:nth-child(1){animation-delay:.7s}.quiques circle:nth-child(2){animation-delay:1.15s}.quiques circle:nth-child(3){animation-delay:2s}.quiques circle:nth-child(4){animation-delay:2.6s}.quiques circle:nth-child(5){animation-delay:3.3s}
 @keyframes voar{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
 @keyframes quicar{from{transform:scale(0)}60%{transform:scale(1.6)}to{transform:scale(1)}}
 .passos{margin-top:56px}.passos ol{counter-reset:p;margin-top:14px;display:grid;gap:0 28px}
@@ -243,5 +245,5 @@ fieldset{border:0;min-width:0}
 @media (min-width:900px){.abertura{grid-template-columns:1fr 1.05fr;align-items:center}.passos ol{grid-template-columns:repeat(3,1fr)}.abertura .botao{max-width:300px}}
 .fora svg{width:100%;max-width:380px;margin-bottom:18px;display:block}
 .texto h2{margin:32px 0 6px}.texto ul{list-style:square;padding-left:1.1em;color:var(--claro);max-width:62ch}.texto li{margin:4px 0}
-.conta-tela form{margin-top:8px}
+.conta-tela form{margin-top:8px}.conta-tela ::placeholder{color:transparent}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}.travessia.sem span{animation:none;left:50%}.voo,.quiques circle{animation:none}}

@@ -2,6 +2,7 @@
 import json
 import sqlite3
 import sys
+import tempfile
 from contextlib import closing
 from pathlib import Path
 from unittest import mock
@@ -170,6 +171,18 @@ class Bola(Caso):
     def mandar(self, rota, corpo):
         return self.client.post(f"/analise/{rota}?id={self.filme.pk}", json.dumps(corpo) if not isinstance(corpo, bytes) else corpo,
                                 content_type="text/plain", headers={"X-Rali": "1"})
+
+    def test_o_que_o_navegador_baixa(self):
+        """Os dois motores: o programa vem sempre novo; os pesos podem ficar guardados. Sem o arquivo dos pesos, sobra a biblioteca."""
+        pesos = Path(self.enterContext(tempfile.TemporaryDirectory())) / "pesos.bin"
+        with mock.patch("jogo.analise.navegador_pronto", return_value=True), mock.patch.dict("jogo.analise.DO_MODELO", pesos=pesos):
+            self.assertEqual(self.client.get("/analise/pesos").status_code, 404)
+            pesos.write_bytes(b"123")
+            r = self.client.get("/analise/pesos")
+            self.assertEqual((b"".join(r.streaming_content), r["Cache-Control"]), (b"123", "private, max-age=2592000"))
+        for nome in ("bola.js", "placa.js"):
+            r = self.client.get("/analise/" + nome)
+            self.assertEqual((b"".join(r.streaming_content), r["Cache-Control"]), ((settings.AQUI / nome).read_bytes(), "no-cache"))
 
     def test_guarda_em_partes_e_continua(self):
         self.assertEqual(self.mandar("bola_parcial", {"de": 0, "feito": 300, "posicoes": {"5": [10, 20], "299": [1, 2]}}).status_code, 200)

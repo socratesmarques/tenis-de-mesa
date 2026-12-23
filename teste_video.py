@@ -18,7 +18,7 @@ import numpy as np
 import estabilizar
 import video
 from apoio_teste import VERDADE, video as video_artificial
-from estabilizar import FIRME, Tripe
+from estabilizar import FIRME, Tripe, adiantar, em_paralelo
 from achar_mesa import montar as montar_mesa
 
 AQUI = Path(__file__).resolve().parent
@@ -153,13 +153,59 @@ video.main()"""
         return Path(f"desenhos{k}.txt").read_text().split()
 
 
+class Gravacao(NaPasta):
+    def test_a_cor_que_entra_e_a_que_sai(self):
+        """Cores chapadas, com o preto, o branco e o dourado da marca: depois de gravar e ler, têm de voltar iguais."""
+        cores = [(0, 0, 0), (255, 255, 255), (255, 176, 0), (17, 27, 52), (200, 30, 40), (40, 160, 90)]
+        tela = np.zeros((64, 64 * len(cores), 3), np.uint8)
+        for k, c in enumerate(cores):
+            tela[:, 64 * k:64 * (k + 1)] = c
+        saida = video.Gravador("cor.mp4", 30, tela.shape[1], tela.shape[0])
+        for _ in range(8):
+            saida.write(tela)
+        saida.release()
+        from rastrear import ffmpeg
+        cru = subprocess.run([ffmpeg(), "-v", "error", "-i", "cor.mp4", "-frames:v", "1", "-vf", "scale=in_color_matrix=bt709", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"], stdout=subprocess.PIPE, check=True).stdout
+        lido = np.frombuffer(cru, np.uint8).reshape(tela.shape).astype(int)
+        for k, c in enumerate(cores):
+            self.assertLess(np.abs(lido[32, 64 * k + 32] - c).max(), 5, c)
+
+
+class Adiantado(unittest.TestCase):
+    def test_mesma_ordem_e_o_erro_aparece(self):
+        self.assertEqual(list(adiantar(range(50))), list(range(50)))
+        self.assertEqual(list(adiantar([])), [])
+        self.assertEqual(list(em_paralelo(lambda x: x * x, range(50))), [x * x for x in range(50)])
+
+        def quebra():
+            yield 1
+            raise OSError("vídeo cortado")
+        com_defeito = adiantar(quebra())
+        self.assertEqual(next(com_defeito), 1)
+        self.assertRaises(OSError, next, com_defeito)
+
+
+class SoAsCaixas(unittest.TestCase):
+    def test_sem_a_silhueta_as_caixas_sao_as_mesmas(self):
+        import ultralytics
+        from jogadores import so_caixas
+        from ultralytics import YOLO
+        fotos = [cv2.imread(str(f)) for f in sorted((Path(ultralytics.__file__).parent / "assets").glob("*.jpg"))]
+        self.assertTrue(fotos)
+        com, sem = YOLO(str(AQUI / "yolo11n-seg.pt")), so_caixas()
+        for foto in fotos:
+            a, b = (m(foto, classes=[0], verbose=False)[0].boxes.data.numpy() for m in (com, sem))
+            self.assertGreater(len(a), 0)
+            np.testing.assert_array_equal(a, b)
+
+
 class ModeloEnxuto(NaPasta):
     def test_a_mesma_resposta_com_menos_contas(self):
         """Num pedaço pequeno de modelo com a mesma receita: ampliar, juntar e filtrar."""
         import onnx
         import torch
         from onnx.reference import ReferenceEvaluator
-        from navegador import enxugar
+        from navegador import enxugar, so_os_pesos
 
         class Mini(torch.nn.Module):
             def __init__(self):
@@ -189,6 +235,10 @@ class ModeloEnxuto(NaPasta):
         onnx.checker.check_model(leve)
         self.assertNotIn("Resize", {n.op_type for n in leve.graph.node})
         self.assertLess(np.abs(rodar(leve) - certo).max(), 2e-6)
+        # e o que o placa.js lê: os mesmos filtros, inteiros, na ordem em que a conta passa por eles
+        esperado = b"".join(p.detach().numpy().astype(tipo).tobytes() for c in (mini.a, mini.b, mini.c, mini.d)
+                            for p, tipo in ((c.weight, np.float16), (c.bias, np.float32)))
+        self.assertEqual(so_os_pesos(leve), esperado)
 
 
 if __name__ == "__main__":

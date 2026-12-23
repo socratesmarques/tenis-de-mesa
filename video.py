@@ -122,6 +122,11 @@ def rotulos(jogadores, pontas, total):
     return prontos
 
 
+# do vermelho, verde e azul para o brilho e as duas diferenças de cor que o vídeo guarda (BT.709, de 16 a 235)
+BRILHO, CORES = np.float64([0.2126, 0.7152, 0.0722]), np.eye(3)
+PARA_YUV = np.column_stack([np.stack([BRILHO * 219, (CORES[2] - BRILHO) / 1.8556 * 224, (CORES[0] - BRILHO) / 1.5748 * 224]) / 255, (16, 128, 128)])
+
+
 class Gravador:
     """MP4 H.264, que toca em qualquer celular e navegador (cai para mp4v sem ffmpeg)."""
 
@@ -130,17 +135,21 @@ class Gravador:
         try:
             import imageio_ffmpeg
             self.p = subprocess.Popen(
-                [imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
-                 "-s", f"{W}x{H}", "-r", f"{fps:.3f}", "-i", "-", "-vf", "scale=out_color_matrix=bt709:out_range=tv", "-c:v", "libx264", "-preset", "veryfast", *(["-threads", "1"] if sozinho else []),
+                [imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-color_range", "tv", "-colorspace", "bt709",
+                 "-s", f"{W}x{H}", "-r", f"{fps:.3f}", "-i", "-", "-c:v", "libx264", "-preset", "veryfast", *(["-threads", "1"] if sozinho else []),
                  "-crf", "19", "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
                  "-movflags", "+faststart", caminho], stdin=subprocess.PIPE)
-            self.cv = None
+            self.cv, self.planos = None, [np.zeros(t, np.uint8) for t in ((H, W, 3), (H, W), (H // 2, W // 2, 3))]      # a mesma memória para todos os quadros
         except ImportError:
             self.p, self.cv = None, cv2.VideoWriter(caminho, cv2.VideoWriter_fourcc(*"mp4v"), fps, (W, H))
 
     def write(self, img):
-        if self.p:
-            self.p.stdin.write(np.ascontiguousarray(img))
+        if self.p:                                 # a conversão de cor é feita aqui: o ffmpeg leva 5 vezes mais, e assim vai metade dos dados
+            inteiro, brilho, meio = self.planos
+            cv2.transform(np.asarray(img), PARA_YUV, inteiro)
+            self.p.stdin.write(cv2.extractChannel(inteiro, 0, brilho))
+            for cor in cv2.split(cv2.resize(inteiro, meio.shape[1::-1], meio, interpolation=cv2.INTER_AREA))[1:]:
+                self.p.stdin.write(cor)
         else:
             self.cv.write(cv2.cvtColor(np.array(img), cv2.COLOR_RGB2BGR))
 

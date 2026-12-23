@@ -78,18 +78,26 @@ def suavizar(saida):
     return dict(sorted(saida.items()))
 
 
+def so_caixas():
+    """O modelo que acha as pessoas, sem a parte que desenha a silhueta: é quase metade da conta, e aqui só a caixa interessa."""
+    from ultralytics import YOLO
+    from ultralytics.nn.modules.head import Detect
+    m = YOLO(os.path.join(os.path.dirname(os.path.abspath(__file__)), "yolo11n-seg.pt"))
+    m.model.model[-1].__class__ = Detect               # a silhueta é feita por cima das caixas: sem ela, as caixas saem iguais
+    m.task = m.model.task = "detect"
+    return m
+
+
 def procurar(quadros):
     """(n, quadro) em (n, quadro, caixas das pessoas), na ordem. No processador, uma pessoa por núcleo olhando um quadro cada
     termina na metade do tempo de seis olhando o mesmo, com as mesmas caixas."""
     import torch
-    from ultralytics import YOLO
-    pesos, cada = os.path.join(os.path.dirname(os.path.abspath(__file__)), "yolo11n-seg.pt"), threading.local()
-    so_um = torch.cuda.is_available()
+    cada, so_um = threading.local(), torch.cuda.is_available()
 
     def olhar(par):
         n, quadro = par
         if not hasattr(cada, "modelo"):
-            cada.modelo = YOLO(pesos)
+            cada.modelo = so_caixas()
             cada.modelo(quadro, classes=[0], verbose=False)    # a primeira vez prepara tudo, e liga todos os núcleos de novo
         if not so_um:
             torch.set_num_threads(1)

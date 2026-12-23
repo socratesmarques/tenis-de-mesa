@@ -2,12 +2,14 @@
 nos perdidos, na minha metade da mesa; nos ganhos, na metade do adversário."""
 from collections import Counter
 from datetime import timedelta
+from functools import lru_cache
 from math import comb, exp, lgamma, log
 
+from django.db.models import Prefetch
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import Ponto
+from .models import Ponto, Video
 
 FUNDURAS, ALAS = ("curta", "media", "longa"), ("esquerda", "meio", "direita")
 MINIMO_PARA_CONCLUIR, MINIMO_DA_SITUACAO = 12, 3
@@ -55,7 +57,8 @@ def nome_da_ala(ala, mao):
 def buscar(conta, partida=None, contra=None, fase="", do_set=None, dias=None, conferidos=False):
     """Os pontos que passam pelos filtros, só os da conta."""
     pontos = (Ponto.objects.filter(video__partida__dono=conta, vale=True).exclude(meu_lado=None)
-              .select_related("video__partida__adversario__vinculo__para__perfil").order_by("-video__partida__data", "video", "ini"))
+              .prefetch_related(Prefetch("video", Video.objects.select_related("partida__adversario__vinculo__para__perfil")))      # uma vez por vídeo, não por ponto
+              .order_by("-video__partida__data", "video", "ini"))
     if partida:
         pontos = pontos.filter(video__partida=partida)
     if contra:
@@ -99,8 +102,8 @@ def contar_fins(pontos):
     return ", ".join(f"{n} {nomes[como]}" for como, n in fins.most_common())
 
 
-def resumir(pontos, ganhei, mao):
-    """Tudo o que a tela mostra de um lado da moeda: os que perdi ou os que ganhei."""
+def resumir(pontos, ganhei, mao, com_cartoes=False):
+    """Tudo o que a tela mostra de um lado da moeda: os que perdi ou os que ganhei. `com_cartoes`: também o que a lista de vídeos precisa."""
     meus = [p for p in pontos if p.ganhou is ganhei]
     onde = {p.pk: zona(p.caiu) for p in meus if p.caiu}
     lugares = Counter(onde.values())
@@ -124,7 +127,7 @@ def resumir(pontos, ganhei, mao):
             "alas": {a: nome_da_ala(a, mao) for a in ALAS},
             "conclui": len(meus) >= MINIMO_PARA_CONCLUIR, "faltam": max(0, MINIMO_PARA_CONCLUIR - len(meus)),
             "destaca": bool(prontas) and por_acaso(prontas[0]["n"], len(meus)) < 0.05, "situacoes": prontas,
-            "pontos": [{**cartao(p), "zona": ERRO_NO_SAQUE if p.erro_de_saque else "-".join(onde[p.pk]) if p.pk in onde else "", "lugar": p.caiu} for p in meus]}
+            "pontos": [{**(cartao(p) if com_cartoes else {}), "zona": ERRO_NO_SAQUE if p.erro_de_saque else "-".join(onde[p.pk]) if p.pk in onde else "", "lugar": p.caiu} for p in meus]}
 
 
 def manchete(lado, ganhei=False, todos=0, sem_palpite=0, por_conferir=0):
@@ -157,18 +160,28 @@ def miniatura(lado):
     return {"lugares": [p["lugar"] for p in lado["pontos"] if p["lugar"]], "zona": lado["manchete"]["zona"]}
 
 
+@lru_cache(512)
+def endereco(nome, pk):
+    return reverse(nome, args=[pk])
+
+
+def do_ponto(nome, pk):
+    """O endereço de algo de um ponto. Montar um por um pesa quando são milhares: só o número muda."""
+    return endereco(nome, 0).replace("/0/", f"/{pk}/")
+
+
 def cartao(p):
     """O que aparece na lista de vídeos."""
     nome = p.video.partida.adversario.nome_atual
-    return {"id": p.pk, "clipe": reverse("clipe_do_ponto", args=[p.pk]), "capa": reverse("capa_do_ponto", args=[p.pk]), "nome": nome, "frase": frase(p, nome),
-            "conferido": p.conferido, "certeza": certeza(p), "set": p.do_set, "golpes": len(p.golpes), "conferir": reverse("conferir_pontos", args=[p.video_id]) + f"?ponto={p.pk}",
+    return {"id": p.pk, "clipe": do_ponto("clipe_do_ponto", p.pk), "capa": do_ponto("capa_do_ponto", p.pk), "nome": nome, "frase": frase(p, nome),
+            "conferido": p.conferido, "certeza": certeza(p), "set": p.do_set, "golpes": len(p.golpes), "conferir": endereco("conferir_pontos", p.video_id) + f"?ponto={p.pk}",
             "data": f"{p.video.partida.data:%d/%m/%Y}"}
 
 
 def acerto(conta):
     """Quanto os palpites acertaram, contado nos pontos que a própria pessoa conferiu: {quem: (certos, dados), como: (certos, dados)}."""
     quem, como = [0, 0], [0, 0]
-    for p in Ponto.objects.filter(video__partida__dono=conta, vale=True).exclude(ganhei=None):
+    for p in Ponto.objects.filter(video__partida__dono=conta, vale=True).exclude(ganhei=None).defer("golpes", "quiques", "lugar"):
         if p.palpite is not None:
             quem[0] += p.palpite == p.ganhei
             quem[1] += 1
@@ -178,12 +191,21 @@ def acerto(conta):
     return {"quem": quem, "como": como}
 
 
+def um_lado(pontos, ganhei, mao, com_cartoes=False):
+    lado = resumir(pontos, ganhei, mao, com_cartoes)
+    return {**lado, "manchete": manchete(lado, ganhei, len(pontos), sum(p.ganhou is None for p in pontos), sum(not p.conferido for p in pontos))}
+
+
+def so_perdi(conta, mao, **filtros):
+    """O lado que as outras telas mostram: a frase e a mesa de olhar, sem a lista de vídeos."""
+    return um_lado(buscar(conta, **filtros), False, mao)
+
+
 def montar(conta, mao, **filtros):
+    """A tela do mapa inteira."""
     pontos = buscar(conta, **filtros)
-    perdi, ganhei = resumir(pontos, False, mao), resumir(pontos, True, mao_dele(pontos))
-    sem, conferir = sum(p.ganhou is None for p in pontos), sum(not p.conferido for p in pontos)
-    return {"perdi": {**perdi, "manchete": manchete(perdi, False, len(pontos), sem, conferir)}, "ganhei": {**ganhei, "manchete": manchete(ganhei, True, len(pontos), sem, conferir)},
-            "sem_palpite": sem, "todos": len(pontos), "por_conferir": conferir, "acerto": acerto(conta)}
+    return {"perdi": um_lado(pontos, False, mao, True), "ganhei": um_lado(pontos, True, mao_dele(pontos), True), "sem_palpite": sum(p.ganhou is None for p in pontos),
+            "todos": len(pontos), "por_conferir": sum(not p.conferido for p in pontos), "acerto": acerto(conta)}
 
 
 def trocou_por_acaso(a, de, b, em):

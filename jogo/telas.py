@@ -124,7 +124,7 @@ def contas_de(partidas):
 def partidas(request):
     lista = list(minhas_partidas(request.user))
     pendentes = [v for p in lista for v in p.videos.all() if v.situacao not in ("pronto",)]
-    perdi = mapa.montar(request.user, request.user.perfil.mao)["perdi"]
+    perdi = mapa.so_perdi(request.user, request.user.perfil.mao)
     return render(request, "jogo/partidas.html", {
         "partidas": lista, "contas": contas_de(lista), "pendentes": pendentes, "frente": perdi["manchete"], "calor": mapa.miniatura(perdi),
         "com_video": any(v.situacao == "pronto" for p in lista for v in p.videos.all())})
@@ -147,7 +147,7 @@ def partida(request, pk):
     p = get_object_or_404(minhas_partidas(request.user), pk=pk)
     mais = {}
     if Ponto.objects.filter(video__partida=p, vale=True).exists():
-        perdi = mapa.montar(request.user, request.user.perfil.mao, partida=p)["perdi"]
+        perdi = mapa.so_perdi(request.user, request.user.perfil.mao, partida=p)
         prontos = [v for v in p.videos.all() if v.situacao == "pronto"]
         mais = {"perdi": perdi, "calor": mapa.miniatura(perdi), "fitas": [(v, por_set(v, listar(v))) for v in prontos]}
     return render(request, "jogo/partida.html", {
@@ -210,7 +210,7 @@ def adversario(request, pk):
             return redirect("adversario", pk)
         a.refresh_from_db()
     lista = list(minhas_partidas(request.user).filter(adversario=a))
-    perdi = mapa.montar(request.user, request.user.perfil.mao, contra=a)["perdi"]
+    perdi = mapa.so_perdi(request.user, request.user.perfil.mao, contra=a)
     dito = perdi["manchete"]["titulo"]
     perdi["manchete"]["titulo"] = f"Contra {a}, {dito[0].lower()}{dito[1:]}"
     return render(request, "jogo/adversario.html", {

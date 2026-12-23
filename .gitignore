@@ -15,6 +15,7 @@ previa.png
 saida/
 ort/
 bola_navegador.json
+bola_pesos.bin
 *.h264
 fundo.raw
 dados/

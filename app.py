@@ -22,7 +22,7 @@ HORAS = 24                            # com --servidor, os vídeos são apagados
 FILA_MAXIMA = 30
 navegador_ok, navegador_pronto = False, threading.Event()
 FORMATOS = ("vertical", "horizontal", "transmissao", "quadrado")
-FIXOS = {"/bola.js": ("bola.js", "text/javascript; charset=utf-8"),
+FIXOS = {**{"/" + a: (a, "text/javascript; charset=utf-8") for a in ("bola.js", "placa.js")},
          "/fontes/BarlowCondensed-SemiBold.ttf": ("fontes/BarlowCondensed-SemiBold.ttf", "font/ttf"),
          "/fontes/BarlowCondensed-Medium.ttf": ("fontes/BarlowCondensed-Medium.ttf", "font/ttf"),
          **{f"/ort/{a}": (f"ort/{a}.gz", "application/wasm" if a.endswith("wasm") else "text/javascript")
@@ -289,8 +289,8 @@ class Pagina(BaseHTTPRequestHandler):
         if url.path == "/":
             with open(os.path.join(AQUI, "pagina.html"), "rb") as f:
                 return self.responder(200, f.read(), "text/html; charset=utf-8")
-        if url.path in ("/modelo", "/prova") and navegador_ok:
-            with open(navegador.MODELO if url.path == "/modelo" else navegador.PROVA, "rb") as f:
+        if navegador_ok and url.path in ("/modelo", "/pesos", "/prova"):
+            with open({"/modelo": navegador.MODELO, "/pesos": navegador.PESOS, "/prova": navegador.PROVA}[url.path], "rb") as f:
                 return self.responder(200, f.read(), "application/octet-stream", [("Cache-Control", "private, max-age=2592000")])
         if url.path == "/historico":
             meus = set(q.get("ids", "").split(","))      # no site aberto, só o que esta pessoa enviou

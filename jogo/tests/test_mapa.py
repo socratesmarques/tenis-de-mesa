@@ -1,8 +1,13 @@
 """Conferir em um toque, o mapa de calor e as situações que mais custam pontos."""
+import gzip
+import re
 from datetime import date, timedelta
 from unittest import mock
 
+from django.contrib.staticfiles import finders
+from django.db import connection
 from django.test import SimpleTestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from jogo import mapa
@@ -107,6 +112,62 @@ class ComMapa(ComPontos):
 
     def resumo(self, **filtros):
         return mapa.montar(self.ana, "D", **filtros)
+
+
+class Rapidez(ComMapa):
+    def test_as_telas_que_so_mostram_a_frase_dizem_o_mesmo_que_o_mapa(self):
+        self.criar(9)
+        self.criar(5, ganhou=True)
+        inteiro = self.resumo()["perdi"]
+        so_a_frase = mapa.so_perdi(self.ana, "D")
+        self.assertEqual(len(inteiro["pontos"]), 9)
+        self.assertEqual(so_a_frase, {**inteiro, "pontos": [{"zona": p["zona"], "lugar": p["lugar"]} for p in inteiro["pontos"]]})
+        self.assertEqual(inteiro["pontos"][0]["clipe"], reverse("clipe_do_ponto", args=[inteiro["pontos"][0]["id"]]))
+        self.assertEqual(inteiro["pontos"][0]["capa"], reverse("capa_do_ponto", args=[inteiro["pontos"][0]["id"]]))
+
+    def test_mais_pontos_nao_fazem_mais_perguntas_ao_banco(self):
+        self.entrar(self.ana)
+        contar = lambda: {nome: self.perguntas(nome) for nome in ("partidas", "mapa", "dados_do_mapa", "evolucao")}
+        self.criar(2)
+        poucos = contar()
+        for n in range(4):
+            self.criar(20, ganhou=n == 3, filme=self.video(self.partida(self.ana), "pronto"))
+        self.assertEqual(contar(), poucos)
+
+    def perguntas(self, nome):
+        self.client.get(reverse(nome))
+        with CaptureQueriesContext(connection) as q:
+            self.assertEqual(self.client.get(reverse(nome)).status_code, 200)
+        return len(q)
+
+    def test_o_mapa_viaja_apertado(self):
+        self.entrar(self.ana)
+        self.criar(40)
+        solto, apertado = (self.client.get(reverse("dados_do_mapa"), headers=h) for h in ({}, {"Accept-Encoding": "gzip"}))
+        self.assertEqual(gzip.decompress(apertado.content), solto.content)
+        self.assertLess(len(apertado.content), len(solto.content) / 5)
+
+
+class TipoDeMapa(ComMapa):
+    def ler(self, nome):
+        with open(finders.find(f"jogo/{nome}"), encoding="utf-8") as f:
+            return f.read()
+
+    def test_a_tela_oferece_os_tipos_que_a_mesa_sabe_desenhar(self):
+        self.entrar(self.ana)
+        self.criar(1)
+        pagina = self.client.get(reverse("mapa")).content.decode()
+        tipos = re.search(r"const TIPOS = {(.*?)}", self.ler("mesao.js"))[1]
+        self.assertEqual(re.findall(r'name="tipo" value="(\w+)"', pagina), re.findall(r"(\w+):", tipos))
+        self.assertEqual(re.findall(r"(\w+):", tipos), ["bolas", "bolinhas", "manchas"])
+        # os dados não sabem do tipo: trocar o desenho não troca nenhuma conta
+        self.assertNotIn("tipo", self.client.get(reverse("dados_do_mapa")).json())
+
+    def test_as_cores_das_manchas_sao_as_da_legenda(self):
+        degraus = re.search(r"const DEGRAUS = \[(.*?)\];", self.ler("mesao.js"))[1]
+        nas_manchas = ["#" + "".join(c) for c in re.findall(r"0x(\w\w), 0x(\w\w), 0x(\w\w)", degraus)]
+        self.assertEqual(nas_manchas, re.findall(r"\.regua i:nth-of-type\(\d\){--d:\d+px;--c:(#\w{6})}", self.ler("estilo.css")))
+        self.assertEqual(len(nas_manchas), 5)
 
 
 class Mapa(ComMapa):

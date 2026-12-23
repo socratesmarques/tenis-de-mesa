@@ -6,6 +6,7 @@ import base64, gzip, hashlib, io, json, os, subprocess, sys, tarfile, threading,
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 MODELO = os.path.join(AQUI, "bola_leve.onnx")
+PESOS = os.path.join(AQUI, "bola_pesos.bin")           # os pesos desse modelo, para o placa.js
 PROVA = os.path.join(AQUI, "bola_navegador.json")      # conta de conferência: entrada conhecida, saída esperada
 ORT = os.path.join(AQUI, "ort")
 # 1.24 e 1.31 erram a conta na placa (testado em AMD RDNA 2); a 1.22 acerta. Ao trocar, confira o resultado.
@@ -88,19 +89,38 @@ def enxugar(m):
     return m
 
 
+def so_os_pesos(m):
+    """Os filtros do modelo enxuto, um atrás do outro, na ordem em que o placa.js lê: os pesos em 16 bits e as somas em 32."""
+    import numpy as np
+    from onnx import numpy_helper
+    guardados, partes = {i.name: numpy_helper.to_array(i) for i in m.graph.initializer}, []
+    for n in m.graph.node:
+        if n.op_type != "Conv" or n.input[1] + "_16" not in guardados:             # os 4 filtros de ampliar são feitos do "_wa"
+            continue
+        w, b = guardados[n.input[1] + "_16"], guardados[n.input[2]]
+        if n.output[0].endswith("_lado"):                                          # o que foi separado em dois volta a ser um
+            w = np.concatenate([guardados[n.output[0].removesuffix("_lado") + "_wa_16"], w], 1)
+        partes += [w.tobytes(), b.astype(np.float32).tobytes()]
+    return b"".join(partes)
+
+
 def converter():
     """O modelo da bola para o navegador, já enxuto, e as respostas certas de uma cena simples, para conferir a placa."""
+    import onnx
     if os.path.isfile(MODELO) and os.path.isfile(PROVA):
+        if not os.path.isfile(PESOS):
+            with open(PESOS + ".part", "wb") as f:
+                f.write(so_os_pesos(onnx.load(MODELO)))
+            os.replace(PESOS + ".part", PESOS)
         return
     import numpy as np
-    import onnx
-    from rastrear import PESOS, baixar_pesos
+    from rastrear import PESOS as TREINADO, baixar_pesos
     import torch
     from tracknet import A, L, N, carregar, exportar
     if not baixar_pesos():
         raise OSError("sem o modelo da bola")
     cheio = MODELO + ".cheio"
-    exportar(PESOS, cheio)
+    exportar(TREINADO, cheio)
     m = enxugar(onnx.load(cheio))
     onnx.checker.check_model(m)
     onnx.save(m, MODELO + ".part")
@@ -113,10 +133,13 @@ def converter():
     for k in range(N):
         x[0, k + 1, :, (xx - 200 - 14 * k) ** 2 + (yy - 150 + 5 * k) ** 2 <= 16] = 1
     with torch.inference_mode():
-        y = carregar(PESOS)(torch.from_numpy(x.reshape(1, -1, A, L)))[0, -1].numpy().ravel()
+        y = carregar(TREINADO)(torch.from_numpy(x.reshape(1, -1, A, L)))[0, -1].numpy().ravel()
     pontos = np.argsort(-y, kind="stable")[:40].tolist() + list(range(0, A * L, 5003))
     with open(PROVA, "w") as f:
         json.dump({"pontos": pontos, "saida": [round(float(y[p]), 4) for p in pontos]}, f)
+    if os.path.isfile(PESOS):                          # de um modelo anterior
+        os.remove(PESOS)
+    converter()
 
 
 def preparar():

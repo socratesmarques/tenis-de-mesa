@@ -9,7 +9,7 @@ import threading
 import time
 
 from django.conf import settings
-from django.db import close_old_connections
+from django.db import close_old_connections, connection
 from django.utils import timezone
 
 import navegador
@@ -66,8 +66,8 @@ def rodar(video, cmd):
         while not acabou.wait(1.5):
             if Video.objects.filter(pk=video.pk).values_list("parar", flat=True).first() is not False:
                 encerrar(p)
-                return
-        close_old_connections()
+                break
+        connection.close()
 
     threading.Thread(target=vigiar, daemon=True).start()
     linhas, etapas, gravado = [], [], 0.0
@@ -118,8 +118,6 @@ def analisar(video):
         campos.update(situacao="cancelado", parar=False)
     elif codigo in (0, 4):
         campos["mesa_nova"] = False
-    if campos["situacao"] == "bola" and (video.bola_aqui or video.tem("bola.json")):       # chegou bem na hora de sair
-        return por_na_fila(video, medidas=medidas, mesa_nova=False)
     if campos["situacao"] == "pronto":
         campos.update(resumo=json.loads((video.pasta / "resumo.json").read_text(encoding="utf-8")), pronto_em=timezone.now())
         for nome in SOBRAS:
@@ -128,6 +126,10 @@ def analisar(video):
         campos["aviso"] = "A análise parou no meio. Continue de onde parou ou confira se o vídeo abre no seu aparelho."
         print("\n".join(linhas), flush=True)
     Video.objects.filter(pk=video.pk).update(**campos)
+    if campos["situacao"] == "bola":               # a bola pode ter chegado bem na hora de sair: confere depois de gravar
+        video.refresh_from_db()
+        if video.situacao == "bola" and (video.bola_aqui or video.tem("bola.json")):
+            por_na_fila(video)
 
 
 def proximo(situacao):

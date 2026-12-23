@@ -202,6 +202,10 @@ class Fila(Caso, TransactionTestCase):
             Video.objects.update(situacao="fila")
             self.assertEqual(self.analisar(f"import sys; print('=== Uma etapa'); sys.exit({codigo})").situacao, situacao)
 
+    def test_bola_que_chega_na_hora_de_sair_nao_prende_o_video(self):
+        (self.filme.pasta / "bola.json").write_text("{}")
+        self.assertEqual(self.analisar("import sys; sys.exit(4)").situacao, "fila")
+
     def test_pronto_guarda_os_numeros_e_limpa_as_sobras(self):
         for nome in trabalho.SOBRAS:
             (self.filme.pasta / nome).write_bytes(b"x")

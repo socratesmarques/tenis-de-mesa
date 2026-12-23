@@ -2,6 +2,7 @@
 github.com/OrcustD/RacketVision). Pesos: balltrack_best.pth, do repositório
 linfeng302/RacketVision-Models no Hugging Face. Gera bola.json.
 Uso: python tracknet.py clip.mp4"""
+import sem_wmi  # noqa: F401  (primeiro de todos)
 import argparse, json, os, warnings
 import cv2
 import numpy as np

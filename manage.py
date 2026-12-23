@@ -1,4 +1,5 @@
 """Comandos do sistema. Os mais usados: abrir, trabalhador, copia, test."""
+import sem_wmi  # noqa: F401  (primeiro de todos)
 import os
 import sys
 

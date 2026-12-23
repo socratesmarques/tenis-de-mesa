@@ -6,6 +6,7 @@
 
 A bola, a única etapa que pede placa de vídeo, é seguida pelo navegador de quem está usando (bola.js).
 Se ele não conseguir, o processador daqui faz."""
+import sem_wmi  # noqa: F401  (primeiro de todos)
 import argparse, json, os, queue, re, secrets, shutil, signal, socket, subprocess, sys, threading, time, uuid, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse

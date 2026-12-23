@@ -2,6 +2,7 @@
 antes da análise longa. Gera olhar.json, olhar_mesa.jpg (sem jogadores) e olhar_jogo.jpg.
 
     python olhar.py jogo.mp4        (sai com o código 1 se não conseguir ler o vídeo)"""
+import sem_wmi  # noqa: F401  (primeiro de todos)
 import json, os, sys
 import cv2
 import numpy as np

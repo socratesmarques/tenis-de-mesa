@@ -109,7 +109,7 @@ function pintarBolas(c, L, A, bolas, raio, cor = "#f6f4f1") {
     c.arc(x * L, y * A, raio, 0, 7);
     c.lineWidth = raio * .42;
     c.strokeStyle = "#f6f4f1";
-    c.fillStyle = b.conferido ? cor : "#111b34";
+    c.fillStyle = b.conferido ? cor : "#26386e";
     c.fill();
     c.stroke();
   }

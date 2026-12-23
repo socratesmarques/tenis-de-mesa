@@ -3,7 +3,7 @@
 {% block conteudo %}
 <div class="cabeca"><div class="pessoa">{% include "jogo/rosto.html" with a=adversario tamanho="grande" %}
   <div><h1>{{ adversario }}</h1><p>{% if adversario.mao_atual %}{{ adversario.mao_atual }}{% if adversario.estilo_atual %}, {{ adversario.estilo_atual|lower }}{% endif %}{% else %}Você ainda não disse a mão nem o estilo{% endif %}</p></div></div>
-  <a class="botao" href="{% url 'nova_partida' %}?contra={{ adversario.nome|urlencode }}">Nova partida</a></div>
+  <a class="botao fraco" href="{% url 'nova_partida' %}?contra={{ adversario.nome|urlencode }}">Nova partida</a></div>
 {# sem o programa das abas, as partes aparecem uma embaixo da outra #}
 <div data-abas{% if form.errors %} data-abrir="dados"{% endif %}>
 <section id="resumo" data-aba="Resumo">

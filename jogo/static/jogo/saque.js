@@ -25,7 +25,7 @@ function pintar() {
     } else {
       c.arc(x * L, y * A, p.ganhou ? raio : raio * .35, 0, 7);
       c.fillStyle = p.ganhou ? "#ffb000" : "#b4bccf"; c.fill();
-      if (p.ganhou) { c.strokeStyle = "#111b34"; c.lineWidth = raio * .2; c.stroke(); }
+      if (p.ganhou) { c.strokeStyle = "#26386e"; c.lineWidth = raio * .2; c.stroke(); }
     }
   }
   c.globalAlpha = 1;

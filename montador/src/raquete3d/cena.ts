@@ -34,7 +34,7 @@ function textura(c: HTMLCanvasElement, u: number, v: number) {
 }
 function letreiro(texto: string, claro: boolean): THREE.Mesh {
   const c = document.createElement("canvas"), g = c.getContext("2d")!; c.width = 768; c.height = 96;
-  g.font = "600 58px 'Barlow Condensed', sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = claro ? "rgba(255,255,255,.82)" : "rgba(20,20,20,.72)"; g.fillText(texto, 384, 50, 740);
+  g.font = "600 50px 'Segoe UI Variable Display', system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = claro ? "rgba(255,255,255,.82)" : "rgba(20,20,20,.72)"; g.fillText(texto, 384, 50, 740);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return new THREE.Mesh(new THREE.PlaneGeometry(76, 9.5), new THREE.MeshBasicMaterial({map: t, transparent: true, depthWrite: false}));
 }

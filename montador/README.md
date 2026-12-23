@@ -85,7 +85,7 @@ fica abaixo de 0,3 ponto. No Refinar, em quase empate, ganha a que troca menos p
 
 ## Decisões tomadas no caminho
 
-- Fica numa pasta própria do projeto do AI Table Tennis, com as cores dele, e funciona dos dois jeitos: sozinho, no arquivo de dois cliques, ou dentro do site, em Raquete.
+- Fica numa pasta própria do projeto do AI Table Tennis, com o desenho dele, e funciona dos dois jeitos: sozinho, no arquivo de dois cliques, ou dentro do site, em Raquete.
 - Dentro do site ele roda numa "sombra" da página (shadow DOM): o estilo de um não mexe no do outro. A raquete fica na conta e só muda quando a pessoa manda guardar; o que se testa na bancada não conta.
 - O programa pronto é um arquivo só, porque "sem servidor" tem de valer também para quem não programa.
 - Dourado é sempre o forehand e branco é o backhand, na raquete, no radar e nas barras.
@@ -102,4 +102,4 @@ fica abaixo de 0,3 ponto. No Refinar, em quase empate, ganha a que troca menos p
 - DHS, Joola e Victas ficaram de fora: não deu para ler as especificações nos sites delas. As Hurricane são as versões vendidas pela Nittaku.
 - Preços envelhecem. Para atualizar, edite `src/dados` e rode `npm run pronto`.
 
-Fonte das letras: Barlow Condensed, licença OFL (`src/fontes/OFL.txt`). Nomes e marcas são dos seus donos; não há ligação com nenhum fabricante.
+As letras são as do próprio aparelho. Nomes e marcas são dos seus donos; não há ligação com nenhum fabricante.

@@ -97,7 +97,7 @@ class Pagina(ComRaquete):
         self.assertEqual(self.client.get(reverse("raquete")).context["dados"], {"guardada": None, "estilo": "defesa", "nivel": "avancado", "caneta": True})
 
     def test_a_entrada_esta_no_menu_e_no_perfil(self):
-        self.assertContains(self.client.get(reverse("partidas")), f'class="so-no-computador" href="{reverse("raquete")}"')
+        self.assertContains(self.client.get(reverse("partidas")), f'<a href="{reverse("raquete")}">Raquete</a>', count=2)      # na barra do computador e na gaveta do celular
         self.assertContains(self.client.get(reverse("perfil")), "Montar a minha raquete")
 
     def test_o_programa_vem_do_proprio_site_e_e_do_catalogo_de_agora(self):

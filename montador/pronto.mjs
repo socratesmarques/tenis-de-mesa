@@ -6,14 +6,12 @@ import {resolve} from "node:path";
 import react from "@vitejs/plugin-react";
 import {build} from "vite";
 
-const aqui = p => resolve(import.meta.dirname, p), MENU = 236;          // a largura do menu do site no computador
-/** O estilo para dentro do site: as letras já vêm da página, e as larguras descontam o menu ao lado, que só existe a partir de 960 px. */
+const aqui = p => resolve(import.meta.dirname, p);
+/** O estilo para dentro do site: lá o montador fica numa "sombra" da página, sem <html> nem <body> próprios. */
 const estiloDoSite = {
   name: "estilo-do-site", enforce: "pre",
   transform(css, id) {
-    if (!id.includes("estilo.css")) return;
-    return css.replace(/@font-face\{[^}]*\}\s*/g, "").replace(":root{", ":host{").replace("\nbody{", "\n.app{")
-      .replace(/@media \((max|min)-width:(\d+)px\)/g, (tudo, qual, n) => qual === "min" ? `@media (min-width:${+n + MENU}px)` : +n < 960 - MENU ? tudo : `@media (max-width:${Math.min(+n, 959)}px),(min-width:960px) and (max-width:${+n + MENU}px)`);
+    if (id.includes("estilo.css")) return css.replace(":root{", ":host{").replace("\nbody{", "\n.app{");
   },
 };
 await build({configFile: aqui("vite.config.ts"), root: aqui("."), logLevel: "warn"});

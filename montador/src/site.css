@@ -1,6 +1,4 @@
-/* só o que muda dentro do site: a barra fica com as abas, porque o nome e o menu são os do site */
-:host{display:block}.app{background:none}
-.barra{background:var(--papel);--tinta:var(--marinho);--suave:#565d70;border-bottom:1px solid var(--fio);--fio:#ddd8cf}.barra .dentro{min-height:60px;padding-block:8px}.barra nav a:hover{color:var(--marinho);background:var(--areia)}.barra nav [aria-current],.barra nav [aria-current]:hover{background:var(--marinho);color:var(--papel)}
-.da-conta{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-top:18px}.da-conta p{font-size:16px}
-@media (max-width:719px){.barra .dentro{padding:6px 10px}.barra nav{margin:0}}
-@media (max-width:959px){.bandeja{bottom:calc(78px + env(safe-area-inset-bottom))}}
+/* só o que muda dentro do site: a barra preta fica por cima da das abas, e o fundo é o da página */
+:host{display:block;--topo:96px}.app{background:none}
+.da-conta{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-top:20px}.da-conta p{font-size:14px;line-height:1.43;letter-spacing:-.224px}
+@media (max-width:833px){:host{--topo:52px}}

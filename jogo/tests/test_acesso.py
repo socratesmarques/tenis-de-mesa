@@ -129,11 +129,21 @@ class Acesso(Caso):
 
     def test_arquivos_e_caminhos_estranhos(self):
         self.entrar(self.ana)
-        for nome in ("original.mp4", "olhar.json", "..", "bola.json"):
+        for nome in ("original.mp4", "olhar.json", "..", "bola.json", "momento-0", "momento-100", "momento-", "momento-1.jpg", "momento_0.jpg"):
             self.assertEqual(self.client.get(f"/videos/{self.filme.pk}/arquivo/{nome}/").status_code, 404)
         for rota in ("../dados/chave.txt", "chave", "bola_info?id=../..", "bola_info?id=1"):
             self.assertEqual(self.client.get("/analise/" + rota).status_code, 404, rota)
         self.assertEqual(self.client.get("/analise/ort/segredo.txt").status_code, 404)
+
+    def test_momento_do_video_so_para_o_dono(self):
+        (self.filme.pasta / "momento_0.jpg").write_bytes(b"foto")
+        url = reverse("arquivo_video", args=[self.filme.pk, "momento-0"])
+        self.entrar(self.ana)
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.entrar(self.beto)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.client.logout()
+        self.assertEqual(self.client.get(url).status_code, 302)
 
     def test_cabecalhos_de_seguranca_e_cache(self):
         self.entrar(self.ana)

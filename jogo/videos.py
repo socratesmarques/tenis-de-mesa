@@ -2,6 +2,7 @@
 import json
 import math
 import os
+import re
 import shutil
 from datetime import timedelta
 
@@ -10,6 +11,7 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Q
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from app import EXTENSOES
@@ -112,9 +114,11 @@ def tela(request, pk):
         if video.cantos:
             olhar["cantos"] = video.cantos
         olhar["meu_lado"] = video.meu_lado
+        olhar["momentos"] = [{"t": t, "url": reverse("arquivo_video", args=[pk, f"momento-{n}"])} for n, t in enumerate(olhar.get("momentos", []))]
     lista = listar(video) if video.situacao == "pronto" and not olhar else []
     jogados = video.partida.sets.count()
     return render(request, "jogo/conferir_mesa.html" if olhar else "jogo/video.html", {
+        "total_de_momentos": len(olhar.get("momentos", [])) + olhar.get("de_fora", 0), "jogo_em": "{}:{:02}".format(*divmod(int(olhar.get("jogo_em", 0)), 60)),
         "video": video, "partida": video.partida, "olhar": olhar, "jogados": jogados, "pontos": lista, "por_set": por_set(video, lista),
         "faltam": sum(p["vale"] and not p["conferido"] for p in lista), "antiga": not video.tem("pontos.json"), "inteiro": video.tem("fonte.mp4") and video.tem("clip.mp4"),
         "sai_em": video.criado + timedelta(days=settings.DIAS_DO_ORIGINAL) if lista and not video.original_apagado else None,
@@ -225,8 +229,12 @@ def apagar(request, pk):
 @login_required
 def arquivo(request, pk, nome):
     video = meu_video(request, pk)
-    if nome not in TIPOS:
+    momento = re.fullmatch(r"momento-(\d{1,2})", nome, re.ASCII)
+    if momento:
+        guardado, tipo = f"momento_{int(momento[1])}.jpg", "image/jpeg"
+    elif nome in TIPOS:
+        guardado, tipo = TIPOS[nome]
+    else:
         raise Http404
-    guardado, tipo = TIPOS[nome]
     baixar = {"pronto": "raio-x-do-rali.mp4", "planilha": "estatisticas.csv"}.get(nome) if "baixar" in request.GET else None
     return arquivos.enviar(request, video.pasta / guardado, tipo, baixar)

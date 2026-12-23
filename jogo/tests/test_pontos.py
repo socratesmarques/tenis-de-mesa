@@ -122,7 +122,7 @@ class SetsELados(ComPontos):
 class PrazoDoOriginal(ComPontos):
     def test_so_apaga_vencido_e_com_todos_os_recortes(self):
         a, b = self.analisar([achado(0), achado(1)])
-        for nome in ("clip.mp4", "fonte.mp4"):
+        for nome in ("clip.mp4", "fonte.mp4", "momento_0.jpg", "momento_12.jpg"):
             (self.filme.pasta / nome).write_bytes(b"x")
         a.clipe.write_bytes(b"x")
         b.clipe.write_bytes(b"x")
@@ -136,6 +136,7 @@ class PrazoDoOriginal(ComPontos):
         recortes.apagar_originais()
         self.assertFalse(self.filme.original.exists())
         self.assertFalse((self.filme.pasta / "clip.mp4").exists())
+        self.assertEqual(list(self.filme.pasta.glob("momento_*.jpg")), [])
         self.assertTrue((self.filme.pasta / "vertical.mp4").exists() and a.clipe.exists())
         self.assertIsNotNone(Video.objects.get(pk=self.filme.pk).original_apagado)
         self.assertEqual(self.filme.pontos.count(), 2)

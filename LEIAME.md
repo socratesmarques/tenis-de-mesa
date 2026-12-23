@@ -11,7 +11,8 @@ mais custam pontos e o vídeo de cada um deles.
 4. **Nova partida**: adversário, data e, se quiser, local e placar. Já vale para o histórico, a evolução e o confronto direto.
 5. Na partida, solte o vídeo na mesa. Se a internet cair ou a página fechar, escolha o mesmo arquivo de novo: o envio
    continua de onde parou.
-6. Em menos de um minuto o programa mostra onde achou a mesa. Arraste os cantos se precisar, confira se a linha laranja
+6. Em cerca de um minuto o programa mostra onde achou a mesa, mesmo que ela não apareça no começo do vídeo. Dê o play para
+   passar por vários momentos do jogo com as linhas por cima. Arraste os cantos se precisar, confira se a linha laranja
    está embaixo da rede, toque em quem é você e diga quais sets o vídeo mostra.
 7. A análise anda sozinha, menos a parte da bola, que usa a placa de vídeo de quem está com a página aberta. Se fechar,
    abra de novo: ela continua de onde parou.
@@ -92,6 +93,8 @@ ponto. Ela guarda tudo em `saida/` e não conversa com as contas.
 - `manage.py abrir` prepara o banco e abre dois processos: o site e o trabalhador (`manage.py trabalhador`), que analisa
   um vídeo por vez. Se o computador desligar no meio, a análise continua de onde parou.
 - `raiox/` tem a configuração e `jogo/` tem as telas, os modelos e os testes. A análise continua nos arquivos da raiz.
+- `olhar.py` é a primeira olhada: separa 24 momentos do vídeo inteiro, fica com os da câmera principal, acha a mesa e os
+  jogadores. Só mostra a mesa como achada se houver linha branca nos 4 lados e a forma for a de uma mesa; senão, pergunta.
 - `trajeto.py` descobre a câmera em metros pelos 4 cantos da mesa e escolhe a bola da mesa certa. `pontos.py` acha os
   quiques, separa os pontos e diz quem sacou e quem perdeu. `jogo/contagem.py` transforma isso nos pontos da partida, com
   set e lado; `jogo/mapa.py` faz as contas do mapa.
@@ -102,6 +105,7 @@ ponto. Ela guarda tudo em `saida/` e não conversa com as contas.
 ### Testes
     python manage.py test jogo          (regras, contas e acesso: segundos)
     python teste_mesa.py                (câmera e rede)
+    python teste_olhar.py               (acha a mesa num vídeo que começa sem ela)
     python teste_placar.py
     python teste_pontos.py              (bola, golpes, quiques e pontos: 2 amostras reais e partidas simuladas)
     python teste_sistema.py             (ponta a ponta no sistema novo, com dados temporários)

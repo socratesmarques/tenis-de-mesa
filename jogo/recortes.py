@@ -73,5 +73,5 @@ def apagar_originais():
         if not pontos or not all(p.clipe.is_file() for p in pontos):
             continue
         if Video.objects.filter(pk=video.pk, situacao="pronto").update(original_apagado=timezone.now()):
-            for caminho in (video.original, video.pasta / "clip.mp4", video.pasta / "fonte.mp4"):
+            for caminho in (video.original, video.pasta / "clip.mp4", video.pasta / "fonte.mp4", *video.pasta.glob("momento_*.jpg")):
                 caminho.unlink(missing_ok=True)

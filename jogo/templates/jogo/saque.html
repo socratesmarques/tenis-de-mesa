@@ -35,4 +35,4 @@
 <script id="calor" type="application/json">{"lugares": [], "zona": null}</script>
 {% endif %}
 {% endblock %}
-{% block programas %}<script src="{% static 'jogo/mesao.js' %}" defer></script>{% if dados.todos or filtros.partida or filtros.contra or filtros.dias or filtros.do_set or filtros.conferidos %}<script src="{% static 'jogo/rever.js' %}" defer></script><script src="{% static 'jogo/saque.js' %}" defer></script>{% endif %}{% endblock %}
+{% block programas %}<script src="{% static 'jogo/mesao.js' %}" defer></script>{% if dados.todos or filtros.partida or filtros.contra or filtros.dias or filtros.do_set or filtros.conferidos %}<script src="{% static 'jogo/rever.js' %}" defer></script><script src="{% static 'jogo/filtros.js' %}" defer></script><script src="{% static 'jogo/saque.js' %}" defer></script>{% endif %}{% endblock %}

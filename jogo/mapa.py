@@ -3,7 +3,7 @@ nos perdidos, na minha metade da mesa; nos ganhos, na metade do adversário."""
 from collections import Counter
 from datetime import timedelta
 from functools import lru_cache
-from math import comb, exp, lgamma, log
+from math import exp, lgamma, log
 
 from django.db.models import Prefetch
 from django.urls import reverse
@@ -40,6 +40,19 @@ def com_placar(pontos):
         lista.append((p, meus, dele))
         meus, dele = meus + (p.ganhou is True), dele + (p.ganhou is False)
     return lista
+
+
+def golpes(p):
+    """Quantas vezes a bola foi batida depois do saque."""
+    return len(p.golpes) - (p.saca is not None)
+
+
+def por_video(pontos):
+    """Os mesmos pontos, uma lista para cada vídeo."""
+    videos = {}
+    for p in pontos:
+        videos.setdefault(p.video_id, []).append(p)
+    return list(videos.values())
 
 
 def zona(lugar):
@@ -174,7 +187,7 @@ def cartao(p):
     """O que aparece na lista de vídeos."""
     nome = p.video.partida.adversario.nome_atual
     return {"id": p.pk, "clipe": do_ponto("clipe_do_ponto", p.pk), "capa": do_ponto("capa_do_ponto", p.pk), "nome": nome, "frase": frase(p, nome),
-            "conferido": p.conferido, "certeza": certeza(p), "set": p.do_set, "golpes": len(p.golpes) - (p.saca is not None), "conferir": endereco("conferir_pontos", p.video_id) + f"?ponto={p.pk}",
+            "conferido": p.conferido, "certeza": certeza(p), "set": p.do_set, "golpes": golpes(p), "conferir": endereco("conferir_pontos", p.video_id) + f"?ponto={p.pk}",
             "data": f"{p.video.partida.data:%d/%m/%Y}"}
 
 
@@ -211,8 +224,16 @@ def montar(conta, mao, **filtros):
 def trocou_por_acaso(a, de, b, em):
     """A chance de ver uma diferença destas (a em `de` antes, b em `em` agora) sem nada ter mudado. Teste exato de Fisher."""
     juntos = a + b
-    chance = {x: comb(de, x) * comb(em, juntos - x) / comb(de + em, juntos) for x in range(max(0, juntos - em), min(de, juntos) + 1)}
-    return min(1.0, sum(c for c in chance.values() if c <= chance[a] * (1 + 1e-9)))
+    menor, maior = max(0, juntos - em), min(de, juntos)
+    meio = min(maior, max(menor, (de + 1) * (juntos + 1) // (de + em + 2)))              # o resultado mais comum: daí para os lados a chance só cai
+    # cada chance sai da vizinha. As combinações em si, com milhares de pontos, são números de centenas de algarismos
+    chance = {meio: 1.0}
+    for x in range(meio, maior):
+        chance[x + 1] = chance[x] * (de - x) * (juntos - x) / ((x + 1) * (em - juntos + x + 1))
+    for x in range(meio, menor, -1):
+        chance[x - 1] = chance[x] * x * (em - juntos + x) / ((de - x + 1) * (juntos - x + 1))
+    total = min(1.0, sum(c for c in chance.values() if c <= chance[a] * (1 + 1e-9)) / sum(chance.values()))
+    return float(f"{total:.12g}")                          # quem compara duas chances precisa que as iguais saiam iguais, sem a sobra do arredondamento
 
 
 def antes_e_agora(conta, mao):

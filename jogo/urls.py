@@ -42,6 +42,7 @@ urlpatterns = [
     path("mapa/", telas_pontos.ver_mapa, name="mapa"),
     path("mapa/dados/", telas_pontos.dados_do_mapa, name="dados_do_mapa"),
     path("saque/", telas_pontos.ver_saque, name="saque"),
+    path("momentos/", telas_pontos.ver_momentos, name="momentos"),
     # o que o bola.js pede: os caminhos são os mesmos do app.py
     path("analise/bola.js", analise.programa, {"nome": "bola.js"}, name="bola_js"),
     path("analise/placa.js", analise.programa, {"nome": "placa.js"}, name="placa_js"),

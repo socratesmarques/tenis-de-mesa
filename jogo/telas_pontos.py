@@ -9,7 +9,7 @@ from django.urls import reverse
 from django.views.decorators.gzip import gzip_page
 from django.views.decorators.http import require_POST
 
-from . import arquivos, mapa, saque
+from . import arquivos, mapa, momentos, saque
 from .contagem import recontar
 from .models import Adversario, Partida, Ponto
 from .recortes import comeco, recortar
@@ -175,3 +175,10 @@ def dados_do_mapa(request):
 def ver_saque(request):
     f = filtros(request)
     return render(request, "jogo/saque.html", {"dados": saque.raio_x(request.user, **f), **para_filtrar(request, f)})
+
+
+@gzip_page
+@login_required
+def ver_momentos(request):
+    f = filtros(request)
+    return render(request, "jogo/momentos.html", {"dados": momentos.quando(request.user, **f), "filtrando": any(f.values()), **para_filtrar(request, f)})

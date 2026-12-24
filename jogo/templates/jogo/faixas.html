@@ -1,0 +1,2 @@
+{# uma linha por momento do jogo: quantos pontos ganhei ali. Tocar abre os vídeos (momentos.js) #}
+<ol class="saques">{% for l in linhas %}<li><button type="button" data-grupo="{{ grupo }}" data-qual="{{ l.codigo }}"{% if l.destaque %} class="{{ l.destaque }}"{% endif %}{% if not l.n %} disabled{% endif %}><b>{{ l.nome }}</b><em>{% if l.n %}{{ l.ganhos }} de {{ l.n }}, {{ l.pct }}%{% else %}nenhum{% endif %}</em><meter min="0" max="100" value="{{ l.pct }}">{{ l.pct }}%</meter><small>{{ l.o_que }}</small></button></li>{% endfor %}</ol>

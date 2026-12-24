@@ -1,4 +1,5 @@
-{# o mapa tem duas telas: onde os pontos acabam e onde os saques caem. O adversário ou a partida escolhida vai junto #}
-<nav class="abas par" aria-label="Qual mapa">
+{# o mapa tem três telas: onde os pontos acabam, onde os saques caem e em que momento se ganha. O adversário ou a partida escolhida vai junto #}
+<nav class="abas" aria-label="Qual mapa">
   <a href="{% url 'mapa' %}{% if partida %}?partida={{ partida.pk }}{% elif contra %}?contra={{ contra.pk }}{% endif %}"{% if aqui == 'mapa' %} aria-current="page"{% endif %}>Pontos</a>
-  <a href="{% url 'saque' %}{% if partida %}?partida={{ partida.pk }}{% elif contra %}?contra={{ contra.pk }}{% endif %}"{% if aqui == 'saque' %} aria-current="page"{% endif %}>Saque</a></nav>
+  <a href="{% url 'saque' %}{% if partida %}?partida={{ partida.pk }}{% elif contra %}?contra={{ contra.pk }}{% endif %}"{% if aqui == 'saque' %} aria-current="page"{% endif %}>Saque</a>
+  <a href="{% url 'momentos' %}{% if partida %}?partida={{ partida.pk }}{% elif contra %}?contra={{ contra.pk }}{% endif %}"{% if aqui == 'momentos' %} aria-current="page"{% endif %}>Momentos</a></nav>

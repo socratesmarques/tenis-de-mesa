@@ -16,6 +16,7 @@ import cv2
 import numpy as np
 
 import estabilizar
+import rastrear
 import video
 from apoio_teste import VERDADE, video as video_artificial
 from estabilizar import FIRME, Tripe, adiantar, em_paralelo
@@ -113,6 +114,38 @@ class Alinhamento(NaPasta):
             canto = np.s_[40:200, 700:1200]                                                  # longe das bordas e de quem se mexe
             muda = lambda v: np.mean([np.abs(v[n][canto].astype(int) - v[30][canto]).mean() for n in range(0, 60, 7) if n != 30])
             self.assertLess(muda(quadros), 0.45 * muda(antes), nome)
+
+
+    def test_camera_de_tv_que_da_zoom_e_troca_por_um_close(self):
+        parado = cv2.resize(ginasio(), (1280, 720), interpolation=cv2.INTER_AREA)
+        cena, cantos = estabilizar.Cena(parado), np.float64([[0, 0, 1], [1280, 0, 1], [1280, 720, 1], [0, 720, 1]]).T
+        for zoom, dx in ((1.0, 0), (1.03, 12), (1.06, 20), (1.1, 30), (0.95, -14)):            # cada quadro parte da matriz do anterior ou acha a sua do zero
+            M = np.float64([[zoom, 0, dx + 640 * (1 - zoom)], [0, zoom, 360 * (1 - zoom)], [0, 0, 1]])
+            H = cena.alinhar(cv2.warpPerspective(parado, M, (1280, 720), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE))
+            self.assertIsNotNone(H, zoom)
+            volta = H @ M @ cantos
+            self.assertLess(np.linalg.norm((volta / volta[2] - cantos)[:2], axis=0).max(), 1.0, zoom)
+        close = np.full_like(parado, (40, 60, 200))
+        cv2.circle(close, (640, 360), 250, (180, 200, 230), -1)
+        self.assertIsNone(cena.alinhar(close))
+
+    def test_o_clipe_gravado_tem_as_cores_do_original(self):
+        parado = cv2.resize(ginasio(), (1280, 720), interpolation=cv2.INTER_AREA)
+        g = estabilizar.Gravador("cor.mp4", 30, 1280, 720)
+        for _ in range(12):
+            g.write(estabilizar.levar_yuv(parado, FIRME))
+        g.release()
+        saiu = [q for _, q in estabilizar.quadros("cor.mp4")]
+        self.assertEqual(len(saiu), 12)
+        self.assertLess(np.abs((saiu[5].astype(int) - parado).mean((0, 1))).max(), 2.5)       # com a etiqueta de cor errada, a diferença passa de 4
+
+    def test_so_grava_de_novo_o_video_que_precisa(self):
+        serve = "  Stream #0:0(und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(tv, bt709, progressive), 1920x1080 [SAR 1:1 DAR 16:9], 3077 kb/s, 50 fps, 50 tbr, 12800 tbn (default)"
+        self.assertTrue(rastrear.ja_serve(serve))
+        for de, para in (("h264", "hevc"), ("yuv420p(", "yuv420p10le("), ("1920x1080", "3840x2160"), ("50 fps, 50 tbr", "29.97 fps, 30 tbr"), ("50 fps, 50 tbr", "120 fps, 120 tbr"),
+                         ("progressive", "top first"), ("SAR 1:1", "SAR 4:3"), ("(default)", "(default)\n      displaymatrix: rotation of -90.00 degrees")):
+            self.assertFalse(rastrear.ja_serve(serve.replace(de, para)), para)
+        self.assertFalse(rastrear.ja_serve(""))
 
 
 class Montagem(NaPasta):

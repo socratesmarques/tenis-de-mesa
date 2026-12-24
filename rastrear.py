@@ -5,7 +5,7 @@
 Opcionais: --nome1 --nome2 (1 = perto da câmera ou esquerda), placar (--pontos 10-9
 --sets 1-1), --saca 1|2, --vencedor 1|2, --mesa "x,y x,y x,y x,y" (4 cantos).
 Tudo fica em saida/<nome do vídeo>/. Códigos de saída: 3, não achei a mesa; 4, falta a bola."""
-import argparse, hashlib, json, os, shutil, subprocess, sys, urllib.request
+import argparse, hashlib, json, os, re, shutil, subprocess, sys, urllib.request
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 PESOS = os.path.join(AQUI, "balltrack_best.pth")
@@ -32,12 +32,31 @@ def ffmpeg():
         return shutil.which("ffmpeg")
 
 
+def ja_serve(info):
+    """O que o ffmpeg diz do arquivo: já é o H.264 que as outras etapas pedem? Na menor dúvida (celular virado, quadros de duração variada,
+    cor de 10 bits, imagem entrelaçada) a resposta é não, e ele é gravado de novo."""
+    imagens = [l for l in info.splitlines() if re.search(r"Stream #.*: Video:", l)]
+    if len(imagens) != 1 or "rotation of" in info or "displaymatrix" in info:
+        return False
+    l = imagens[0]
+    tam, fps, base = re.search(r", (\d+)x(\d+)", l), re.search(r", ([\d.]+) fps", l), re.search(r", ([\d.]+) tbr", l)
+    if not (tam and fps and base) or "Video: h264" not in l or not re.search(r"yuv420p[(,]", l) or re.search(r"top first|bottom first|top coded|bottom coded", l):
+        return False
+    larg, alt = map(int, tam.groups())
+    quadrado = "SAR" not in l or "SAR 1:1" in l
+    return quadrado and max(larg, alt) <= 1920 and larg % 2 == alt % 2 == 0 and 10 <= float(fps[1]) <= 60 and fps[1] == base[1]
+
+
 def normalizar(video, saida):
-    """Qualquer formato vira H.264 de no máximo 1920 px e 60 fps, já na posição certa."""
+    """Qualquer formato vira H.264 de no máximo 1920 px e 60 fps, já na posição certa. O que já é assim só troca de embalagem, em segundos.
+    Devolve quantos por cento de "Preparando o vídeo" isso representou."""
     exe = ffmpeg()
+    if exe and ja_serve(subprocess.run([exe, "-hide_banner", "-i", video], capture_output=True, encoding="utf-8", errors="replace").stderr) and subprocess.run(
+            [exe, "-v", "error", "-y", "-i", video, "-map", "0:v:0", "-c", "copy", saida]).returncode == 0 and inteiro(video, saida):
+        return 0
     if not exe:
         shutil.copy(video, saida)
-        return
+        return 0
     filtro = "scale='if(gte(iw,ih),min(1920,iw),-2)':'if(gte(iw,ih),-2,min(1920,ih))',fps='min(60,source_fps)'"
     import cv2
     c = cv2.VideoCapture(video)
@@ -49,6 +68,16 @@ def normalizar(video, saida):
             print(f"progresso {round(500 * min(1, int(linha[12:]) / 1e6 / dura))}/1000", flush=True)
     if p.wait():
         sys.exit("Não consegui ler esse arquivo de vídeo.")
+    return 50
+
+
+def inteiro(video, saida):
+    """A cópia abre e tem os mesmos quadros? Um arquivo cortado no meio é gravado de novo, que é o caminho que o conserta."""
+    import cv2
+    a, b = cv2.VideoCapture(video), cv2.VideoCapture(saida)
+    n = b.get(cv2.CAP_PROP_FRAME_COUNT)
+    b.set(cv2.CAP_PROP_POS_FRAMES, max(0, n * 0.9 // 1))
+    return n > 0 and abs(n - a.get(cv2.CAP_PROP_FRAME_COUNT)) <= 1 and b.read()[0]
 
 
 def juntar_som(pasta, original):
@@ -135,8 +164,8 @@ def main():
 
     if not os.path.isfile(cam("clip.mp4")):
         etapa("Preparando o vídeo")
-        normalizar(video, cam("entrada.mp4"))
-        r = subprocess.run([sys.executable, os.path.join(AQUI, "estabilizar.py"), "entrada.mp4", "parcial.mp4"], cwd=pasta)
+        ja = normalizar(video, cam("entrada.mp4"))
+        r = subprocess.run([sys.executable, os.path.join(AQUI, "estabilizar.py"), "entrada.mp4", "parcial.mp4", str(ja)], cwd=pasta)
         if r.returncode == 0:
             os.replace(cam("parcial.mp4"), cam("clip.mp4"))
             os.replace(cam("parcial.json"), cam("clip.json"))

@@ -94,6 +94,30 @@ def achar(img, momentos):
     return melhor
 
 
+def ponta_dos_jogadores(cantos, pessoas_por_momento):
+    """De que lados da mesa os dois jogam: 0 se for cantos[0]-cantos[1] e o lado oposto, 1 se for a outra dupla, None se não ficar claro.
+    Uma câmera de TV com muito zoom, atrás de um jogador, desenha a mesa igual a um celular perto dela, de lado: pelos 4 cantos não dá para
+    separar as duas. Quem joga fica do lado de fora de uma ponta, com o outro na ponta oposta."""
+    q, votos = np.float64(cantos), [0, 0]
+    centro = q.mean(0)
+
+    def fora(p, i):
+        a, d = q[i], q[(i + 1) % 4] - q[i]
+        lado = lambda x: d[0] * (x[1] - a[1]) - d[1] * (x[0] - a[0])
+        return lado(p) * lado(centro) < 0
+    largo = np.ptp(q[:, 0])
+    for caixas in pessoas_por_momento:
+        # o meio do corpo fica perto da altura da mesa: é ele que diz para que lado dela a pessoa está. Juiz e público ficam longe ou são menores
+        perto = [c for c in caixas if abs((c[0] + c[2]) / 2 - centro[0]) < 1.6 * largo]
+        dois = [((c[0] + c[2]) / 2, (c[1] + c[3]) / 2) for c in sorted(perto, key=lambda c: (c[0] - c[2]) * (c[3] - c[1]))[:2]]
+        if len(dois) < 2:
+            continue
+        opostos = [any(fora(a, i) and fora(b, i + 2) for a, b in (dois, dois[::-1])) for i in (0, 1)]
+        if opostos[0] != opostos[1]:
+            votos[opostos[1]] += 1
+    return None if max(votos) < 3 or max(votos) < 3 * min(votos) else int(votos[1] > votos[0])
+
+
 def main(video):
     todos, fps, duracao = espalhados(video)
     momentos = da_mesma_camera(todos)
@@ -103,8 +127,14 @@ def main(video):
     mesa = montar(cantos, (l, a)) if cantos is not None else None
 
     modelo, melhor = so_caixas(), None
-    for t, q in momentos[:8]:                          # do começo, antes de trocarem de lado, até achar os dois jogadores
-        caixas = pessoas(q, modelo) if mesa else []
+    vistas = [pessoas(q, modelo) for _, q in momentos[:10]] if mesa else []
+    if mesa:
+        p = mesa["pontos"]
+        em_ordem = [p[0], p[3], p[2], p[1]]            # os 2 primeiros são uma ponta
+        if ponta_dos_jogadores(em_ordem, vistas) == 1:
+            mesa = montar(em_ordem[1:] + em_ordem[:1], (l, a), True)
+    for n, (t, q) in enumerate(momentos[:8]):          # do começo, antes de trocarem de lado, até achar os dois jogadores
+        caixas = vistas[n] if mesa else []
         dois = [caixas[k] for k in escolher(caixas, mesa["pontos"], mesa.get("vista") == "fundo").values()] if mesa else []
         if melhor is None or len(dois) > len(melhor[1]):
             melhor = q, dois, t

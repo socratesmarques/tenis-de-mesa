@@ -98,9 +98,23 @@ e isso a conta não separa. Os exercícios são comuns de treino e não foram re
 Em vídeo de verdade só há 2 amostras curtas marcadas à mão, de 1 ponto cada (`exemplos/`): a bola ficou certa em 239 de
 241 e em 119 de 119 quadros, e golpes, quem sacou, quem perdeu e como terminou saíram certos. Repetindo uma
 delas 14 vezes num vídeo só, pelo caminho completo, os 14 pontos saíram com os 18 golpes, quem perdeu e como terminou
-certos; quem sacou, em 8, e nos outros 6 o sistema disse que não viu. **Essas amostras também
-serviram para ajustar o método, então ainda não há taxa de acerto honesta em jogo real.** Ela aparece sozinha conforme
-você confere os pontos: a página do mapa mostra quantos palpites estavam certos.
+certos; quem sacou, em 8, e nos outros 6 o sistema disse que não viu. Essas amostras também
+serviram para ajustar o método, então não valem como taxa de acerto.
+
+**Num jogo de verdade.** Medido em 24/12/2026 nos melhores momentos de TV de Calderano x Robles (Paris 2024), que não foram usados para
+ajustar nada. O placar da transmissão diz quem sacou e quem ganhou:
+
+| Detecção | Acerto |
+|---|---|
+| Achar os pontos | 40 de 44 |
+| Quem perdeu o ponto | 25 de 31 (81%); com certeza alta, 10 de 10 |
+| Quem sacou, quando arrisca | 25 de 33 (76%) |
+
+Refeita do zero, com o vídeo preparado de novo, a análise deu 41 de 44, 24 de 32 (7 de 7 com certeza alta) e 25 de 31: um ou dois pontos para lá ou para cá são
+normais. É um jogo só, de profissionais, com a câmera atrás da mesa: ali o jogador da frente esconde a bola, e com o celular de lado deve ser mais fácil,
+mas isso ainda não foi medido. `python teste_partida.py --lista` mostra ponto por ponto. No seu jogo, a taxa aparece sozinha conforme
+você confere os pontos: a página do mapa mostra quantos palpites estavam certos. Em vídeo de melhores momentos faltam pontos, e por isso o set
+e o placar que o sistema conta saem errados: marque à mão onde cada set começa.
 
 O que ele ainda não vê: saque direto na rede (marque à mão) e a diferença entre "winner" e "não alcançou".
 
@@ -119,6 +133,10 @@ Medido em 23/12/2026 num i5-9400F com uma RX 6600, do envio ao vídeo pronto, pe
 
 As duas primeiras colunas somam etapas medidas uma a uma; a última é uma análise inteira, do começo ao fim. Usa cerca de 0,7 GB
 de memória e 0,5 GB de disco no pico. Numa partida simulada de 15 min a 60 quadros/s, separar os 130 pontos levou 5 min e meio.
+
+Vídeo de TV demora mais para preparar, porque a câmera anda e dá zoom. Num trecho de 90 s a 50 quadros/s, em 1080p, a preparação caiu de 1.017
+para 345 segundos de processador (a soma dos núcleos), com o alinhamento um pouco mais certeiro. Vídeo que já chega em H.264, sem precisar girar nem diminuir,
+não é mais gravado de novo antes de começar. Seguir a bola em metade dos quadros também foi testado, e descartado: achava 35 pontos em vez de 40.
 
 O que manda é o número de quadros: a placa segue 31 por segundo sozinha e 24 enquanto o processador procura os jogadores. Em outra
 placa o número muda. **Estimativa, ainda não medida**, para uma partida de 25 min: perto de 1 h a 24 quadros/s e de 2 h a 2 h 30 a
@@ -181,7 +199,8 @@ ponto. Ela guarda tudo em `saida/` e não conversa com as contas.
 - O mapa de calor tem 3 desenhos da mesma conta: bolas, bolinhas e manchas. Quem escolhe é a pessoa, na tela do mapa; a escolha
   fica guardada no aparelho e vale para todas as mesas do site. Nos vídeos o calor é sempre em bolas.
 - `estabilizar.py` tira o tremor da câmera. Com o celular apoiado, segue uns 190 cantos da imagem e mede o tremor de cada
-  quadro; só compara a imagem inteira se a câmera andou. Se o celular nem tremeu, o vídeo não é gravado de novo.
+  quadro. Se a câmera andou, parte do lugar em que ela estava no quadro anterior e mede o que falta na referência; só procura na imagem inteira quando
+  isso não basta, e closes são descartados logo. Se o celular nem tremeu, o vídeo não é gravado de novo.
 - `bola.js` segue a bola no navegador, com um de dois motores. O `placa.js` faz as contas direto na placa: os filtros 3x3 do
   modelo saem pelo método de Winograd, com 4 vezes menos multiplicações. Se ele não abrir, errar ou parar no meio, entra a
   biblioteca onnxruntime-web, de onde o vídeo estava. **Os dois passam por uma conta de resposta conhecida antes de começar.**
@@ -206,6 +225,7 @@ ponto. Ela guarda tudo em `saida/` e não conversa com as contas.
     python teste_olhar.py               (acha a mesa num vídeo que começa sem ela)
     python teste_placar.py              (saque, placar e o nome que acompanha o jogador)
     python teste_pontos.py              (bola, golpes, quiques e pontos: 2 amostras reais e partidas simuladas)
+    python teste_partida.py             (quanto acerta num jogo de verdade, com o placar da TV como gabarito)
     python teste_velocidade.py          (velocidade da bola, comparada com a verdadeira em partidas simuladas)
     python teste_som.py                 (efeitos e corte do som do jogo)
     python teste_video.py               (alinhamento, arrumação da tela, montagem em pedaços e modelo da bola: mais rápido, com o mesmo resultado)

@@ -1,7 +1,7 @@
 """Fica só com a câmera principal e alinha os quadros (câmera de TV que se mexe).
 Lê o vídeo em passadas, sem guardar quadros na memória. Gera o clipe e um .json ao lado.
 Com o celular apoiado, o caso mais comum, uma passada basta para medir tudo; se ele nem tremeu, nada é gravado de novo."""
-import json, os, shutil, sys, threading
+import json, os, shutil, subprocess, sys, threading
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 import cv2
@@ -75,13 +75,33 @@ class Tripe:
     def cinza(self, q):
         return cv2.cvtColor(cv2.resize(q, (round(self.w * self.k), round(self.h * self.k)), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
 
+    def procurar(self, cinza):
+        """Onde está agora cada canto da referência, e quais deles valem."""
+        agora, vistos, _ = cv2.calcOpticalFlowPyrLK(self.ref, cinza, self.p, None, winSize=(15, 15), maxLevel=1)
+        bons = vistos.ravel() == 1
+        bons[bons] = np.linalg.norm((agora - self.p)[bons, 0], axis=1) < 4          # o que andou muito é gente passando
+        return agora, bons
+
+    def afinar(self, q, H):
+        """Melhora uma matriz aproximada: leva o quadro por ela, numa cópia pequena, e mede nos cantos o que ainda falta. None se não der."""
+        if len(self.p) < 40:
+            return None
+        E = np.diag([self.k, self.k, 1.0])
+        G = E @ H @ np.linalg.inv(E)
+        agora, bons = self.procurar(cv2.warpPerspective(self.cinza(q), G, self.ref.shape[::-1], borderMode=cv2.BORDER_REPLICATE))
+        if bons.sum() < 40:
+            return None
+        F, dentro = cv2.findHomography(agora[bons], self.p[bons], cv2.RANSAC, 0.8)
+        if F is None or dentro.sum() < max(40, 0.4 * len(self.p)):
+            return None
+        M = np.linalg.inv(E) @ F @ G @ E
+        return M / M[2, 2]
+
     def medir(self, q):
         """Matriz que leva o quadro até a referência: FIRME se não tremeu, None se mexeu demais ou se não deu para ter certeza."""
         if len(self.p) < 40:
             return None
-        agora, vistos, _ = cv2.calcOpticalFlowPyrLK(self.ref, self.cinza(q), self.p, None, winSize=(15, 15), maxLevel=1)
-        bons = vistos.ravel() == 1
-        bons[bons] = np.linalg.norm((agora - self.p)[bons, 0], axis=1) < 4          # o que andou muito é gente passando
+        agora, bons = self.procurar(self.cinza(q))
         if bons.sum() < 0.5 * len(self.p):
             return None
         M, dentro = cv2.estimateAffinePartial2D(self.p[bons], agora[bons], method=cv2.RANSAC, ransacReprojThreshold=0.5)
@@ -94,20 +114,33 @@ class Tripe:
         return FIRME if tremor < self.FOLGA else np.linalg.inv(E) @ np.linalg.inv(np.vstack([M, [0, 0, 1]])) @ E
 
 
-def examinar(caminho):
-    """Miniatura de cada quadro, quais não são repetição do anterior (gravação de tela), a matriz do tremor de cada um
-    (None: não deu para medir assim) e o quadro com que foram comparados: o do meio, porque no começo o celular ainda balança."""
+def escolher_referencia(caminho, total):
+    """O quadro com que os outros são comparados: (índice, imagem). É o do meio, porque no começo o celular ainda balança; se ele cair num
+    close ou na torcida, é outro momento, da câmera que aparece mais."""
+    cap, vistos = cv2.VideoCapture(caminho), []
+    for i in [total // 2, *(total * k // 20 for k in (4, 6, 7, 9, 11, 13, 14, 16))]:
+        cap.set(cv2.CAP_PROP_POS_FRAMES, i)
+        ok, q = cap.read()
+        if ok:
+            vistos.append((i, q, pequeno(q)))
+    if not vistos:
+        return None
+    melhor = vistos[mais_tipico(np.array([m for *_, m in vistos]))]
+    return (vistos[0] if parecido(vistos[0][2], melhor[2].astype(np.int16)) >= 0.5 else melhor)[:2]
+
+
+def examinar(caminho, de=50):
+    """Miniatura de cada quadro, quais não são repetição do anterior (gravação de tela), a matriz que leva cada um até a referência
+    (None: é outra câmera ou não deu para medir)."""
     minis, novos, matrizes, ant = [], [], [], None
-    cap = cv2.VideoCapture(caminho)
-    total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-    cap.set(cv2.CAP_PROP_POS_FRAMES, total // 2)
-    ok, ref = cap.read()
-    tripe = Tripe(ref) if ok else None
+    total = int(cv2.VideoCapture(caminho).get(cv2.CAP_PROP_FRAME_COUNT))
+    ref = escolher_referencia(caminho, total)
+    cena = Cena(ref[1]) if ref else None
 
     def olhar(par):
         i, q = par
         h, w = q.shape[:2]
-        return cv2.cvtColor(q[h // 7:h * 7 // 10, w // 4:w * 3 // 4], cv2.COLOR_BGR2GRAY), pequeno(q), tripe.medir(q) if tripe else None
+        return cv2.cvtColor(q[h // 7:h * 7 // 10, w // 4:w * 3 // 4], cv2.COLOR_BGR2GRAY), pequeno(q), cena.alinhar(q) if cena else None
 
     def todos():
         for i, q in quadros(caminho):
@@ -120,8 +153,8 @@ def examinar(caminho):
             ant = meio
         minis.append(mini)
         matrizes.append(M)
-        avanco(50, 75, i, total)
-    return np.array(minis), novos, matrizes, total // 2
+        avanco(de, 75, i, total)
+    return np.array(minis), novos, matrizes
 
 
 def avanco(de, ate, i, total):
@@ -156,15 +189,22 @@ def mais_tipico(minis):
     return max(range(len(minis)), key=lambda i: (np.abs(minis[i] - fundo).max(axis=2) < 30).mean())
 
 
+def parecido(mini, ref):
+    return (np.abs(mini.astype(np.int16) - ref).max(axis=2) < 30).mean()
+
+
 def mesma_cena(mini, ref):
-    return (np.abs(mini.astype(np.int16) - ref).max(axis=2) < 30).mean() >= 0.75
+    return parecido(mini, ref) >= 0.75
 
 
 class Cena:
     """Uma imagem de referência, com que as outras são comparadas e alinhadas."""
+    OUTRA = 0.25          # menos parecido do que isto, sem alinhar, é outra câmera: close, torcida. Na TV medida, os da mesma ficam acima de 0,4
+    POUCOS = 700          # comparar pontos custa o quadrado da quantidade: com estes já dá para chegar perto, e o resto é com o Tripe
+
     def __init__(self, ref):
         self.h, self.w = ref.shape[:2]
-        self.mini, self.tripe = pequeno(ref).astype(np.int16), Tripe(ref)
+        self.mini, self.tripe, self.ultima = pequeno(ref).astype(np.int16), Tripe(ref), None
         reduz = min(1.0, 960 / self.w)
         self.S = np.diag([reduz, reduz, 1.0])
         self.Smini = np.diag([64 / self.w, 36 / self.h, 1.0])
@@ -175,6 +215,8 @@ class Cena:
         self.mascara[int(0.74 * mh):, :int(0.34 * mw)] = 0
         self.mascara[:int(0.14 * mh), int(0.78 * mw):] = 0
         self.k, self.d = self.pontos(ref)
+        melhores = np.argsort([-p.response for p in self.k])[:self.POUCOS]
+        self.k_poucos, self.d_poucos = [self.k[i] for i in melhores], None if self.d is None else self.d[melhores]
 
     def pontos(self, q):
         g = cv2.cvtColor(cv2.resize(q, self.mascara.shape[::-1], interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
@@ -184,25 +226,45 @@ class Cena:
 
     def alinhar(self, q):
         """Matriz que leva o quadro até a referência, ou None se for outra cena."""
+        mini = pequeno(q)
+        if parecido(mini, self.mini) < self.OUTRA:
+            return None
         pouco = self.tripe.medir(q)
-        if pouco is not None and mesma_cena(pequeno(q), self.mini):
+        if pouco is not None and mesma_cena(mini, self.mini):
             return pouco
+        # numa mesma tomada a câmera anda pouco de um quadro ao outro: a matriz de um vizinho já chega perto, e o que falta é medido na referência
+        perto = self.ultima
+        H = None if perto is None else self.tripe.afinar(q, perto)
+        if H is not None and self.serve(mini, H):
+            return self.pronta(H)
         k, d = self.pontos(q)
-        par = self.local.casar.match(d, self.d) if d is not None and self.d is not None else []
-        if len(par) < 40:
+        if d is None or self.d is None:
             return None
-        a = np.float32([k[x.queryIdx].pt for x in par])
-        b = np.float32([self.k[x.trainIdx].pt for x in par])
-        H, dentro = cv2.findHomography(a, b, cv2.RANSAC, 2)
-        if H is None or dentro.sum() < 40:
-            return None
-        H = np.linalg.inv(self.S) @ H @ self.S
-        mini = cv2.warpPerspective(pequeno(q), self.Smini @ H @ np.linalg.inv(self.Smini), (64, 36),
-                                   borderMode=cv2.BORDER_REPLICATE)
-        if not mesma_cena(mini, self.mini):
-            return None
-        cantos = np.float32([[[0, 0], [self.w, 0], [self.w, self.h], [0, self.h]]])
+        melhores = np.argsort([-p.response for p in k])[:self.POUCOS]
+        H = self.casar([k[i] for i in melhores], d[melhores], self.k_poucos, self.d_poucos, 25)
+        H = H if H is None else self.tripe.afinar(q, H)
+        if H is None or not self.serve(mini, H):           # com poucos não deu: compara todos
+            H = self.casar(k, d, self.k, self.d, 40)
+            if H is None or not self.serve(mini, H):
+                return None
+        return self.pronta(H)
+
+    def pronta(self, H):
+        self.ultima, cantos = H, np.float32([[[0, 0], [self.w, 0], [self.w, self.h], [0, self.h]]])
         return H if np.abs(cv2.perspectiveTransform(cantos, H) - cantos).max() > 0.7 else FIRME
+
+    def casar(self, k, d, kr, dr, minimo):
+        """A matriz que leva estes pontos aos da referência, se pelo menos `minimo` deles concordarem."""
+        par = self.local.casar.match(d, dr)
+        if len(par) < minimo:
+            return None
+        a, b = np.float32([k[x.queryIdx].pt for x in par]), np.float32([kr[x.trainIdx].pt for x in par])
+        H, dentro = cv2.findHomography(a, b, cv2.RANSAC, 2)
+        return None if H is None or dentro.sum() < minimo else np.linalg.inv(self.S) @ H @ self.S
+
+    def serve(self, mini, H):
+        """Levado por esta matriz, o quadro fica igual à referência?"""
+        return mesma_cena(cv2.warpPerspective(mini, self.Smini @ H @ np.linalg.inv(self.Smini), (64, 36), borderMode=cv2.BORDER_REPLICATE), self.mini)
 
 
 def levar(q, H):
@@ -220,11 +282,53 @@ def ligar(de, para):
         shutil.copy(de, para)
 
 
-def main(entrada, saida):
+class Gravador:
+    """O clipe alinhado, em H.264. Recebe os quadros já em YUV; a conta é dividida entre os núcleos, e o arquivo abre rápido em qualquer ponto."""
+
+    def __init__(self, saida, fps, w, h):
+        from rastrear import ffmpeg
+        exe = ffmpeg()
+        # a etiqueta diz qual conta de cor o levar_yuv() usou (a do OpenCV, BT.601), e assim todo programa desfaz a mesma. Vai na entrada e na
+        # saída: só na saída, o ffmpeg refaz a cor e a imagem escurece
+        cor = ["-colorspace", "smpte170m", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]
+        self.p = exe and subprocess.Popen([exe, "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", f"{w}x{h}", "-r", f"{fps:.6f}", *cor, "-i", "-",
+                                           "-c:v", "libx264", "-preset", "superfast", "-crf", "16", "-bf", "0", "-g", str(max(10, round(fps))), "-pix_fmt", "yuv420p", *cor, saida], stdin=subprocess.PIPE)
+        self.cv = None if exe else cv2.VideoWriter(saida, cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
+
+    def write(self, yuv):
+        if self.p:
+            self.p.stdin.write(yuv)
+        else:
+            self.cv.write(cv2.cvtColor(yuv, cv2.COLOR_YUV2BGR_I420))
+
+    def release(self):
+        if self.cv:
+            return self.cv.release()
+        self.p.stdin.close()
+        if self.p.wait():
+            sys.exit("O ffmpeg não conseguiu gravar o clipe.")
+
+
+def levar_yuv(q, H):
+    """Como levar(), mas entrega o quadro como o vídeo o guarda: o brilho inteiro e as duas cores com metade do tamanho. É metade da conta."""
+    h, w = q.shape[:2]
+    yuv = cv2.cvtColor(q, cv2.COLOR_BGR2YUV_I420)
+    if H is FIRME:
+        return yuv
+    D, novo = np.diag([0.5, 0.5, 1.0]), np.empty_like(yuv)
+    por = lambda plano, M, como: cv2.warpPerspective(plano, M, plano.shape[::-1], flags=como, borderMode=cv2.BORDER_REPLICATE)
+    novo[:h] = por(yuv[:h], H, cv2.INTER_CUBIC)
+    cores = yuv[h:].reshape(2, h // 2, w // 2)
+    novo[h:] = np.stack([por(c, D @ H @ np.linalg.inv(D), cv2.INTER_LINEAR) for c in cores]).reshape(h // 2, w)
+    return novo
+
+
+def main(entrada, saida, de=50):
+    """`de`: quanto de "Preparando o vídeo" já passou."""
     cv2.setNumThreads(1)                               # quem divide o trabalho entre os núcleos é o em_paralelo
     cap = cv2.VideoCapture(entrada)
     fps = cap.get(cv2.CAP_PROP_FPS) or 30
-    minis, novos, tremor, meio = examinar(entrada)
+    minis, novos, matrizes = examinar(entrada, de)
     if not len(minis):
         sys.exit(f"Não consegui ler {entrada}")
     repetidos = len(novos) <= 0.85 * len(minis)     # só então os quadros repetidos saem
@@ -232,15 +336,12 @@ def main(entrada, saida):
     fps_real = fps * len(usados) / len(minis)
 
     ref_i = usados[mais_tipico(minis[usados])]
-    ref_i = meio if meio < len(minis) and mesma_cena(minis[meio], minis[ref_i]) else ref_i
-    ref_mini = minis[ref_i].astype(np.int16)
-    matrizes = {i: tremor[i] for i in usados if ref_i == meio and tremor[i] is not None and mesma_cena(minis[i], ref_mini)}
-    faltam = set(usados) - set(matrizes)               # outra cena, ou a câmera andou: compara a imagem inteira
+    faltam = matrizes[ref_i] is None                   # a referência era de uma câmera que aparece menos: compara tudo de novo com a principal
     if faltam:
-        cena = Cena(next(quadros(entrada, {ref_i}))[1])
-        for n, (i, m) in enumerate(em_paralelo(lambda x: (x[0], cena.alinhar(x[1])), quadros(entrada, faltam))):
+        cena, matrizes = Cena(next(quadros(entrada, {ref_i}))[1]), [None] * len(minis)
+        for n, (i, m) in enumerate(em_paralelo(lambda x: (x[0], cena.alinhar(x[1])), quadros(entrada, set(usados)))):
             matrizes[i] = m
-            avanco(75, 90, n, len(faltam))
+            avanco(75, 90, n, len(usados))
     trechos = sequencias([matrizes[i] is not None for i in usados], max(10, int(fps_real)))
     if not trechos:
         sys.exit("Não achei um trecho contínuo com a mesma câmera")
@@ -256,12 +357,12 @@ def main(entrada, saida):
             H = FIRME
             for i, q in quadros(entrada, set(escolhidos)):
                 H = matrizes[i] if matrizes[i] is not None else H
+                ao_vivo.mostrar(q)
                 yield q, H
 
-        out = cv2.VideoWriter(saida, cv2.VideoWriter_fourcc(*"mp4v"), fps_real, (int(cap.get(3)), int(cap.get(4))))
-        for n, q in enumerate(em_paralelo(lambda x: levar(*x), com_matriz())):
+        out = Gravador(saida, fps_real, int(cap.get(3)), int(cap.get(4)))
+        for n, q in enumerate(em_paralelo(lambda x: levar_yuv(*x), com_matriz())):
             avanco(90 if faltam else 75, 100, n, len(escolhidos))
-            ao_vivo.mostrar(q)
             out.write(q)
         out.release()
     inteiro = not repetidos and len(trechos) == 1
@@ -276,4 +377,4 @@ def main(entrada, saida):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else "clip.mp4")
+    main(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else "clip.mp4", int(sys.argv[3]) if len(sys.argv) > 3 else 50)

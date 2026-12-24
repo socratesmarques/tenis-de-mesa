@@ -43,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        teste: ["teste_placar.py teste_mesa.py teste_som.py teste_velocidade.py", "teste_pontos.py teste_olhar.py", teste_video.py, teste_sistema.py]
+        teste: ["teste_placar.py teste_mesa.py teste_som.py teste_velocidade.py", "teste_pontos.py teste_olhar.py teste_partida.py", teste_video.py, teste_sistema.py]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

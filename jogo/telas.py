@@ -8,9 +8,10 @@ from django.contrib.auth.decorators import login_required, user_passes_test
 from django.db.models import Count, F, Max, Prefetch
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.gzip import gzip_page
 from django.views.decorators.http import require_POST
 
-from . import arquivos, copia, mapa, raquete, treino, vitrine
+from . import arquivos, copia, mapa, raquete, relatorio, treino, vitrine
 from .formularios import FormAdversario, FormConvite, FormPartida, FormPerfil, FormVinculo
 from .models import Adversario, Conta, Convite, Partida, Ponto, Video, Vinculo
 from .telas_pontos import listar, por_set
@@ -160,6 +161,14 @@ def partida(request, pk):
         "partida": p, "filtro": f"partida={p.pk}", **mais, "limite": settings.LIMITE_VIDEO, "pedaco": settings.PEDACO, "formatos": Video.FORMATOS})
 
 
+@gzip_page
+@login_required
+def ver_relatorio(request, pk):
+    p = get_object_or_404(minhas_partidas(request.user), pk=pk)
+    dados = relatorio.da_partida(request.user, p, request.user.perfil.mao)
+    return render(request, "jogo/relatorio.html", {"partida": p, "dados": dados}) if dados else redirect("partida", pk)
+
+
 @login_required
 def apagar_partida(request, pk):
     p = get_object_or_404(Partida, pk=pk, dono=request.user)
@@ -244,7 +253,7 @@ def adversario(request, pk):
     dito = perdi["manchete"]["titulo"]
     perdi["manchete"]["titulo"] = f"Contra {a}, {dito[0].lower()}{dito[1:]}"
     return render(request, "jogo/adversario.html", {
-        "perdi": perdi, "calor": mapa.miniatura(perdi), "filtro": f"contra={a.pk}",
+        "perdi": perdi, "calor": mapa.miniatura(perdi), "filtro": f"contra={a.pk}", "plano": relatorio.plano(request.user, request.user.perfil.mao, contra=a),
         "adversario": a, "vinculo": getattr(a, "vinculo", None), "form": form, "form_vinculo": FormVinculo(),
         "partidas": lista, "contas": contas_de(lista)})
 

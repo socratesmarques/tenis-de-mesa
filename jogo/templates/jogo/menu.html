@@ -1,5 +1,5 @@
 {# os lugares do site. Aparece duas vezes: na barra do computador e na gaveta do celular #}
-<a href="{% url 'partidas' %}"{% if u == 'partidas' or u == 'partida' or u == 'nova_partida' or u == 'editar_partida' or u == 'video' or u == 'conferir_pontos' %} aria-current="page"{% endif %}>Partidas</a>
+<a href="{% url 'partidas' %}"{% if u == 'partidas' or u == 'partida' or u == 'relatorio' or u == 'nova_partida' or u == 'editar_partida' or u == 'video' or u == 'conferir_pontos' %} aria-current="page"{% endif %}>Partidas</a>
 <a href="{% url 'mapa' %}"{% if u == 'mapa' or u == 'saque' or u == 'momentos' %} aria-current="page"{% endif %}>Mapa</a>
 <a href="{% url 'treino' %}"{% if u == 'treino' %} aria-current="page"{% endif %}>Treino</a>
 <a href="{% url 'evolucao' %}"{% if u == 'evolucao' %} aria-current="page"{% endif %}>Evolução</a>

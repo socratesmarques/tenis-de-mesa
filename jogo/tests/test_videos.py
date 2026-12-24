@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 from django.conf import settings
+from django.db import OperationalError
 from django.test import SimpleTestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -379,6 +380,16 @@ class Fila(Caso, TransactionTestCase):
         v = self.analisar("import time; time.sleep(60)")
         self.assertLess(time.monotonic() - comecou, 20)
         self.assertEqual((v.situacao, v.aviso), ("rodando", ""))                 # quem abre de novo põe na fila (teste de baixo)
+
+    def test_banco_ocupado_nao_tira_o_botao_de_cancelar(self):
+        comecou = time.monotonic()
+        with mock.patch.object(trabalho, "Video") as banco:
+            parar = banco.objects.filter.return_value.values_list.return_value.first
+            parar.side_effect = [OperationalError("database is locked"), True]      # na primeira pergunta o banco não responde; na segunda, a pessoa cancelou
+            codigo, *_ = trabalho.rodar(self.filme, [sys.executable, "-c", "import time; time.sleep(60)"])
+        self.assertEqual(parar.call_count, 2)
+        self.assertNotEqual(codigo, 0)
+        self.assertLess(time.monotonic() - comecou, 20)
 
     def test_interrompido_volta_para_a_fila(self):
         Video.objects.update(situacao="rodando")

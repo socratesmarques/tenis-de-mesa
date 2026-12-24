@@ -1,0 +1,4 @@
+{# o que se destaca numa partida ou contra um adversário, cada resposta abrindo a tela que a comprova (relatorio.py) #}
+{% if plano.firmes %}<ol class="situacoes">{% for f in plano.firmes %}<li><a href="{{ f.url }}"><span>{{ f.assunto }}</span><b>{{ f.titulo }}</b><small>{{ f.texto }}</small></a></li>{% endfor %}</ol>
+{% else %}<p class="recado">Nada se destaca ainda: com {{ plano.todos }} ponto{{ plano.todos|pluralize }} em vídeo, as diferenças ainda podem ser acaso.</p>{% endif %}
+{% if plano.firmes and plano.abertos %}<p class="nota">Ainda sem resposta: {{ plano.abertos|join:", " }}. Mais partidas em vídeo ajudam a dizer.</p>{% endif %}

@@ -1,0 +1,26 @@
+{% extends "jogo/base.html" %}{% load static %}
+{% block titulo %}Relatório contra {{ partida.adversario }}{% endblock %}
+{% block conteudo %}
+<div class="cabeca"><div>
+  <h1>Relatório: {% if partida.resultado == 'vitoria' %}vitória sobre {% elif partida.resultado == 'derrota' %}derrota para {% else %}contra {% endif %}{{ partida.adversario }}</h1>
+  <p class="chamada">{{ partida.data|date:"j \d\e F \d\e Y"|lower }}{% if partida.local %}, {{ partida.local }}{% endif %}. <a href="{% url 'partida' partida.pk %}">Voltar à partida</a></p></div></div>
+{% if partida.sets.all %}{% include "jogo/placar.html" with p=partida %}{% endif %}
+{% if dados.por_conferir %}<p class="recado">{{ dados.por_conferir }} de {{ dados.todos }} pontos ainda são palpite{% if dados.sem_dono %}, e em {{ dados.sem_dono }} a imagem não disse quem ganhou{% endif %}. <a href="{{ dados.conferir }}">Conferir os pontos</a></p>{% endif %}
+
+<section><h2 class="secao">O que se destacou</h2>{% include "jogo/plano.html" with plano=dados.plano %}</section>
+
+<section><h2 class="secao">Os dois lado a lado</h2>
+<div class="folha"><table class="contas"><tr><td></td><th scope="col" class="um">Você</th><th scope="col" class="dois">{{ partida.adversario }}</th></tr>
+{% for o_que, eu, outro in dados.linhas %}<tr><th scope="row">{{ o_que }}</th><td>{{ eu }}</td><td>{{ outro }}</td></tr>{% endfor %}</table></div>
+<p class="nota">Conta os {{ dados.todos }} pontos em vídeo. Saque que bate direto na rede não é visto pela análise e só entra se você marcar.</p></section>
+
+<section><h2 class="secao">Set a set</h2>
+<ol class="folha historias">{% for s in dados.sets %}<li><b>Set {{ s.numero }},</b> <span class="marcado">{{ s.meus }} a {{ s.dele }}</span><p>{% if s.historia %}{{ s.historia }}{% if s.palpites %} <small>Contando {{ s.palpites }} palpite{{ s.palpites|pluralize }}.</small>{% endif %}{% else %}Os pontos em vídeo não fecham com o placar deste set: pode faltar ponto ou algum estar com o dono trocado. Assim não dá para contar como foi.{% endif %}</p></li>{% endfor %}</ol></section>
+
+{% if dados.listas %}<section class="para-rever"><h2 class="secao">Vale a pena rever</h2>
+{% include "jogo/rever.html" %}
+<ol class="saques" id="listas">{% for l in dados.listas %}<li><button type="button" data-ids="{{ l.ids|join:' ' }}"><b>{{ l.nome }}</b><em>{{ l.n }} ponto{{ l.n|pluralize }}</em><small>{{ l.o_que }}</small></button></li>{% endfor %}</ol></section>
+{{ dados.pontos|json_script:"pontos" }}{% endif %}
+<nav class="rodape-acoes" aria-label="Mais desta partida"><a class="botao fraco" href="{% url 'mapa' %}?partida={{ partida.pk }}">Mapa</a><a class="botao fraco" href="{% url 'saque' %}?partida={{ partida.pk }}">Saque</a><a class="botao fraco" href="{% url 'momentos' %}?partida={{ partida.pk }}">Momentos</a></nav>
+{% endblock %}
+{% block programas %}{% if dados.listas %}<script src="{% static 'jogo/rever.js' %}" defer></script><script src="{% static 'jogo/relatorio.js' %}" defer></script>{% endif %}{% endblock %}

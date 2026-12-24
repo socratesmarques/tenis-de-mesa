@@ -26,7 +26,7 @@ function mandar(endereco, corpo, aoAndar) {
     x.setRequestHeader("X-CSRFToken", cabecalhos["X-CSRFToken"]);
     x.setRequestHeader("Content-Type", "application/octet-stream");
     x.upload.onprogress = e => aoAndar(e.loaded);
-    x.onload = () => { let r = {}; try { r = JSON.parse(x.responseText); } catch {} pronto({status: x.status, ...r}); };
+    x.onload = () => { let r = {}; try { r = JSON.parse(x.responseText); } catch {} pronto({status: x.status, fora: x.responseURL.includes("/conta/"), ...r}); };
     x.onerror = x.ontimeout = x.onabort = () => pronto({status: 0});
     x.send(corpo);
   });
@@ -56,8 +56,9 @@ async function enviar(arquivo) {
   let r;
   try { r = await fetch(caixa.dataset.criar, {method: "POST", headers: cabecalhos, body: dados}); }
   catch { return falhar("Sem conexão com o sistema. Confira a internet e tente de novo."); }
+  if (r.redirected) return falhar("Você saiu da sua conta. Recarregue a página, entre e escolha o arquivo de novo.");
   const video = await r.json().catch(() => ({}));
-  if (!r.ok) return falhar(video.erro || "Não consegui começar o envio. Recarregue a página e tente de novo.");
+  if (!r.ok || !video.id) return falhar(video.erro || "Não consegui começar o envio. Recarregue a página e tente de novo.");
   let feito = video.recebido, falhas = 0;
   const comeco = Date.now(), jaTinha = feito;
   while (enviando && feito < arquivo.size) {
@@ -76,7 +77,8 @@ async function enviar(arquivo) {
       $("etapa").textContent = "Sem conexão";
       $("detalhe").textContent = `O que já subiu está guardado. Tento de novo em ${s} s.`;
       await Promise.race([espera(s * 1000), new Promise(r => addEventListener("online", r, {once: true}))]);
-    } else return falhar(resposta.erro || "Escolha o mesmo arquivo de novo para continuar de onde parou.");
+    } else if (resposta.fora) return falhar("Você saiu da sua conta. Recarregue a página, entre e escolha o mesmo arquivo: o envio continua de onde parou.");
+    else return falhar(resposta.erro || "Escolha o mesmo arquivo de novo para continuar de onde parou.");
   }
   if (enviando) { enviando = false; location.href = `/videos/${video.id}/`; }
 }

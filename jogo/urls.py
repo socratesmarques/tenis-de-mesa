@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import analise, raquete, telas, telas_pontos, videos, vitrine
+from . import analise, levar, raquete, telas, telas_pontos, videos, vitrine
 
 urlpatterns = [
     path("", telas.apresentacao, name="apresentacao"),
@@ -10,6 +10,7 @@ urlpatterns = [
     path("convites/", telas.convites, name="convites"),
     path("perfil/", telas.perfil, name="perfil"),
     path("perfil/foto/<int:conta>/", telas.foto, name="foto"),
+    path("perfil/dados/", levar.baixar, name="baixar_dados"),
     path("perfil/apagar/", telas.apagar_conta, name="apagar_conta"),
     path("raquete/", raquete.ver, name="raquete"),
     path("raquete/guardar/", raquete.guardar, name="guardar_raquete"),
@@ -42,6 +43,7 @@ urlpatterns = [
     path("mapa/", telas_pontos.ver_mapa, name="mapa"),
     path("mapa/dados/", telas_pontos.dados_do_mapa, name="dados_do_mapa"),
     path("saque/", telas_pontos.ver_saque, name="saque"),
+    path("momentos/", telas_pontos.ver_momentos, name="momentos"),
     # o que o bola.js pede: os caminhos são os mesmos do app.py
     path("analise/bola.js", analise.programa, {"nome": "bola.js"}, name="bola_js"),
     path("analise/placa.js", analise.programa, {"nome": "placa.js"}, name="placa_js"),

@@ -1,17 +1,23 @@
 """Envio em pedaços, conferência da mesa, posições da bola em partes, fila e cópia de segurança."""
+import contextlib
+import io
 import json
 import sqlite3
 import sys
 import tempfile
+import threading
+import time
 from contextlib import closing
 from pathlib import Path
 from unittest import mock
 
 from django.conf import settings
-from django.test import TransactionTestCase, override_settings
+from django.test import SimpleTestCase, TransactionTestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from jogo import copia, trabalho
+from jogo.management.commands import abrir
 from jogo.models import Video
 
 from .apoio import Caso
@@ -45,6 +51,15 @@ class Envio(Caso):
         v = Video.objects.get()
         self.assertEqual((v.situacao, v.original.read_bytes()), ("olhar", conteudo))
         self.assertEqual(self.parte(pk, 2500, b"mais").status_code, 409)
+
+    def test_duas_janelas_no_mesmo_envio_nao_estragam_o_arquivo(self):
+        pk = self.criar().json()["id"]
+        atrasada = Video.objects.get()                                  # leu que nada tinha chegado
+        self.parte(pk, 0, b"a" * 1000)
+        self.parte(pk, 1000, b"b" * 1000)
+        with mock.patch("jogo.videos.meu_video", return_value=atrasada):
+            self.assertEqual(self.parte(pk, 0, b"a" * 1000).status_code, 409)
+        self.assertEqual(atrasada.original.read_bytes(), b"a" * 1000 + b"b" * 1000)
 
     def test_recusa_o_que_nao_serve(self):
         for nome, tamanho in (("virus.exe", 10), ("jogo.mp4", 0), ("jogo.mp4", -5), ("jogo.mp4", "x"), ("jogo.mp4", settings.LIMITE_VIDEO + 1)):
@@ -109,6 +124,21 @@ class Envio(Caso):
             r = self.client.get(url, headers={"Range": faixa})
             self.assertEqual((r.status_code, r["Content-Range"], b"".join(r.streaming_content)), (206, certo, corpo))
         self.assertEqual(self.client.get(url, headers={"Range": "bytes=50-60"}).status_code, 416)
+
+    def test_imagem_que_some_ou_muda_na_hora_de_mandar(self):
+        """A imagem do momento é trocada várias vezes por minuto e apagada no fim da análise."""
+        v = self.video(self.jogo, "rodando")
+        agora, url = v.pasta / "agora.jpg", reverse("arquivo_video", args=[v.pk, "agora"])
+        agora.write_bytes(b"pequena")
+        with mock.patch("jogo.arquivos.open", side_effect=FileNotFoundError, create=True):
+            self.assertEqual(self.client.get(url).status_code, 404)
+
+        def trocar_e_abrir(*a):
+            agora.write_bytes(b"uma imagem bem maior")
+            return open(*a)
+        with mock.patch("jogo.arquivos.open", side_effect=trocar_e_abrir, create=True):
+            r = self.client.get(url)
+        self.assertEqual((r["Content-Length"], b"".join(r)), ("20", b"uma imagem bem maior"))
 
 
 class Mesa(Caso):
@@ -293,14 +323,85 @@ class Fila(Caso, TransactionTestCase):
             self.assertIsNotNone(segundo)
             segundo.close()
 
+    def girar(self, situacao, fazer, voltas):
+        """Roda a fila `voltas` vezes, sem esperar o tempo de verdade."""
+        fim, feitos = threading.Event(), []
+
+        def contar(video):
+            feitos.append(video.pk)
+            if len(feitos) >= voltas:
+                fim.set()
+            fazer(video)
+        with mock.patch.object(fim, "wait"), mock.patch.object(trabalho, "close_old_connections"), contextlib.redirect_stdout(io.StringIO()):
+            trabalho.repetir(fim, situacao, contar)
+        return feitos
+
+    def test_video_com_problema_nao_prende_os_outros(self):
+        Video.objects.update(situacao="olhar", na_fila_desde=timezone.now())
+        outro = self.video(self.partida(self.filme.partida.dono), "olhar", na_fila_desde=timezone.now())
+
+        def olhar(video):
+            if video.pk == self.filme.pk:
+                raise OSError("a pasta sumiu")
+            Video.objects.filter(pk=video.pk).update(situacao="mesa")
+        self.assertEqual(self.girar("olhar", olhar, 3), [self.filme.pk, outro.pk, self.filme.pk])       # ganha outra chance, depois dos outros
+        v = Video.objects.get(pk=self.filme.pk)
+        self.assertEqual((v.situacao, v.aviso, Video.objects.get(pk=outro.pk).situacao), ("erro", trabalho.PAROU, "mesa"))
+
+    def test_falha_no_meio_nao_deixa_o_video_analisando_para_sempre(self):
+        with mock.patch.object(trabalho, "comando", side_effect=MemoryError):
+            self.girar("fila", trabalho.analisar, 1)
+            self.assertEqual(Video.objects.get().situacao, "fila")
+            self.girar("fila", trabalho.analisar, 2)
+        self.assertEqual(Video.objects.get().situacao, "erro")
+
+    def test_cancelado_nao_volta_por_causa_de_uma_falha(self):
+        def falhar(video):
+            Video.objects.update(situacao="cancelado")
+            raise OSError
+        self.girar("fila", falhar, 1)
+        self.assertEqual(Video.objects.get().situacao, "cancelado")
+
+    def test_se_a_fila_falha_o_programa_que_ela_abriu_nao_fica_solto(self):
+        abertos, abrir = [], trabalho.subprocess.Popen
+
+        def lembrar(*a, **k):
+            abertos.append(abrir(*a, **k))
+            return abertos[-1]
+        with mock.patch.object(trabalho.subprocess, "Popen", side_effect=lembrar), mock.patch.object(trabalho.time, "time", side_effect=OSError), self.assertRaises(OSError):
+            trabalho.rodar(self.filme, [sys.executable, "-c", "print('=== Etapa', flush=True); import time; time.sleep(60)"])
+        self.assertIsNotNone(abertos[0].poll())
+
+    def test_fechar_o_programa_para_a_analise_que_depois_continua(self):
+        comecou = time.monotonic()
+        trabalho.FECHANDO.set()
+        self.addCleanup(trabalho.FECHANDO.clear)
+        v = self.analisar("import time; time.sleep(60)")
+        self.assertLess(time.monotonic() - comecou, 20)
+        self.assertEqual((v.situacao, v.aviso), ("rodando", ""))                 # quem abre de novo põe na fila (teste de baixo)
+
     def test_interrompido_volta_para_a_fila(self):
-        import threading
         Video.objects.update(situacao="rodando")
         fim = threading.Event()
         fim.set()
         with mock.patch.object(trabalho.navegador, "preparar"), mock.patch.object(trabalho.threading, "Thread"):
             trabalho.trabalhar(fim)
         self.assertEqual(Video.objects.get().situacao, "fila")
+
+
+class Ajudante(SimpleTestCase):
+    def test_quem_analisa_os_videos_e_aberto_de_novo_se_cair(self):
+        with tempfile.TemporaryDirectory() as pasta, contextlib.redirect_stdout(io.StringIO()) as dito, mock.patch.object(abrir.Ajudante, "ESPERA", 0.01):
+            vezes = Path(pasta) / "vezes"
+            a = abrir.Ajudante([sys.executable, "-c", f"import os, time; f = open({str(vezes)!r}, 'a'); f.write('x'); f.close(); time.sleep(60 if os.path.getsize({str(vezes)!r}) > 2 else 0)"])
+            limite = time.monotonic() + 20
+            while time.monotonic() < limite and not (vezes.exists() and vezes.stat().st_size > 2):
+                time.sleep(0.05)
+            a.fechar()
+            a.processo.wait(10)
+            time.sleep(0.2)
+            self.assertEqual(vezes.read_text(), "xxx")                         # caiu duas vezes, ficou na terceira e não voltou depois de fechado
+        self.assertEqual(dito.getvalue().count("Abrindo de novo"), 2)
 
 
 class Copia(Caso):

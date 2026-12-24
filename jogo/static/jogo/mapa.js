@@ -28,6 +28,8 @@ function mostrar() {
   $("titulo").textContent = dados.todos ? d.manchete.titulo : `Nenhum ponto ${verbo} com esses filtros`;
   $("conta").textContent = dados.todos ? d.manchete.texto : "Tire um filtro para ver mais pontos.";
   pintar(true);
+  mesa.querySelector(perdi ? ".dele" : ".minha").ariaHidden = "true";               // a outra metade é só desenho
+  mesa.querySelector(perdi ? ".minha" : ".dele").ariaHidden = null;
   for (const b of mesa.querySelectorAll("button")) {
     const daqui = !!b.closest(".minha") === perdi, z = daqui && d.zonas[b.dataset.zona];
     b.innerHTML = z ? `<span>${z.n}</span>` : "";

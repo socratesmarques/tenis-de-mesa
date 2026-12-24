@@ -1,4 +1,6 @@
 """Conferir em um toque, o mapa de calor e as situações que mais custam pontos."""
+from fractions import Fraction
+from math import comb
 import gzip
 import re
 from datetime import date, timedelta
@@ -320,9 +322,19 @@ class AntesEAgora(ComMapa):
         self.assertAlmostEqual(mapa.trocou_por_acaso(3, 4, 1, 4), 0.4857, places=3)          # exemplo clássico do teste de Fisher (as xícaras de chá)
         self.assertEqual(mapa.trocou_por_acaso(5, 10, 5, 10), 1.0)
 
+    def test_a_conta_do_acaso_da_o_mesmo_que_a_conta_exata(self):
+        for de in range(0, 9):
+            for em in range(0, 9):
+                for a in range(de + 1):
+                    for b in range(em + 1):
+                        chance = {x: Fraction(comb(de, x) * comb(em, a + b - x), comb(de + em, a + b)) for x in range(max(0, a + b - em), min(de, a + b) + 1)}
+                        certa = sum(c for c in chance.values() if c <= chance[a])
+                        self.assertAlmostEqual(mapa.trocou_por_acaso(a, de, b, em), float(certa), places=12, msg=(a, de, b, em))
+
     def test_as_contas_do_acaso_aguentam_anos_de_pontos(self):
         self.assertAlmostEqual(mapa.por_acaso(2, 2), 1 / 9)                     # as duas bolas na mesma zona: 9 vezes 1/81
         self.assertAlmostEqual(mapa.por_acaso(5, 12), 0.0615, places=3)
         self.assertEqual(mapa.por_acaso(1100, 10000), 1.0)
         self.assertLess(mapa.por_acaso(1400, 10000), 1e-9)
         self.assertEqual(mapa.trocou_por_acaso(500, 5000, 500, 5000), 1.0)
+        self.assertEqual(mapa.trocou_por_acaso(0, 5000, 5000, 5000), 0.0)

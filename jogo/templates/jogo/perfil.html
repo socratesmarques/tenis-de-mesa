@@ -36,6 +36,7 @@
   <a href="{% url 'account_change_password' %}">Trocar a senha</a>
   <a href="{% url 'account_email' %}">Trocar o e-mail <small>{{ user.email }}</small></a>
   <a href="{% url 'privacidade' %}">Como seus dados são usados</a>
+  <a href="{% url 'baixar_dados' %}" download>Baixar os meus dados <small>Tudo menos os vídeos, num arquivo .zip</small></a>
   <a href="{% url 'account_logout' %}">Sair</a>
   <a href="{% url 'apagar_conta' %}">Apagar a conta</a>
 </nav>

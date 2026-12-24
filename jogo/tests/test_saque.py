@@ -122,7 +122,7 @@ class Saque(ComMapa):
     def test_mais_saques_nao_fazem_mais_perguntas_ao_banco(self):
         self.entrar(self.ana)
         self.sacar(2)
-        contar = lambda: [len(self.perguntas_de(nome)) for nome in ("saque", "treino")]
+        contar = lambda: [len(self.perguntas_de(nome)) for nome in ("saque", "momentos", "treino", "baixar_dados")]
         poucos = contar()
         for _ in range(3):
             self.sacar(20, filme=self.video(self.partida(self.ana), "pronto"))

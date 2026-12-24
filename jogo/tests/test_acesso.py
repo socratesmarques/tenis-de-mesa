@@ -58,7 +58,7 @@ class Acesso(Caso):
     def test_mapa_so_conta_os_meus_pontos(self):
         self.entrar(self.beto)
         for filtro in ({"partida": self.jogo.pk}, {"contra": self.rival.pk}):
-            for nome in ("mapa", "dados_do_mapa", "saque"):
+            for nome in ("mapa", "dados_do_mapa", "saque", "momentos"):
                 self.assertEqual(self.client.get(reverse(nome), filtro).status_code, 404)
         self.assertEqual(self.client.get(reverse("dados_do_mapa")).json()["todos"], 0)
         self.assertNotContains(self.client.get(reverse("mapa")), "Pedro Secreto")
@@ -105,7 +105,7 @@ class Acesso(Caso):
 
     def test_listas_so_mostram_o_que_e_meu(self):
         self.entrar(self.beto)
-        for nome in ("partidas", "adversarios", "evolucao", "perfil", "nova_partida", "mapa", "saque", "treino"):
+        for nome in ("partidas", "adversarios", "evolucao", "perfil", "nova_partida", "mapa", "saque", "momentos", "treino"):
             self.assertNotContains(self.client.get(reverse(nome)), "Pedro Secreto")
         self.entrar(self.ana)
         self.assertContains(self.client.get(reverse("partidas")), "Pedro Secreto")

@@ -10,7 +10,7 @@ from django.utils import timezone
 
 MAOS = [("D", "Destro"), ("C", "Canhoto")]
 ESTILOS = [("ataque", "Ataque"), ("defesa", "Defesa"), ("all-round", "All-round")]
-VERSAO_PRIVACIDADE = "2026-12-23.2"    # muda quando o texto da página de privacidade mudar
+VERSAO_PRIVACIDADE = "2026-12-23.3"    # muda quando o texto da página de privacidade mudar
 
 
 class ContaManager(BaseUserManager):
@@ -108,6 +108,13 @@ class Adversario(models.Model):
     @property
     def nome_atual(self):
         return self.perfil.nome if self.perfil else self.nome
+
+    @classmethod
+    def chamado(cls, dono, nome):
+        """O adversário desta pessoa com este nome: o que ela escreveu ou o do perfil dele, que é o que o site mostra. Compara aqui porque o
+        banco não sabe que "JOÃO" e "João" são iguais."""
+        meus, igual = list(cls.objects.filter(dono=dono).select_related("vinculo__para__perfil")), nome.casefold()
+        return next((a for a in meus if a.nome.casefold() == igual), None) or next((a for a in meus if a.nome_atual.casefold() == igual), None)
 
     @property
     def mao_atual(self):

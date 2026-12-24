@@ -5,8 +5,8 @@
 <form method="post" class="ficha" id="form-partida">{% csrf_token %}
   {{ form.non_field_errors }}
   {% include "jogo/campo.html" with c=form.adversario_nome %}
-  <datalist id="conhecidos">{% for a in conhecidos %}<option value="{{ a.nome }}">{% endfor %}</datalist>
-  {% if conhecidos and not partida %}<div class="conhecidos" role="group" aria-label="Com quem você já jogou">{% for a in conhecidos|slice:":6" %}<button type="button" class="fraco" data-nome="{{ a.nome }}">{{ a.nome }}</button>{% endfor %}</div>{% endif %}
+  <datalist id="conhecidos">{% for a in conhecidos %}<option value="{{ a }}">{% endfor %}</datalist>
+  {% if conhecidos and not partida %}<div class="conhecidos" role="group" aria-label="Com quem você já jogou">{% for a in conhecidos|slice:":6" %}<button type="button" class="fraco" data-nome="{{ a }}">{{ a }}</button>{% endfor %}</div>{% endif %}
   <div class="duas">
     {% include "jogo/campo.html" with c=form.data %}
     {% include "jogo/campo.html" with c=form.local opcional=1 %}

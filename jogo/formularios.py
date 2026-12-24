@@ -81,7 +81,7 @@ class FormAdversario(forms.ModelForm):
 
     def clean_nome(self):
         nome = " ".join(self.cleaned_data["nome"].split())
-        if Adversario.objects.filter(dono=self.instance.dono, nome__iexact=nome).exclude(pk=self.instance.pk).exists():
+        if any(a.casefold() == nome.casefold() for a in Adversario.objects.filter(dono=self.instance.dono).exclude(pk=self.instance.pk).values_list("nome", flat=True)):
             raise forms.ValidationError("Você já tem um adversário com esse nome.")
         return nome
 
@@ -106,7 +106,7 @@ class FormPartida(forms.ModelForm):
         super().__init__(*a, **k)
         self.dono = dono
         if self.instance.pk:
-            self.fields["adversario_nome"].initial = self.instance.adversario.nome
+            self.fields["adversario_nome"].initial = self.instance.adversario.nome_atual
         feitos = {s.numero: s for s in self.instance.sets.all()} if self.instance.pk else {}
         for n in range(1, 8):
             for quem in ("meus", "dele"):
@@ -149,9 +149,10 @@ class FormPartida(forms.ModelForm):
     def save(self, commit=True):
         nome = " ".join(self.cleaned_data["adversario_nome"].split())
         partida = super().save(commit=False)
+        antes = partida.adversario if partida.pk else None
         partida.dono = self.dono
-        partida.adversario = (Adversario.objects.filter(dono=self.dono, nome__iexact=nome).first()
-                              or Adversario.objects.create(dono=self.dono, nome=nome))
+        if not (antes and antes.nome_atual.casefold() == nome.casefold()):
+            partida.adversario = Adversario.chamado(self.dono, nome) or Adversario.objects.create(dono=self.dono, nome=nome)
         partida.save()
         partida.sets.all().delete()
         SetJogado.objects.bulk_create(SetJogado(partida=partida, numero=n, meus=a, dele=b)

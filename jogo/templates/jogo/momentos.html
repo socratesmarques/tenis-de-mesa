@@ -1,0 +1,36 @@
+{% extends "jogo/base.html" %}{% load static %}
+{% block titulo %}Momentos do jogo{% endblock %}
+{% block conteudo %}
+{% include "jogo/abas_do_mapa.html" with aqui="momentos" %}
+{% if dados.todos or filtrando %}
+<div class="cabeca titulo-do-mapa"><div><h1>{% if dados.todos %}{{ dados.titulo }}{% else %}Nenhum ponto com esses filtros{% endif %}</h1>
+<p class="chamada">{% if dados.todos %}{{ dados.texto }}{% else %}Tire um filtro para ver mais pontos.{% endif %}</p></div></div>
+<form id="filtros" class="filtros sem-moeda com-quatro" method="get">
+  {% if partida %}<input type="hidden" name="partida" value="{{ partida.pk }}"><p class="so-desta">Só a partida de {{ partida.data|date:"j \d\e F"|lower }} contra <a href="{% url 'partida' partida.pk %}">{{ partida.adversario }}</a>. <a href="{% url 'momentos' %}">Ver todas</a></p>
+  {% endif %}<details id="mais-filtros"><summary>Filtros: <span id="ligados">nenhum</span></summary><div class="peneira">
+  {% include "jogo/filtros.html" with com_fase=1 %}</div></details><noscript><button>Filtrar</button></noscript>
+</form>
+{% if dados.sabidos %}<div class="mapa quando-ganho">
+  <div class="ao-lado">
+    {% if dados.tem_colunas %}<section><h2>Quantos golpes o ponto teve</h2><p>Sem contar o saque. Toque numa coluna para ver os vídeos.</p>
+    <figure class="rede"><figcaption><span class="um">Ganhei</span><span class="dois">Perdi</span></figcaption>
+      <div class="colunas por-golpe" id="colunas" style="--n:{{ dados.colunas|length }}">{% for c in dados.colunas %}<button type="button" data-golpes="{{ c.golpes }}" data-dica="{{ c.nome }} golpe{{ c.golpes|pluralize }}: ganhei {{ c.ganhos }}, perdi {{ c.perdidos }}" aria-label="{{ c.nome }} golpe{{ c.golpes|pluralize }}: ganhei {{ c.ganhos }} e perdi {{ c.perdidos }}. Ver os vídeos"{% if not c.n %} disabled{% endif %}><span class="cima">{% if c.ganhos %}<i style="height:{{ c.cima|stringformat:'s' }}%"></i>{% endif %}</span><span class="baixo">{% if c.perdidos %}<i style="height:{{ c.baixo|stringformat:'s' }}%"></i>{% endif %}</span></button>{% endfor %}</div>
+      <div class="golpes" aria-hidden="true" style="--n:{{ dados.colunas|length }}">{% for c in dados.colunas %}<span>{{ c.golpes }}{% if forloop.last %}+{% endif %}</span>{% endfor %}</div></figure></section>{% endif %}
+    {% if dados.sem_saque or dados.sem_dono %}<p class="nota">Fora da conta:{% if dados.sem_saque %} {{ dados.sem_saque }} ponto{{ dados.sem_saque|pluralize }} em que não deu para ver o saque {{ dados.sem_saque|pluralize:"não entra,não entram" }} no tamanho{% if dados.sem_dono %};{% endif %}{% endif %}{% if dados.sem_dono %} em {{ dados.sem_dono }} a imagem não disse quem ganhou{% endif %}.</p>{% endif %}
+    <p class="nota">Saque que bate direto na rede não é visto pela análise e só entra se você marcar. O placar de cada ponto conta também os palpites.</p>
+  </div>
+  <div class="ao-lado">
+    {% include "jogo/rever.html" %}
+    {% if dados.tem_colunas %}<section><h2>Pelo tamanho do ponto</h2>{% include "jogo/faixas.html" with linhas=dados.tamanhos grupo="tamanho" %}</section>{% endif %}
+    <section><h2>Pela altura do set</h2>{% include "jogo/faixas.html" with linhas=dados.alturas grupo="altura" %}</section>
+  </div>
+</div>
+{{ dados.pontos|json_script:"pontos" }}{% endif %}
+{% else %}
+<section class="frente noite"><div class="fala"><h1>{{ dados.titulo }}</h1><p class="chamada">{{ dados.texto }}</p>
+  <a class="botao" href="{% url 'partidas' %}">Escolher a partida do vídeo</a></div>
+  <div class="palco" aria-hidden="true">{% include "jogo/mesao.html" with calor="calor" %}</div></section>
+<script id="calor" type="application/json">{"lugares": [], "zona": null}</script>
+{% endif %}
+{% endblock %}
+{% block programas %}{% if dados.todos or filtrando %}<script src="{% static 'jogo/rever.js' %}" defer></script><script src="{% static 'jogo/filtros.js' %}" defer></script>{% if dados.sabidos %}<script src="{% static 'jogo/momentos.js' %}" defer></script>{% endif %}{% else %}<script src="{% static 'jogo/mesao.js' %}" defer></script>{% endif %}{% endblock %}

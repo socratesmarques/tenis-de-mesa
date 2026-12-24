@@ -44,7 +44,7 @@ try {
   const partida = await rodar(`return document.querySelector("#jogos a").getAttribute("href")`);
   await ir(partida);
   const video = await rodar(`return document.querySelector(".fita a").getAttribute("href")`), conferencia = `${video}conferir/`;
-  const telas = ["/partidas/", "/partidas/nova/", partida, video, conferencia, "/mapa/", "/saque/", "/momentos/", "/treino/", "/evolucao/", "/adversarios/", "/adversarios/1/", "/perfil/", "/raquete/", "/convites/", "/privacidade/"];
+  const telas = ["/partidas/", "/partidas/nova/", partida, video, conferencia, `${partida}relatorio/`, "/mapa/", "/saque/", "/momentos/", "/treino/", "/evolucao/", "/adversarios/", "/adversarios/1/", "/adversarios/3/#plano", "/partidas/3/relatorio/", "/perfil/", "/raquete/", "/convites/", "/privacidade/"];
   for (const [nome, width, height] of [["computador", 1280, 860], ["celular", 390, 844], ["celular pequeno", 320, 640]]) {
     await mandar("Emulation.setDeviceMetricsOverride", {width, height, deviceScaleFactor: 1, mobile: width < 600});
     const largas = [];
@@ -54,7 +54,7 @@ try {
       await ir(rota);
       if (await rodar(`return document.documentElement.scrollWidth>innerWidth+1`)) largas.push(rota);
       if (erros.length > antes) erros.push(`(em ${rota})`);
-      if (fotos) writeFileSync(join(fotos, `${nome}${rota.replaceAll("/", "-")}.png`), Buffer.from((await mandar("Page.captureScreenshot", {format: "png", captureBeyondViewport: true})).data, "base64"));
+      if (fotos) writeFileSync(join(fotos, `${nome}${rota.replaceAll(/[/#]/g, "-")}.png`), Buffer.from((await mandar("Page.captureScreenshot", {format: "png", captureBeyondViewport: true})).data, "base64"));
     }
     conferir(!erros.length, `${telas.length} telas sem erro, ${nome}`, erros.join(" | "));
     conferir(!largas.length, `nada sai pelo lado, ${nome}`, largas.join(" "));
@@ -69,6 +69,15 @@ try {
   await ir("/momentos/");
   conferir(await rodar(`const b=document.querySelector("#colunas button:not(:disabled)"),[,g,p]=b.dataset.dica.match(/ganhei (\\d+), perdi (\\d+)/);b.click();return document.querySelectorAll("#tiras button").length===+g+ +p`), "tocar numa coluna dos momentos abre os vídeos dela");
   conferir(await rodar(`return [...document.querySelectorAll(".quando-ganho [data-grupo]:not(:disabled)")].every(b=>{b.click();return document.querySelectorAll("#tiras button").length===+b.querySelector("em").textContent.match(/de (\\d+)/)[1]})`), "cada linha dos momentos abre a quantidade que diz");
+
+  await ir(`${partida}relatorio/`);
+  conferir(await rodar(`const l=[...document.querySelectorAll("#listas button")];return l.length>1&&l.every(b=>{b.click();return document.querySelectorAll("#tiras button").length===parseInt(b.querySelector("em").textContent)})`), "cada lista do relatório abre a quantidade que diz");
+  await ir("/partidas/3/relatorio/");
+  conferir(await rodar(`const t=[...document.querySelectorAll(".historias p")].map(p=>p.textContent.trim());return t.length===4&&t[0].startsWith("Você virou")&&t[1].startsWith("Rui virou")`), "o relatório conta como foi cada set");
+  await ir("/adversarios/3/#plano");
+  conferir(await rodar(`const l=[...document.querySelectorAll("#plano .situacoes a")];return l.length>1&&l.every(a=>a.offsetParent)`), "o como jogar mostra o que se destaca");
+  await ir("/mapa/?lado=ganhei&zona=longa-esquerda");
+  conferir(await rodar(`return document.querySelector("[name=lado]:checked").value==="ganhei"&&!document.getElementById("rever").hidden`), "o mapa abre do lado que o relatório pediu");
 
   // 3. conferir pelo teclado
   await ir(conferencia);

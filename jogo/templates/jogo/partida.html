@@ -9,7 +9,7 @@
 {% if perdi %}<section class="{% if calor.lugares %}frente noite {% endif %}da-partida">
   <div class="fala"><h2>{{ perdi.manchete.titulo }}</h2><p class="chamada">{{ perdi.manchete.texto }}</p>
   {% if perdi.conclui and perdi.situacoes %}{% include "jogo/situacoes.html" with lado=perdi %}{% endif %}
-  {% if perdi.total %}<a class="botao" href="{% url 'mapa' %}?partida={{ partida.pk }}">Abrir o mapa desta partida</a>{% elif fitas %}<a class="botao" href="{% url 'conferir_pontos' fitas.0.0.pk %}">Conferir os pontos</a>{% endif %}</div>
+  {% if perdi.total %}<a class="botao" href="{% url 'relatorio' partida.pk %}">Ver o relatório</a><a class="botao fraco" href="{% url 'mapa' %}?partida={{ partida.pk }}">Abrir o mapa</a>{% elif fitas %}<a class="botao" href="{% url 'conferir_pontos' fitas.0.0.pk %}">Conferir os pontos</a>{% endif %}</div>
   {% if calor.lugares %}<a class="palco" href="{% url 'mapa' %}?partida={{ partida.pk }}" tabindex="-1" aria-hidden="true">{% include "jogo/mesao.html" with calor="calor" %}</a>{% endif %}
 </section>{{ calor|json_script:"calor" }}
 <section class="ponto-a-ponto"><h2 class="secao">Ponto a ponto</h2>

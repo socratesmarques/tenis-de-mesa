@@ -27,18 +27,21 @@ mais custam pontos, o vídeo de cada um deles, qual saque seu rende mais e um tr
     que mais rende ao que menos rende, e um toque abre os vídeos. Os filtros por adversário, período, partida e set valem aqui também.
 11. **Momentos** (dentro do Mapa): em que hora você ganha mais. Os pontos entram pelo número de golpes (decididos no saque, curtos ou
     longos) e pela altura do set (começo, meio ou reta final), com os mesmos filtros. Um toque abre os vídeos.
-12. **Treino**: o lugar em que você mais perdeu pontos nos últimos 3 meses, com um exercício para fazer com parceiro ou sozinho. Dá para
+12. **Relatório da partida** (na página da partida) e **Como jogar** (na página do adversário): o que se destacou, os dois lado a lado, como foi
+    cada set e os vídeos que valem a pena rever. Em "Como jogar" entram todas as partidas contra aquela pessoa: onde jogar a bola, o que proteger,
+    o saque e a hora do jogo. Só aparece o que não cabe no acaso; o resto fica em "ainda sem resposta".
+13. **Treino**: o lugar em que você mais perdeu pontos nos últimos 3 meses, com um exercício para fazer com parceiro ou sozinho. Dá para
     escolher outro lugar na mesa. Comece a semana, marque os dias em que treinou (a sugestão é 3) e, nas partidas seguintes em
     vídeo, a tela mostra quantos pontos em cada 100 você perdia ali e quantos perde agora.
-13. **Raquete**: monte a sua em 3D, veja como ela joga e ache trocas. A tela de explorar
+14. **Raquete**: monte a sua em 3D, veja como ela joga e ache trocas. A tela de explorar
     abre no estilo que você pôs no perfil. **Guardar como a minha raquete** deixa a montagem na sua conta; só você vê.
-14. **O vídeo do jogo**: abertura com os nomes e só os pontos (sem o tempo parado), com a câmera perto dos jogadores, a mesa em 3D e a
+15. **O vídeo do jogo**: abertura com os nomes e só os pontos (sem o tempo parado), com a câmera perto dos jogadores, a mesa em 3D e a
     um velocímetro que acompanha a bola o tempo todo. Os maiores ralis passam de novo em câmera lenta logo depois do ponto (um num vídeo curto, até três
     numa partida inteira), e no fim vem um resumo com os números dos dois e o mapa dos quiques. Tem efeitos sonoros junto com o som do jogo.
     A velocidade é uma estimativa pela imagem: quando a medida não é boa, o número fica apagado. O resumo também sai como imagem. O placar entra no vídeo depois que você
     confere todos os pontos: com palpite no meio, ele sairia errado. Vai em 4 formatos: vertical, 16:9, tela cheia e quadrado.
     Nada é publicado: quem manda para alguém é você, e o nome do adversário vai junto.
-15. **Baixar os meus dados** (no perfil): um .zip com tudo o que é seu, menos os vídeos: um arquivo para programas lerem e duas planilhas,
+16. **Baixar os meus dados** (no perfil): um .zip com tudo o que é seu, menos os vídeos: um arquivo para programas lerem e duas planilhas,
     das partidas e dos pontos, que abrem no Excel.
 
 A primeira vez demora: instala as bibliotecas e baixa o modelo da bola (46 MB).
@@ -82,6 +85,9 @@ não mostrou o saque, não dá para saber quantos golpes houve, e o ponto só en
 ao mesmo tempo, e por isso a conta é até 6 vezes mais exigente antes de dizer que um se destaca: em 48 mil jogadores inventados que ganham
 igual em todos, ela apontou um à toa em 4% no pior caso. O placar de cada ponto conta também os palpites: quanto
 mais pontos conferidos, mais certo ele fica.
+
+**Relatório.** A história de um set ("você virou: perdia de 3 a 7") só aparece quando todos os pontos dele estão no vídeo, com dono, e a soma
+bate com o placar que você informou. Virada é sair de 3 pontos ou mais atrás. A tabela dos dois conta só os pontos em vídeo, com os palpites.
 
 **Treino.** Conta os pontos perdidos naquele lugar sobre todos os pontos jogados, antes e depois do dia em que o treino começou, e precisa
 de 24 pontos de cada lado. Só diz "Melhorou" quando a diferença não cabe no acaso: em 90 mil jogadores inventados que não mudaram
@@ -161,7 +167,7 @@ ponto. Ela guarda tudo em `saida/` e não conversa com as contas.
 - `trajeto.py` descobre a câmera em metros pelos 4 cantos da mesa e escolhe a bola da mesa certa. `pontos.py` acha os
   quiques, separa os pontos e diz quem sacou e quem perdeu. `jogo/contagem.py` transforma isso nos pontos da partida, com
   set e lado; `jogo/mapa.py` faz as contas do mapa e escreve a frase que abre as telas. `jogo/saque.py` faz as do saque,
-  `jogo/momentos.py` as do tamanho do ponto e da altura do set, e `jogo/treino.py` tem os exercícios, a escolha do ponto fraco e a medida de quanto mudou.
+  `jogo/momentos.py` as do tamanho do ponto e da altura do set, `jogo/relatorio.py` junta tudo no relatório e no "como jogar", e `jogo/treino.py` tem os exercícios, a escolha do ponto fraco e a medida de quanto mudou.
 - `video.py` monta o vídeo e `arte.py` desenha a mesa, o placar, a abertura e o resumo, com as mesmas cores e o mesmo calor
   de `jogo/static/jogo/mesao.js`: mudou num, mude no outro. `som.py` põe o som do jogo nos pontos e os efeitos, todos feitos por conta
   (nenhum arquivo de fora), nos instantes que o `video.py` anotou.

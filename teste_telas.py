@@ -42,8 +42,30 @@ def semear():
             shutil.copy(clipe, p.clipe)
             shutil.copy(capa, p.capa)
         contagem.recontar(filme)
+    semear_inteira(ana, clipe, capa)
     treino.comecar(ana, "longa-esquerda")
     treino.marcar_hoje(ana, True)
+
+
+def semear_inteira(ana, clipe, capa):
+    """Uma partida com todos os pontos em vídeo e conferidos: é a que enche o relatório e o "como jogar". Perco na esquerda longa e ganho na direita dele."""
+    from django.utils import timezone
+    from jogo import contagem
+    from jogo.models import Adversario, Partida, Ponto, SetJogado, Video
+    jogo = Partida.objects.create(dono=ana, adversario=Adversario.objects.create(dono=ana, nome="Rui", mao="D"), data=timezone.localdate() - timedelta(days=40))
+    sets = ("ppppp" + "g" * 11, "gggg" + "p" * 11, "pg" * 9 + "gg", "g" * 11)
+    for k, s in enumerate(sets, 1):
+        SetJogado.objects.create(partida=jogo, numero=k, meus=s.count("g"), dele=s.count("p"))
+    filme = Video.objects.create(partida=jogo, nome="inteira.mp4", extensao=".mp4", tamanho=9, recebido=9, situacao="pronto", meu_lado=1, do_set=1, ate_set=len(sets), resumo={"fps": 30})
+    filme.pasta.mkdir(parents=True)
+    for n, (k, letra) in enumerate((k, letra) for k, s in enumerate(sets) for letra in s):
+        eu, ganhei, meu_saque = k % 2, letra == "g", n // 2 % 2 == 0                      # troca-se de lado a cada set
+        saca, perdeu = eu if meu_saque else 1 - eu, 1 - eu if ganhei else eu
+        quiques = [{"t": n, "lado": lado, "u": u, "v": v, "visto": True} for lado, u, v in ((saca, 0.5, 0.5), (1 - saca, 0.3, 0.2), (perdeu, 0.85 if ganhei else 0.15, 0.85))]
+        p = Ponto.objects.create(video=filme, ini=8 * n, fim=8 * n + 3, saca=saca, perdeu=perdeu, como_visto="fora", certeza=0.9, quiques=quiques, golpes=[[8 * n + g, g % 2] for g in range(2 + n % 6)], ganhei=ganhei, como="fora")
+        shutil.copy(clipe, p.clipe)
+        shutil.copy(capa, p.capa)
+    contagem.recontar(filme)
 
 
 def main():

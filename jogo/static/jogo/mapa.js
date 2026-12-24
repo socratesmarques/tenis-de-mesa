@@ -105,7 +105,8 @@ form.onchange = async e => {
     mostrar();
   } catch { $("problema").textContent = "Não consegui atualizar o mapa. Confira a conexão e tente de novo."; $("problema").hidden = false; }
 };
+// veio de uma frase ou de uma situação de outra tela: já abre do lado certo, com os vídeos daquele lugar
+const endereco = new URLSearchParams(location.search), pedida = endereco.get("zona");
+if (endereco.get("lado") === "ganhei") form.elements.lado.value = "ganhei";
 mostrar();
-// veio de uma frase ou de uma situação de outra tela: já abre os vídeos daquele lugar
-const pedida = new URLSearchParams(location.search).get("zona");
-if (pedida && dados.perdi.pontos.some(p => p.zona === pedida)) abrir(pedida);
+if (pedida && dados[lado()].pontos.some(p => p.zona === pedida)) abrir(pedida);

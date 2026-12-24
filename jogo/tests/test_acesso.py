@@ -27,7 +27,7 @@ class Acesso(Caso):
         self.ponto.capa.write_bytes(b"0123456789")
         # rota -> (caminho, dados do POST ou None, só aceita POST)
         self.com_dono = {
-            "partida": ([self.jogo.pk], False), "editar_partida": ([self.jogo.pk], False), "apagar_partida": ([self.jogo.pk], False),
+            "partida": ([self.jogo.pk], False), "relatorio": ([self.jogo.pk], False), "editar_partida": ([self.jogo.pk], False), "apagar_partida": ([self.jogo.pk], False),
             "adversario": ([self.rival.pk], False), "pedir_vinculo": ([self.rival.pk], True),
             "criar_video": ([self.jogo.pk], True), "video": ([self.filme.pk], False), "receber_parte": ([self.filme.pk], True),
             "estado_video": ([self.filme.pk], False), "confirmar_mesa": ([self.filme.pk], True), "acao_video": ([self.filme.pk], True),

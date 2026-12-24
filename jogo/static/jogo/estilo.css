@@ -406,6 +406,9 @@ fieldset{border:0;min-width:0}
 .situacoes button::before,.situacoes a::before{content:counter(s);grid-row:1/4;align-self:start;font:600 28px/1 var(--titulo);color:var(--tinta-48)}
 .situacoes b{font:600 17px/1.24 var(--texto);letter-spacing:-.374px}.situacoes span,.situacoes small{font-size:14px;line-height:1.43;letter-spacing:-.224px;color:var(--suave);margin-top:2px;grid-column:2}
 .situacoes button:active,.situacoes a:active{transform:scale(.98)}.situacoes button:hover b,.situacoes a:hover b{color:var(--link)}.situacoes button:focus-visible,.situacoes a:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
+.situacoes a b{grid-column:2}
+.historias li{padding:14px 0;border-top:1px solid var(--fio)}.historias li:first-child{border:0;padding-top:0}.historias li:last-child{padding-bottom:0}.historias p{margin-top:2px}.historias small{font-size:14px;letter-spacing:-.224px}
+.para-rever .rever{margin-bottom:20px}
 .noite .situacoes{text-align:left}.noite .situacoes a{background:var(--escuro-2);border-color:var(--fio)}.noite .situacoes a::before{color:var(--apagado)}
 .rever{background:var(--branco);border:1px solid var(--fio);border-radius:var(--cartao);padding:24px}.rever video{width:100%;aspect-ratio:16/9;background:var(--preto);display:block;margin-top:16px;border-radius:var(--miudo)}.rever #legenda{margin-top:12px}
 .cabeca-rever{display:flex;justify-content:space-between;align-items:start;gap:14px}.cabeca-rever button{margin:0}

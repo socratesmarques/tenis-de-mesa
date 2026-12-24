@@ -24,7 +24,7 @@
   {% endif %}
 </div></header>
 {% if user.is_authenticated %}{% block barra_do_lugar %}<div class="barra-do-lugar" role="region" aria-label="Onde você está"><div>
-  <strong>{% if u == 'mapa' or u == 'saque' or u == 'momentos' %}Mapa{% elif u == 'treino' %}Treino{% elif u == 'evolucao' %}Evolução{% elif u == 'adversarios' or u == 'adversario' %}Adversários{% elif u == 'perfil' or u == 'convites' or u == 'apagar_conta' %}Perfil{% elif u == 'partidas' or u == 'partida' or u == 'nova_partida' or u == 'editar_partida' or u == 'video' or u == 'conferir_pontos' or u == 'apagar_partida' or u == 'apagar_video' %}Partidas{% elif u|slice:':8' == 'account_' %}Conta{% else %}AI Table Tennis{% endif %}</strong>
+  <strong>{% if u == 'mapa' or u == 'saque' or u == 'momentos' %}Mapa{% elif u == 'treino' %}Treino{% elif u == 'evolucao' %}Evolução{% elif u == 'adversarios' or u == 'adversario' %}Adversários{% elif u == 'perfil' or u == 'convites' or u == 'apagar_conta' %}Perfil{% elif u == 'partidas' or u == 'partida' or u == 'relatorio' or u == 'nova_partida' or u == 'editar_partida' or u == 'video' or u == 'conferir_pontos' or u == 'apagar_partida' or u == 'apagar_video' %}Partidas{% elif u|slice:':8' == 'account_' %}Conta{% else %}AI Table Tennis{% endif %}</strong>
   {% if u != 'nova_partida' %}<a class="botao" href="{% url 'nova_partida' %}">Nova partida</a>{% endif %}
 </div></div>{% endblock %}{% endif %}
 {% endwith %}

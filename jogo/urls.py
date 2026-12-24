@@ -17,6 +17,7 @@ urlpatterns = [
     path("partidas/", telas.partidas, name="partidas"),
     path("partidas/nova/", telas.editar_partida, name="nova_partida"),
     path("partidas/<int:pk>/", telas.partida, name="partida"),
+    path("partidas/<int:pk>/relatorio/", telas.ver_relatorio, name="relatorio"),
     path("partidas/<int:pk>/editar/", telas.editar_partida, name="editar_partida"),
     path("partidas/<int:pk>/apagar/", telas.apagar_partida, name="apagar_partida"),
     path("evolucao/", telas.evolucao, name="evolucao"),

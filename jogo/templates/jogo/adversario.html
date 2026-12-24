@@ -11,6 +11,9 @@
   <div class="confronto"><div class="um"><b>{{ contas.vitorias }}</b><span>Você</span></div><div class="dois"><b>{{ contas.derrotas }}</b><span>{{ adversario }}</span></div></div>
   <div class="folha somando"><h2>Somando tudo</h2>{% include "jogo/contas.html" with outro=adversario.nome_atual %}</div>
 </section>
+<section id="plano" data-aba="Como jogar"><h2 class="secao">Como jogar contra {{ adversario }}</h2>
+{% if plano %}{% include "jogo/plano.html" %}{% if plano.por_conferir %}<p class="nota">{{ plano.por_conferir }} de {{ plano.todos }} pontos ainda são palpite. Quanto mais você confere, mais certo isto fica.</p>{% endif %}
+{% else %}<div class="folha"><h2>Ainda não há pontos em vídeo contra {{ adversario }}</h2><p>Envie o vídeo de uma partida e aqui aparece onde jogar a bola, qual saque usar e o que proteger.</p></div>{% endif %}</section>
 <section id="partidas" data-aba="Partidas"><h2 class="secao">Partidas</h2>
   <div class="jogos">{% for p in partidas %}{% include "jogo/linha_de_partida.html" with so_data=1 %}{% empty %}<p>Nenhuma partida registrada.</p>{% endfor %}</div></section>
 <section id="onde" data-aba="Mapa">

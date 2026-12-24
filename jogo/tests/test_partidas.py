@@ -3,7 +3,7 @@ from django.test import SimpleTestCase
 from django.urls import reverse
 
 from jogo.lados import meu_lado, trocas
-from jogo.models import Adversario, Partida
+from jogo.models import Adversario, Partida, Vinculo
 
 from .apoio import Caso
 
@@ -50,6 +50,27 @@ class Placar(Caso):
         r = self.client.get(reverse("adversario", args=[Adversario.objects.get().pk]))
         self.assertEqual({k: r.context["contas"][k] for k in ("vitorias", "derrotas", "sets_meus", "sets_dele", "pontos_meus")},
                          {"vitorias": 1, "derrotas": 1, "sets_meus": 3, "sets_dele": 4, "pontos_meus": 61})
+
+    def test_adversario_ligado_e_achado_pelo_nome_que_o_site_mostra(self):
+        self.registrar()
+        pedro, beto = Adversario.objects.get(), self.conta("beto@teste.com", "Beto Lima")
+        Vinculo.objects.create(adversario=pedro, email=beto.email, para=beto, situacao="aceito")
+        self.assertContains(self.client.get(reverse("nova_partida")), 'data-nome="Beto Lima"')
+        for nome in ("Beto Lima", "beto  lima", "Pedro"):
+            self.registrar(adversario_nome=nome)
+        self.assertEqual((Adversario.objects.count(), pedro.partidas.count()), (1, 4))
+        editar = reverse("editar_partida", args=[pedro.partidas.first().pk])
+        self.assertContains(self.client.get(editar), 'value="Beto Lima"')
+        self.client.post(editar, {"adversario_nome": "Beto Lima", "data": "2026-03-01", "melhor_de": 3})
+        self.assertEqual((Adversario.objects.count(), pedro.partidas.count()), (1, 4))
+
+    def test_nome_com_acento_em_maiusculas_e_a_mesma_pessoa(self):
+        for nome in ("João", "JOÃO", "joão"):
+            self.registrar(adversario_nome=nome)
+        self.assertEqual(Adversario.objects.count(), 1)
+        self.registrar(adversario_nome="Zé")
+        r = self.client.post(reverse("adversario", args=[Adversario.objects.get(nome="Zé").pk]), {"nome": "JOÃO"})
+        self.assertContains(r, "Você já tem um adversário com esse nome.")
 
     def test_sem_placar_tambem_vale(self):
         self.registrar()

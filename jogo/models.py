@@ -109,6 +109,13 @@ class Adversario(models.Model):
     def nome_atual(self):
         return self.perfil.nome if self.perfil else self.nome
 
+    @classmethod
+    def chamado(cls, dono, nome):
+        """O adversário desta pessoa com este nome: o que ela escreveu ou o do perfil dele, que é o que o site mostra. Compara aqui porque o
+        banco não sabe que "JOÃO" e "João" são iguais."""
+        meus, igual = list(cls.objects.filter(dono=dono).select_related("vinculo__para__perfil")), nome.casefold()
+        return next((a for a in meus if a.nome.casefold() == igual), None) or next((a for a in meus if a.nome_atual.casefold() == igual), None)
+
     @property
     def mao_atual(self):
         return self.perfil.get_mao_display() if self.perfil else self.get_mao_display()

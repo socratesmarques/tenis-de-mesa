@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections import Counter
 
 from django.conf import settings
 from django.db import close_old_connections, connection
@@ -25,6 +26,8 @@ from .models import Video
 SOBRAS = ("entrada.mp4", "parcial.mp4", "parcial.json", "bola.h264", "fundo.raw", "bola_info.json", "bola_parcial.json", "mesa_fundo.jpg", "agora.jpg", "pedacos.txt")
 SOBRAS_COM_NUMERO = ("agora_*.jpg", "pedaco_*.mp4")
 SITUACAO = {0: "pronto", 3: "mesa", 4: "bola"}
+PAROU = "A análise parou no meio. Continue de onde parou ou confira se o vídeo abre no seu aparelho."
+FECHANDO = threading.Event()                           # o programa está sendo fechado: para a análise em curso, que depois continua de onde parou
 
 
 def tirar(arquivo):
@@ -112,37 +115,45 @@ def rodar(video, cmd):
     acabou = threading.Event()
 
     def vigiar():
-        """A pessoa cancelou, ou apagou o vídeo ou a conta: para na hora."""
+        """A pessoa cancelou, apagou o vídeo ou a conta, ou o programa está fechando: para na hora."""
         while not acabou.wait(1.5):
-            if Video.objects.filter(pk=video.pk).values_list("parar", flat=True).first() is not False:
+            if FECHANDO.is_set() or Video.objects.filter(pk=video.pk).values_list("parar", flat=True).first() is not False:
                 encerrar(p)
                 break
         connection.close()
 
     threading.Thread(target=vigiar, daemon=True).start()
     linhas, etapas, gravado = [], [], 0.0
-    for linha in p.stdout:
-        linha, mudou = linha.rstrip(), {}
-        if linha.startswith("=== "):
-            etapas.append((linha[4:], time.time()))
-            mudou = {"etapa": linha[4:][:80], "feito": 0, "total": 0}
-        elif linha.startswith("progresso ") and time.time() - gravado > 1:
-            feito, _, total = linha[10:].partition("/")
-            if feito.isdigit() and total.isdigit():
-                mudou = {"feito": int(feito), "total": int(total)}
-        elif linha and not linha.startswith("progresso "):
-            linhas = (linhas + [linha])[-30:]
-        if mudou:
-            Video.objects.filter(pk=video.pk).update(**mudou)
-            gravado = time.time()
-    codigo = p.wait()
-    acabou.set()
+    try:
+        for linha in p.stdout:
+            linha, mudou = linha.rstrip(), {}
+            if linha.startswith("=== "):
+                etapas.append((linha[4:], time.time()))
+                mudou = {"etapa": linha[4:][:80], "feito": 0, "total": 0}
+            elif linha.startswith("progresso ") and time.time() - gravado > 1:
+                feito, _, total = linha[10:].partition("/")
+                if feito.isdigit() and total.isdigit():
+                    mudou = {"feito": int(feito), "total": int(total)}
+            elif linha and not linha.startswith("progresso "):
+                linhas = (linhas + [linha])[-30:]
+            if mudou:
+                Video.objects.filter(pk=video.pk).update(**mudou)
+                gravado = time.time()
+        codigo = p.wait()
+    finally:
+        acabou.set()
+        if p.poll() is None:                           # deu problema aqui: sem isto, a próxima tentativa dividiria a pasta com este
+            encerrar(p)
+            p.wait()
+        p.stdout.close()
     fins = [t for _, t in etapas[1:]] + [time.time()]
     return codigo, linhas, {nome: round(fim - ini, 1) for (nome, ini), fim in zip(etapas, fins)}
 
 
 def olhar(video):
     codigo, linhas, _ = rodar(video, [sys.executable, str(settings.AQUI / "olhar.py"), str(video.original)])
+    if FECHANDO.is_set():                              # continua na fila para quando o programa abrir de novo
+        return
     ok = codigo == 0 and video.tem("olhar.json")
     if not ok and Video.objects.filter(pk=video.pk, parar=True).exists():
         return Video.objects.filter(pk=video.pk).update(situacao="cancelado", parar=False)
@@ -173,6 +184,8 @@ def analisar(video):
     Video.objects.filter(pk=video.pk).update(situacao="rodando", etapa="Começando", feito=0, total=0)
     separar_com_a_conta_nova(video)
     codigo, linhas, tempos = rodar(video, comando(video))
+    if FECHANDO.is_set():                              # fica como "rodando": ao abrir de novo, volta para a fila
+        return
     video = Video.objects.filter(pk=video.pk).first()
     if video is None:                              # apagado no meio
         return
@@ -189,8 +202,10 @@ def analisar(video):
         campos.update(resumo=json.loads((video.pasta / "resumo.json").read_text(encoding="utf-8")), pronto_em=timezone.now())
         inicio, video.resumo = time.time(), campos["resumo"]
         contagem.guardar(video)
-        recortes.recortar_todos(video, lambda feito, total: Video.objects.filter(pk=video.pk, parar=False).update(
+        recortes.recortar_todos(video, lambda feito, total: not FECHANDO.is_set() and Video.objects.filter(pk=video.pk, parar=False).update(
             etapa="Recortando os pontos", feito=feito, total=total))
+        if FECHANDO.is_set():
+            return
         medidas["Recortando os pontos"] = round(medidas.get("Recortando os pontos", 0) + time.time() - inicio, 1)
         video = Video.objects.filter(pk=video.pk).first()
         if video is None:
@@ -200,7 +215,7 @@ def analisar(video):
         for sobra in [*(video.pasta / nome for nome in SOBRAS), *(a for nome in SOBRAS_COM_NUMERO for a in video.pasta.glob(nome))]:
             tirar(sobra)
     if campos["situacao"] == "erro":
-        campos["aviso"] = "A análise parou no meio. Continue de onde parou ou confira se o vídeo abre no seu aparelho."
+        campos["aviso"] = PAROU
         print("\n".join(linhas), flush=True)
     Video.objects.filter(pk=video.pk).update(**campos)
     if campos["situacao"] == "bola":               # a bola pode ter chegado bem na hora de sair: confere depois de gravar
@@ -214,19 +229,38 @@ def proximo(situacao):
             .order_by("na_fila_desde").first())
 
 
+def tropecar(video, situacao, tropecos):
+    """O programa falhou neste vídeo. Pode ter sido passageiro, então ele ganha outra chance, no fim da fila; na segunda vez para e avisa a
+    pessoa. Sem isto, ele seria sempre o primeiro e ninguém atrás dele andaria."""
+    tropecos[video.pk] += 1
+    campos = {"situacao": situacao, "na_fila_desde": timezone.now()}
+    if tropecos[video.pk] > 1:
+        del tropecos[video.pk]
+        campos = {"situacao": "erro", "aviso": PAROU}
+    Video.objects.filter(pk=video.pk, situacao__in=(situacao, "rodando")).update(etapa="", feito=0, total=0, **campos)
+
+
 def repetir(fim, situacao, fazer, a_parte=None):
+    tropecos = Counter()
     while not fim.is_set():
+        video = None
         try:
             close_old_connections()
             video = proximo(situacao)
             if video:
                 fazer(video)
+                tropecos.pop(video.pk, None)
                 continue
             if a_parte:
                 a_parte()
         except Exception as e:                     # um vídeo com problema não derruba a fila
             print(f"Erro na fila ({type(e).__name__}: {e})", flush=True)
             fim.wait(5)
+            if video:
+                try:
+                    tropecar(video, situacao, tropecos)
+                except Exception as outro:         # nem o banco responde: tenta tudo de novo daqui a pouco
+                    print(f"Erro na fila ({type(outro).__name__}: {outro})", flush=True)
         fim.wait(1)
 
 

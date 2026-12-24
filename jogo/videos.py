@@ -77,9 +77,9 @@ def receber_parte(request, pk):
     if not 0 < chegando <= min(settings.PEDACO, video.tamanho - video.recebido):
         return negar("Pedaço inválido.")
     gravados = 0
-    with open(video.original, "r+b" if video.original.exists() else "wb") as f:
+    video.original.touch()
+    with open(video.original, "r+b") as f:              # nunca corta o arquivo: outra janela pode estar mais adiante no mesmo envio
         f.seek(video.recebido)
-        f.truncate()
         while gravados < chegando and (bloco := request.read(min(chegando - gravados, 1 << 20))):
             f.write(bloco)
             gravados += len(bloco)

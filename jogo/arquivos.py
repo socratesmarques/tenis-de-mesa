@@ -1,5 +1,6 @@
 """Fotos e vídeos em disco: gravar, servir em pedaços e apagar junto com o registro."""
 import io
+import os
 import re
 import shutil
 import uuid
@@ -86,17 +87,22 @@ def enviar(request, caminho, tipo, baixar=None):
     """Com suporte a pedaços (Range), que o iPhone exige para tocar vídeo. Nunca fica em cache compartilhado."""
     if not caminho.is_file():
         raise Http404
-    total = caminho.stat().st_size
+    try:
+        aberto = open(caminho, "rb")
+    except FileNotFoundError:                              # sumiu agora mesmo, como a imagem do momento quando a análise acaba
+        raise Http404 from None
+    total = os.fstat(aberto.fileno()).st_size              # deste que foi aberto: o do disco pode ser trocado por outro no meio
     faixa = re.fullmatch(r"bytes=(\d*)-(\d*)", request.headers.get("Range", ""))
     if faixa and (faixa[1] or faixa[2]):
         de, ate = (int(faixa[1]), min(int(faixa[2] or total - 1), total - 1)) if faixa[1] else (max(total - int(faixa[2]), 0), total - 1)
         if de > ate:
+            aberto.close()
             return HttpResponse(status=416, headers={"Content-Range": f"bytes */{total}"})
-        r = FileResponse(Pedaco(open(caminho, "rb"), de, ate - de + 1), content_type=tipo, status=206)
+        r = FileResponse(Pedaco(aberto, de, ate - de + 1), content_type=tipo, status=206)
         r["Content-Range"] = f"bytes {de}-{ate}/{total}"
         r["Content-Length"] = ate - de + 1
     else:
-        r = FileResponse(open(caminho, "rb"), content_type=tipo)
+        r = FileResponse(aberto, content_type=tipo)
         r["Content-Length"] = total
     r["Accept-Ranges"] = "bytes"
     r["Cache-Control"] = "private, no-store"

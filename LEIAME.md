@@ -110,7 +110,8 @@ ajustar nada. O placar da transmissão diz quem sacou e quem ganhou:
 | Quem perdeu o ponto | 25 de 31 (81%); com certeza alta, 10 de 10 |
 | Quem sacou, quando arrisca | 25 de 33 (76%) |
 
-É um jogo só, de profissionais, com a câmera atrás da mesa: ali o jogador da frente esconde a bola, e com o celular de lado deve ser mais fácil,
+Refeita do zero, com o vídeo preparado de novo, a análise deu 41 de 44, 24 de 32 (7 de 7 com certeza alta) e 25 de 31: um ou dois pontos para lá ou para cá são
+normais. É um jogo só, de profissionais, com a câmera atrás da mesa: ali o jogador da frente esconde a bola, e com o celular de lado deve ser mais fácil,
 mas isso ainda não foi medido. `python teste_partida.py --lista` mostra ponto por ponto. No seu jogo, a taxa aparece sozinha conforme
 você confere os pontos: a página do mapa mostra quantos palpites estavam certos. Em vídeo de melhores momentos faltam pontos, e por isso o set
 e o placar que o sistema conta saem errados: marque à mão onde cada set começa.

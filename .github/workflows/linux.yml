@@ -1,0 +1,77 @@
+# Em todo envio, em qualquer ramo: os testes que não dependem de placa de vídeo. O caminho completo no Windows fica no windows.yml.
+name: linux
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Instalar
+        run: |
+          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt
+      - name: Regras, contas e acesso
+        run: |
+          python manage.py makemigrations --check --dry-run
+          python manage.py test jogo
+      - name: As telas num navegador de verdade
+        run: python teste_telas.py fotos
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: fotos-das-telas
+          path: fotos
+          if-no-files-found: ignore
+  analise:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        teste: ["teste_placar.py teste_mesa.py teste_som.py teste_velocidade.py", "teste_pontos.py teste_olhar.py", teste_video.py, teste_sistema.py]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Instalar
+        run: |
+          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt
+      - name: Testar
+        run: for t in ${{ matrix.teste }}; do echo "== $t"; python "$t" || exit 1; done
+  montador:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: montador
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: montador/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - name: Os arquivos prontos são os deste código
+        run: |
+          npm run pronto
+          git diff --exit-code --stat -- montador-de-raquete.html ../jogo/static/jogo || { echo "Rode npm run pronto e envie os arquivos."; exit 1; }

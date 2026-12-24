@@ -1,8 +1,9 @@
-numpy
-opencv-python
-ultralytics
-imageio-ffmpeg
-onnx
+# o teto evita que uma versão grande nova, ainda não testada, quebre a instalação de quem baixa hoje
+numpy<3
+opencv-python<6
+ultralytics<9
+imageio-ffmpeg<1
+onnx<2
 Django>=5.2,<5.3
 django-allauth>=65.23,<66
 whitenoise>=6.12,<7

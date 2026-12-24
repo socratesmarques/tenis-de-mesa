@@ -40,11 +40,11 @@ export function Bancada({montagem, trocar, anterior, fixa, fixar, esquecer, cor,
           <div className="vaga madeira"><button type="button" className="peca" onClick={() => setAbrindo("madeira")}><small>Madeira</small><b>{r.madeira?.nome ?? "Escolher madeira"}</b>{r.madeira && <span>{r.madeira.generica ? "Classe genérica" : `${r.madeira.marca}, ${precoCurto(r.madeira.preco)}`}</span>}</button></div>
           {vaga("fh")}{vaga("bh")}
         </div>
-        <dl className="totais">
+        <div className="totais"><dl>
           <div><dt>Peso montado</dt><dd>{r.peso ? <>≈ {numero(r.peso, 0)} g{antes && <Troca v={r.peso - antes.peso!} un=" g"/>}</> : "–"}</dd></div>
-          <div><dt>Preço lá fora, em reais</dt><dd>{r.preco ? <>≈ {emDinheiro(r.preco)}{antes && <Troca v={r.preco - antes.preco} un="" dinheiro/>}</> : "–"}</dd></div>
+          <div><dt>Preço lá fora, em reais</dt><dd>{r.preco ? <>≈ {emDinheiro(r.preco)}{antes && <Troca v={r.preco - antes.preco} un="" dinheiro/>}</> : "–"}</dd></div></dl>
           <div className="acoes"><button type="button" className="fraco" onClick={() => trocar(VAZIA)} disabled={!r.madeira && !r.fh && !r.bh}>Começar do zero</button></div>
-        </dl>
+        </div>
         {conta && <div className="da-conta" role="status">{conta.minha && iguais(conta.minha, montagem) ? <p>Esta é a sua raquete, guardada na sua conta.</p>
           : <>{!conta.minha && iguais(montagem, EXEMPLO) && <p>Esta é uma raquete de exemplo. Troque as peças pelas suas e guarde.</p>}
             {r.perfis && <button type="button" className="principal" onClick={conta.guardar}>Guardar como a minha raquete</button>}{conta.minha && <button type="button" className="fraco" onClick={() => trocar(conta.minha!)}>Voltar para a minha</button>}</>}{conta.aviso && <p>{conta.aviso}</p>}</div>}

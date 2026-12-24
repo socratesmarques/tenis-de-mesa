@@ -34,6 +34,7 @@ function fechar() { aberta = null; pintar(); marcar(); fecharVideos(); }
 function marcar() { for (const b of document.querySelectorAll(".metade.dele button, #saques button")) b.setAttribute("aria-pressed", !b.disabled && b.dataset.zona === aberta); }
 
 montarZonas(mesa, ({zona, meu}) => { if (!meu) abrir(zona); });
+mesa.querySelector(".minha").ariaHidden = "true";                 // a minha metade aqui é só desenho
 for (const b of mesa.querySelectorAll(".metade button")) {
   const z = !b.closest(".minha") && zonas[b.dataset.zona];
   b.disabled = !z;

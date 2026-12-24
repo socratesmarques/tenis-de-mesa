@@ -15,6 +15,10 @@
     <fieldset class="fins"><legend>Como terminou</legend><div id="fins"></div></fieldset>
     <div class="caiu"><div><h3 id="titulo-lugar">Onde a última bola caiu</h3><p id="ajuda-lugar"></p></div>{% include "jogo/mesao.html" %}</div>
     <div class="mais"><button type="button" class="fraco" id="vale">Não foi ponto</button><button type="button" class="fraco" id="abre">Um set novo começa aqui</button></div>
+    <details class="teclado"><summary>Conferir pelo teclado</summary><dl>
+      <div><dt><kbd>Enter</kbd></dt><dd>confirma o palpite e passa ao próximo</dd></div><div><dt><kbd>1</kbd></dt><dd>ponto meu</dd></div><div><dt><kbd>2</kbd></dt><dd>ponto de {{ partida.adversario }}</dd></div>
+      <div><dt><kbd>R</kbd> <kbd>F</kbd> <kbd>N</kbd> <kbd>W</kbd></dt><dd>rede, fora, não alcançou, winner</dd></div><div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>anterior e próximo</dd></div>
+      <div><dt><kbd>Espaço</kbd></dt><dd>para e toca o vídeo</dd></div><div><dt><kbd>L</kbd></dt><dd>câmera lenta</dd></div><div><dt><kbd>X</kbd></dt><dd>não foi ponto</dd></div></dl></details>
   </div>
 </section>
 <section id="acabou" class="folha" hidden><h2>Tudo conferido</h2><p>O mapa já usa o que você disse.</p>

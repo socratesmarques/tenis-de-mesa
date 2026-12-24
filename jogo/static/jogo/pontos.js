@@ -1,8 +1,8 @@
-// Conferir ponto por ponto. Tocar em quem ganhou guarda e já passa para o próximo.
+// Conferir ponto por ponto. Tocar em quem ganhou guarda e já passa para o próximo. Dá para fazer tudo pelo teclado (no fim do arquivo).
 const $ = id => document.getElementById(id), ler = id => JSON.parse($(id).textContent);
 const COMO = {rede: "Rede", fora: "Fora", nao_alcancou: "Não alcançou", winner: "Winner"}, dele = ler("adversario");
 const cabecalhos = {"X-CSRFToken": document.querySelector("meta[name=csrf]").content};
-let pontos = ler("pontos"), atual = null, como = "", ocupado = false, espera = null;
+let pontos = ler("pontos"), atual = null, como = "", ocupado = false, espera = null, depois = null;
 
 const falta = p => p.vale && !p.conferido, indice = () => pontos.findIndex(p => p.id === atual);
 const botoes = [...document.querySelectorAll("[data-ganhei]")], mesa = document.querySelector(".mesao");
@@ -73,7 +73,10 @@ async function salvar(campos) {
     $("problema").textContent = e instanceof TypeError || e instanceof SyntaxError || !e.message ? "Não consegui guardar. Confira a conexão e toque de novo." : e.message;
     $("problema").hidden = false;
     return false;
-  } finally { ocupado = false; }
+  } finally {
+    ocupado = false;
+    if (depois) { setTimeout(depois); depois = null; }           // a tecla apertada enquanto guardava
+  }
 }
 function seguir() {
   const i = indice(), resto = [...pontos.slice(i + 1), ...pontos.slice(0, i)].find(falta);
@@ -84,15 +87,17 @@ function seguir() {
   $("acabou").scrollIntoView({block: "center"});
 }
 
-for (const b of botoes) b.onclick = async () => {
-  const p = pontos.find(q => q.id === atual), meu = b.dataset.ganhei === "1";
+// `sem_foco`: veio do dedo, do mouse ou de um atalho. Quem anda pela tela com o Tab é levado ao próximo passo
+async function dizer(meu, sem_foco) {
+  const p = pontos.find(q => q.id === atual);
   if (p.conferido && p.ganhei === meu) return salvar({ganhei: "", como: ""});             // tocar de novo desfaz
   const fim = como || (meu === p.palpite ? p.como_visto : "");
-  if (!await salvar({ganhei: b.dataset.ganhei, como: fim})) return;
+  if (!await salvar({ganhei: meu ? 1 : 0, como: fim})) return;
   como = "";
   if (fim) espera = setTimeout(seguir, 650);
-  else $("fins").querySelector("button").focus({preventScroll: true});                      // falta só dizer como terminou
-};
+  else if (!sem_foco) $("fins").querySelector("button").focus({preventScroll: true});          // falta só dizer como terminou
+}
+for (const b of botoes) b.onclick = e => dizer(b.dataset.ganhei === "1", e.detail > 0);
 for (const b of $("fins").children) b.onclick = async () => {
   const p = pontos.find(q => q.id === atual);
   if (!p.conferido) { como = como === b.dataset.como ? "" : b.dataset.como; return mostrar(atual, false); }
@@ -106,5 +111,27 @@ $("depois").onclick = () => mostrar(pontos[indice() + 1].id);
 $("lento").onclick = () => { const l = $("lento").ariaPressed !== "true"; $("lento").ariaPressed = l; $("clipe").playbackRate = l ? .4 : 1; };
 $("clipe").onloadeddata = () => { $("clipe").playbackRate = $("lento").ariaPressed === "true" ? .4 : 1; };
 $("fita").onclick = e => { const a = e.target.closest("a"); if (a) { e.preventDefault(); mostrar(+a.dataset.id); $("conferencia").scrollIntoView({block: "start"}); } };
+
+// pelo teclado: a mão não sai do lugar numa partida de cem pontos
+const TECLAS = {
+  "1": () => dizer(true, true), "2": () => dizer(false, true),
+  Enter: () => { const p = pontos.find(q => q.id === atual); if (p.conferido || !p.vale) seguir(); else if (p.palpite !== null) dizer(p.palpite, true); },
+  ArrowLeft: () => $("antes").click(), ArrowRight: () => $("depois").click(),
+  " ": () => { const v = $("clipe"); if (v.paused) v.play().catch(() => {}); else v.pause(); },
+  l: () => $("lento").click(), x: () => $("vale").click(),
+  r: () => terminou("rede"), f: () => terminou("fora"), n: () => terminou("nao_alcancou"), w: () => terminou("winner"),
+};
+const terminou = fim => $("fins").querySelector(`[data-como=${fim}]`).click();
+// clicou com o mouse e foi para o teclado: sem isto o Enter apertaria de novo o último botão, e desfaria a resposta
+$("conferencia").addEventListener("click", e => { if (e.detail > 0) document.activeElement.blur(); });
+addEventListener("keydown", e => {
+  const acao = TECLAS[e.key.length === 1 ? e.key.toLowerCase() : e.key], onde = e.target.closest("button,a,video,input,select,textarea,summary");
+  if (!acao || e.ctrlKey || e.metaKey || e.altKey || e.repeat && !e.key.startsWith("Arrow") || $("conferencia").hidden) return;
+  if (onde && (["Enter", " "].includes(e.key) || onde.matches("video,input,select,textarea"))) return;      // ali a tecla já tem o próprio serviço
+  if (["1", "2"].includes(e.key) && !pontos.find(q => q.id === atual).vale) return;
+  e.preventDefault();
+  if (ocupado) depois = acao; else acao();
+});
+
 const pedido = +new URLSearchParams(location.search).get("ponto");
 mostrar((pontos.find(p => p.id === pedido) || pontos.find(falta) || pontos[0]).id);

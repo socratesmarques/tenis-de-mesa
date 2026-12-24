@@ -11,7 +11,7 @@ import time
 from collections import Counter
 
 from django.conf import settings
-from django.db import close_old_connections, connection
+from django.db import OperationalError, close_old_connections, connection
 from django.utils import timezone
 from django.utils.formats import date_format
 
@@ -116,11 +116,17 @@ def rodar(video, cmd):
 
     def vigiar():
         """A pessoa cancelou, apagou o vídeo ou a conta, ou o programa está fechando: para na hora."""
-        while not acabou.wait(1.5):
-            if FECHANDO.is_set() or Video.objects.filter(pk=video.pk).values_list("parar", flat=True).first() is not False:
-                encerrar(p)
-                break
-        connection.close()
+        try:
+            while not acabou.wait(1.5):
+                try:
+                    seguir = not FECHANDO.is_set() and Video.objects.filter(pk=video.pk).values_list("parar", flat=True).first() is False
+                except OperationalError:                   # o banco estava ocupado: pergunta de novo, senão o botão de cancelar deixaria de valer
+                    continue
+                if not seguir:
+                    encerrar(p)
+                    break
+        finally:
+            connection.close()
 
     threading.Thread(target=vigiar, daemon=True).start()
     linhas, etapas, gravado = [], [], 0.0

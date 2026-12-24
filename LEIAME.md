@@ -19,22 +19,27 @@ mais custam pontos, o vídeo de cada um deles, qual saque seu rende mais e um tr
    a bola sendo seguida, os jogadores achados e o vídeo final tomando forma.
 8. **Conferir os pontos**: cada ponto aparece com o vídeo e um palpite de quem ganhou e como terminou. Um toque confirma
    ou corrige. Dá para tocar na mesa e dizer onde a bola caiu, tirar o que não foi ponto, marcar o começo de um set e
-   recortar um ponto que a análise não achou.
+   recortar um ponto que a análise não achou. No computador, dá para fazer tudo pelo teclado: Enter confirma o palpite e passa
+   ao próximo, 1 e 2 dizem de quem foi, R, F, N e W como terminou (a lista completa está na tela).
 9. **Mapa**: onde a última bola caiu nos pontos perdidos e ganhos, com filtros por adversário, período, saque ou recepção
    e set. Escolha o desenho (bolas, bolinhas ou manchas) e toque numa zona para ver os vídeos daqueles pontos. Ao lado, as 3 situações que mais custam pontos.
 10. **Saque** (dentro do Mapa): cada saque seu no lugar em que quicou na mesa do adversário, com os pontos que ele rendeu. A lista vai do
     que mais rende ao que menos rende, e um toque abre os vídeos. Os filtros por adversário, período, partida e set valem aqui também.
-11. **Treino**: o lugar em que você mais perdeu pontos nos últimos 3 meses, com um exercício para fazer com parceiro ou sozinho. Dá para
+11. **Momentos** (dentro do Mapa): em que hora você ganha mais. Os pontos entram pelo número de golpes (decididos no saque, curtos ou
+    longos) e pela altura do set (começo, meio ou reta final), com os mesmos filtros. Um toque abre os vídeos.
+12. **Treino**: o lugar em que você mais perdeu pontos nos últimos 3 meses, com um exercício para fazer com parceiro ou sozinho. Dá para
     escolher outro lugar na mesa. Comece a semana, marque os dias em que treinou (a sugestão é 3) e, nas partidas seguintes em
     vídeo, a tela mostra quantos pontos em cada 100 você perdia ali e quantos perde agora.
-12. **Raquete**: monte a sua em 3D, veja como ela joga e ache trocas. A tela de explorar
+13. **Raquete**: monte a sua em 3D, veja como ela joga e ache trocas. A tela de explorar
     abre no estilo que você pôs no perfil. **Guardar como a minha raquete** deixa a montagem na sua conta; só você vê.
-13. **O vídeo do jogo**: abertura com os nomes e só os pontos (sem o tempo parado), com a câmera perto dos jogadores, a mesa em 3D e a
+14. **O vídeo do jogo**: abertura com os nomes e só os pontos (sem o tempo parado), com a câmera perto dos jogadores, a mesa em 3D e a
     um velocímetro que acompanha a bola o tempo todo. Os maiores ralis passam de novo em câmera lenta logo depois do ponto (um num vídeo curto, até três
     numa partida inteira), e no fim vem um resumo com os números dos dois e o mapa dos quiques. Tem efeitos sonoros junto com o som do jogo.
     A velocidade é uma estimativa pela imagem: quando a medida não é boa, o número fica apagado. O resumo também sai como imagem. O placar entra no vídeo depois que você
     confere todos os pontos: com palpite no meio, ele sairia errado. Vai em 4 formatos: vertical, 16:9, tela cheia e quadrado.
     Nada é publicado: quem manda para alguém é você, e o nome do adversário vai junto.
+15. **Baixar os meus dados** (no perfil): um .zip com tudo o que é seu, menos os vídeos: um arquivo para programas lerem e duas planilhas,
+    das partidas e dos pontos, que abrem no Excel.
 
 A primeira vez demora: instala as bibliotecas e baixa o modelo da bola (46 MB).
 Para usar pelo celular (mesmo Wi-Fi): `iniciar.bat --rede` ou `./iniciar.sh --rede`. Sem https o celular não libera a
@@ -71,6 +76,12 @@ gera o vídeo outra vez, sem perder o que ela conferiu.
 
 **Saque.** Só fala em "melhor saque" com 12 saques ou mais e quando a diferença para os outros não cabe no acaso. Saque com menos de 3
 vezes fica fora da lista.
+
+**Momentos.** O tamanho do ponto é o número de golpes depois do saque: até 1, decidido no saque; de 2 a 4, curto; 5 ou mais, longo. Se a imagem
+não mostrou o saque, não dá para saber quantos golpes houve, e o ponto só entra na conta da altura do set. São até 6 momentos comparados
+ao mesmo tempo, e por isso a conta é até 6 vezes mais exigente antes de dizer que um se destaca: em 48 mil jogadores inventados que ganham
+igual em todos, ela apontou um à toa em 4% no pior caso. O placar de cada ponto conta também os palpites: quanto
+mais pontos conferidos, mais certo ele fica.
 
 **Treino.** Conta os pontos perdidos naquele lugar sobre todos os pontos jogados, antes e depois do dia em que o treino começou, e precisa
 de 24 pontos de cada lado. Só diz "Melhorou" quando a diferença não cabe no acaso: em 90 mil jogadores inventados que não mudaram
@@ -141,14 +152,16 @@ ponto. Ela guarda tudo em `saida/` e não conversa com as contas.
 
 ### Por dentro
 - `manage.py abrir` prepara o banco e abre dois processos: o site e o trabalhador (`manage.py trabalhador`), que analisa
-  um vídeo por vez. Se o computador desligar no meio, a análise continua de onde parou.
+  um vídeo por vez. Se o computador desligar no meio, a análise continua de onde parou. Se o trabalhador cair, o site abre outro; fechar
+  o site, de qualquer jeito, fecha os dois e para a análise em curso.
+- Um vídeo que faz o programa falhar ganha uma segunda chance no fim da fila. Se falhar de novo, vira "Não deu certo" e os outros seguem.
 - `raiox/` tem a configuração e `jogo/` tem as telas, os modelos e os testes. A análise continua nos arquivos da raiz.
 - `olhar.py` é a primeira olhada: separa 24 momentos do vídeo inteiro, fica com os da câmera principal, acha a mesa e os
   jogadores. Só mostra a mesa como achada se houver linha branca nos 4 lados e a forma for a de uma mesa; senão, pergunta.
 - `trajeto.py` descobre a câmera em metros pelos 4 cantos da mesa e escolhe a bola da mesa certa. `pontos.py` acha os
   quiques, separa os pontos e diz quem sacou e quem perdeu. `jogo/contagem.py` transforma isso nos pontos da partida, com
-  set e lado; `jogo/mapa.py` faz as contas do mapa e escreve a frase que abre as telas. `jogo/saque.py` faz as do saque e
-  `jogo/treino.py` tem os exercícios, a escolha do ponto fraco e a medida de quanto mudou.
+  set e lado; `jogo/mapa.py` faz as contas do mapa e escreve a frase que abre as telas. `jogo/saque.py` faz as do saque,
+  `jogo/momentos.py` as do tamanho do ponto e da altura do set, e `jogo/treino.py` tem os exercícios, a escolha do ponto fraco e a medida de quanto mudou.
 - `video.py` monta o vídeo e `arte.py` desenha a mesa, o placar, a abertura e o resumo, com as mesmas cores e o mesmo calor
   de `jogo/static/jogo/mesao.js`: mudou num, mude no outro. `som.py` põe o som do jogo nos pontos e os efeitos, todos feitos por conta
   (nenhum arquivo de fora), nos instantes que o `video.py` anotou.
@@ -176,11 +189,13 @@ ponto. Ela guarda tudo em `saida/` e não conversa com as contas.
 - `sem_wmi.py` evita uma falha do Python 3.12 no Windows que derrubava o programa com o computador ocupado.
 - `jogo/raquete.py` mostra o montador dentro do site e confere o que chega antes de guardar no perfil. O programa é feito em `montador/`: mudou lá,
   rode `npm run pronto`, que refaz `raquete.js` e `raquete-busca.js`. Um teste avisa se o catálogo deles ficou velho.
+- `jogo/levar.py` monta o "Baixar os meus dados". Um campo novo no banco entra sozinho; uma tabela nova precisa entrar em `juntar()`.
 - **Cada pessoa só acessa o que é dela:** toda busca começa por `dono=request.user` e o que é de outra dá 404.
   `jogo/tests/test_acesso.py` percorre todas as rotas; uma rota nova que não entre nele faz o teste falhar.
 
 ### Testes
     python manage.py test jogo          (regras, contas e acesso: segundos)
+    python teste_telas.py               (as telas num navegador de verdade, no computador e no celular; precisa do Node e do Edge ou Chrome)
     python teste_mesa.py                (câmera e rede)
     python teste_olhar.py               (acha a mesa num vídeo que começa sem ela)
     python teste_placar.py              (saque, placar e o nome que acompanha o jogador)
@@ -192,6 +207,9 @@ ponto. Ela guarda tudo em `saida/` e não conversa com as contas.
     python teste_sistema.py             (ponta a ponta no sistema novo, com dados temporários)
     python teste_servidor.py            (ponta a ponta no app.py, que precisa estar aberto; com o site na 8000, abra o app.py
                                         com --porta 8013 e passe http://127.0.0.1:8013)
+
+No GitHub, o `linux.yml` roda quase todos em cada envio, em qualquer ramo, junto com os do montador, e o `windows.yml` faz o caminho completo no
+Windows quando algo entra na `main`. O `teste_placa.py` fica de fora, porque lá não há placa de vídeo.
 
 ## Publicar num site
 Ainda não está pronto para o público: faltam o banco do servidor, o envio de e-mail, a cópia fora da máquina e a revisão

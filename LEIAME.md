@@ -48,6 +48,10 @@ A primeira vez demora: instala as bibliotecas e baixa o modelo da bola (46 MB).
 Para usar pelo celular (mesmo Wi-Fi): `iniciar.bat --rede` ou `./iniciar.sh --rede`. Sem https o celular não libera a
 placa de vídeo, então abra a página do vídeo no computador para a parte da bola.
 
+Para alguém de longe abrir o site: deixe o **iniciar.bat** aberto e dê dois cliques em **link.bat**. Ele usa o cloudflared, da Cloudflare,
+e mostra um endereço https que vale enquanto a janela estiver aberta (da próxima vez, é outro). Quem tem o link vê a página inicial, com o
+vídeo de fundo; para entrar, só com convite, feito por você em `/convites/` desse mesmo endereço. Você pode continuar no seu endereço de sempre.
+
 Quem segue a bola é a placa de vídeo, de qualquer marca, usada pelo próprio navegador (Chrome ou Edge atualizados):
 não precisa instalar nada para ela. Sem placa, o processador do servidor pode seguir a bola, mas leva de 1 a 2,5 segundos
 por quadro; em vídeo longo o programa pergunta antes.

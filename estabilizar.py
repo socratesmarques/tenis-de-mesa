@@ -71,13 +71,22 @@ class Tripe:
                 achados = cv2.goodFeaturesToTrack(self.ref, 4, 0.02, 8, mask=area)
                 self.p += [] if achados is None else list(achados)
         self.p = np.float32(self.p).reshape(-1, 1, 2)
+        self.ref_sem_luz = self.sem_luz(self.ref)
 
     def cinza(self, q):
         return cv2.cvtColor(cv2.resize(q, (round(self.w * self.k), round(self.h * self.k)), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
 
-    def procurar(self, cinza):
+    @staticmethod
+    def sem_luz(cinza):
+        """Cada ponto comparado com a vizinhança: o desenho fica, a luz e a cor do momento saem."""
+        f = cinza.astype(np.float32)
+        media = cv2.blur(f, (31, 31))
+        varia = np.sqrt(np.maximum(cv2.blur(f * f, (31, 31)) - media * media, 9))
+        return np.uint8(np.clip(128 + 42 * (f - media) / varia, 0, 255))
+
+    def procurar(self, cinza, ref=None):
         """Onde está agora cada canto da referência, e quais deles valem."""
-        agora, vistos, _ = cv2.calcOpticalFlowPyrLK(self.ref, cinza, self.p, None, winSize=(15, 15), maxLevel=1)
+        agora, vistos, _ = cv2.calcOpticalFlowPyrLK(self.ref if ref is None else ref, cinza, self.p, None, winSize=(15, 15), maxLevel=1)
         bons = vistos.ravel() == 1
         bons[bons] = np.linalg.norm((agora - self.p)[bons, 0], axis=1) < 4          # o que andou muito é gente passando
         return agora, bons
@@ -97,11 +106,13 @@ class Tripe:
         M = np.linalg.inv(E) @ F @ G @ E
         return M / M[2, 2]
 
-    def medir(self, q):
-        """Matriz que leva o quadro até a referência: FIRME se não tremeu, None se mexeu demais ou se não deu para ter certeza."""
+    def medir(self, q, outra_luz=False):
+        """Matriz que leva o quadro até a referência: FIRME se não tremeu, None se mexeu demais ou se não deu para ter certeza.
+        `outra_luz`: ignora a luz e a cor, que o celular muda sozinho. Custa o dobro."""
         if len(self.p) < 40:
             return None
-        agora, bons = self.procurar(self.cinza(q))
+        cinza = self.cinza(q)
+        agora, bons = self.procurar(self.sem_luz(cinza), self.ref_sem_luz) if outra_luz else self.procurar(cinza)
         if bons.sum() < 0.5 * len(self.p):
             return None
         M, dentro = cv2.estimateAffinePartial2D(self.p[bons], agora[bons], method=cv2.RANSAC, ransacReprojThreshold=0.5)
@@ -251,10 +262,8 @@ class Cena:
     def alinhar(self, q):
         """Matriz que leva o quadro até a referência, ou None se for outra cena."""
         mini = pequeno(q)
-        if parecido(mini, self.mini) < self.OUTRA:         # nem com a cor média igualada? o celular muda o branco sozinho
-            ganho = np.clip(self.mini.mean((0, 1)) / np.maximum(1, mini.mean((0, 1))), 0.6, 1.6)
-            if parecido(np.clip(mini * ganho, 0, 255), self.mini) < self.OUTRA:
-                return None
+        if parecido(mini, self.mini) < self.OUTRA:         # pode ser só a cor, que o celular muda sozinho
+            return self.tripe.medir(q, True)
         pouco = self.tripe.medir(q)
         if pouco is not None:                          # os cantos estão todos no lugar: é a mesma câmera, mesmo que o celular tenha mudado a cor ou a luz
             return pouco
@@ -263,6 +272,9 @@ class Cena:
         H = None if perto is None else self.tripe.afinar(q, perto)
         if H is not None and self.serve(mini, H):
             return self.pronta(H)
+        pouco = self.tripe.medir(q, True)
+        if pouco is not None:
+            return pouco
         k, d = self.pontos(q)
         if d is None or self.d is None:
             return None

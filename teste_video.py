@@ -229,7 +229,12 @@ class DeUmaVez(NaPasta):
         self.assertEqual((len(a), novo["cortes"]), (90, [0]))
         antes, depois = ginasio(), np.clip(ginasio() * self.OUTRO_BRANCO, 0, 255).astype(np.uint8)
         self.assertFalse(estabilizar.mesma_cena(estabilizar.pequeno(depois), estabilizar.pequeno(antes)))      # só pela cor, pareceria outra câmera
-        self.assertIs(estabilizar.Cena(antes).alinhar(depois), FIRME)
+        cena = estabilizar.Cena(antes)
+        self.assertIs(cena.alinhar(depois), FIRME)
+        escuro = np.clip((antes / 255.0) ** 1.8 * 200, 0, 255).astype(np.uint8)                                  # a luz também mudou
+        self.assertIsNone(cena.tripe.medir(escuro))
+        self.assertIs(cena.alinhar(escuro), FIRME)
+        self.assertIsNone(cena.alinhar(cv2.flip(depois, 1)))                                                     # outra câmera continua sendo outra
 
     def test_o_que_ja_serve_nao_e_gravado_de_novo(self):
         self.gravar("firme.mp4", self.jogo(90), "-c:v", "libx264", "-preset", "ultrafast", "-crf", "12")

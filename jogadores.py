@@ -6,6 +6,20 @@ import numpy as np
 import ao_vivo
 from estabilizar import em_paralelo
 
+AO_LADO = 1.2         # metros: quem está mais longe do que isto da beirada comprida da mesa não está jogando
+
+
+def lugar_na_mesa(cantos):
+    """Função que diz onde a pessoa está, em metros, contados na mesa: (ao longo dela, de 0 a 2,74; na largura, de 0 a 1,525). A cintura fica na
+    altura do tampo, então bastam os 4 cantos. None: atrás do horizonte da mesa, que é o público lá no fundo."""
+    H = cv2.getPerspectiveTransform(np.float32(cantos), np.float32([[0, 0], [0, 1.525], [2.74, 1.525], [2.74, 0]]))
+    frente = (H @ [*np.mean(cantos, axis=0), 1])[2]
+
+    def onde(c):
+        x, y, w = H @ [(c[0] + c[2]) / 2, c[3] - 0.45 * (c[3] - c[1]), 1]
+        return (x / w, y / w) if w * frente > 0 else None
+    return onde
+
 
 def candidatos(caixas, pontos_mesa, fundo=False):
     """Quem pode ser o jogador de cada lado: as pessoas perto da ponta da mesa. {lado: [número da caixa]}, da maior para a menor.
@@ -13,7 +27,7 @@ def candidatos(caixas, pontos_mesa, fundo=False):
     xs = [p[0] for p in pontos_mesa[:4]]
     esq, dir_ = min(xs), max(xs)
     larg, folga = dir_ - esq, 1.6 if fundo else 0.8
-    lados = {}
+    lados, onde = {}, lugar_na_mesa([pontos_mesa[n] for n in (0, 3, 2, 1)])
     for i, (x1, y1, x2, y2) in enumerate(caixas):
         cx = (x1 + x2) / 2
         if not esq - folga * larg <= cx <= dir_ + folga * larg:
@@ -22,17 +36,18 @@ def candidatos(caixas, pontos_mesa, fundo=False):
             lado = "PERTO" if y2 > (pontos_mesa[4][1] + pontos_mesa[5][1]) / 2 + 0.3 * larg else "LONGE"
         else:
             lado = "ESQUERDA" if cx < (esq + dir_) / 2 else "DIREITA"
+        lugar = onde(caixas[i])
+        if lugar:                                      # passa na frente da câmera, ao lado da mesa: não está jogando
+            ao_lado = abs(lugar[1] - 0.7625) - 0.7625
+            outra_ponta = not fundo and (lugar[0] > 1.37) != (lado == "DIREITA")      # parece de um lado na imagem, mas pisa no outro
+            if 0 < lugar[0] < 2.74 and ao_lado > AO_LADO or outra_ponta and ao_lado > 0.5:
+                continue
         lados.setdefault(lado, []).append(i)
     return {lado: sorted(quais, key=lambda i: -tamanho(caixas[i])) for lado, quais in lados.items()}
 
 
 def tamanho(caixa):
     return (caixa[2] - caixa[0]) * (caixa[3] - caixa[1])
-
-
-def escolher(caixas, pontos_mesa, fundo=False):
-    """Numa imagem só, sem saber o que veio antes: a maior pessoa de cada lado."""
-    return {lado: quais[0] for lado, quais in candidatos(caixas, pontos_mesa, fundo).items()}
 
 
 def seguir(quadros, larg):

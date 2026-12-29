@@ -168,11 +168,24 @@ class Mesa(Caso):
         r = self.client.get(tela)
         self.assertContains(r, 'id="momento" min="0" max="2"')
         self.assertContains(r, "Em 5 de 8 momentos a câmera estava em outro lugar")
-        self.assertContains(r, "<b>1:09</b>")
+        self.assertContains(r, ">1:09</b>")
         for n, m in enumerate(r.context["olhar"]["momentos"]):
             (self.filme.pasta / f"momento_{n}.jpg").write_bytes(b"foto %d" % n)
             foto = self.client.get(m["url"])
             self.assertEqual((foto["Content-Type"], b"".join(foto)), ("image/jpeg", b"foto %d" % n))
+
+    def test_da_para_ver_outra_imagem_dos_jogadores(self):
+        tela = reverse("video", args=[self.filme.pk])
+        self.assertNotContains(self.client.get(tela), 'id="outra-imagem"')           # vídeo olhado antes desta novidade
+        olhar = json.loads((self.filme.pasta / "olhar.json").read_text())
+        dois = [[1, 2, 3, 4], [5, 6, 7, 8]]
+        (self.filme.pasta / "olhar.json").write_text(json.dumps({**olhar, "jogo_em": 48, "jogos": [{"t": 48, "jogadores": dois}, {"t": 78, "jogadores": dois}]}))
+        (self.filme.pasta / "jogo_1.jpg").write_bytes(b"outra")
+        r = self.client.get(tela)
+        self.assertContains(r, 'id="outra-imagem"')
+        self.assertEqual(b"".join(self.client.get(r.context["olhar"]["jogos"][1]["url"])), b"outra")
+        self.client.logout()
+        self.assertNotEqual(self.client.get(r.context["olhar"]["jogos"][1]["url"]).status_code, 200)
 
     def test_sem_mesa_achada_a_tela_ensina_a_procurar(self):
         olhar = json.loads((self.filme.pasta / "olhar.json").read_text())

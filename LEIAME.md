@@ -136,7 +136,13 @@ de memória e 0,5 GB de disco no pico. Numa partida simulada de 15 min a 60 quad
 
 Vídeo de TV demora mais para preparar, porque a câmera anda e dá zoom. Num trecho de 90 s a 50 quadros/s, em 1080p, a preparação caiu de 1.017
 para 345 segundos de processador (a soma dos núcleos), com o alinhamento um pouco mais certeiro. Vídeo que já chega em H.264, sem precisar girar nem diminuir,
-não é mais gravado de novo antes de começar. Seguir a bola em metade dos quadros também foi testado, e descartado: achava 35 pontos em vez de 40.
+não é mais gravado de novo antes de começar. Seguir a bola em metade dos quadros também foi testado, e descartado: achava 35 pontos em vez de 40. Pular os trechos em que a bola não corre
+também: achava de 26 a 39.
+
+Vídeo que precisa ser gravado de novo (outro formato, celular girado, câmera que treme, quadros repetidos) é convertido, alinhado e
+diminuído para a bola numa passada só (`de_uma_vez`, no `estabilizar.py`). Se alguma escolha feita no começo não se confirma com o vídeo
+inteiro, ele vai pelo caminho antigo, em passadas. Num minuto de um vídeo AV1 com metade dos quadros repetidos, os dois caminhos deram os
+mesmos quadros e os mesmos 5 pontos.
 
 O que manda é o número de quadros: a placa segue 31 por segundo sozinha e 24 enquanto o processador procura os jogadores. Em outra
 placa o número muda. **Estimativa, ainda não medida**, para uma partida de 25 min: perto de 1 h a 24 quadros/s e de 2 h a 2 h 30 a

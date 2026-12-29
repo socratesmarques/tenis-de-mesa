@@ -13,6 +13,7 @@ ORT = os.path.join(AQUI, "ort")
 ORT_URL = "https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-1.22.0.tgz"
 ORT_SHA = "Ud/+EBo6mhuaQWt/OjaOk0iNWjXqJoeeMFr6xQEERZdIZH2OWpGzuujz7lfuOBjUa6TEE/sc4nb7Da5dNL34fg=="
 ORT_ARQUIVOS = ("ort.webgpu.min.mjs", "ort-wasm-simd-threaded.jsep.mjs", "ort-wasm-simd-threaded.jsep.wasm")
+L, A = 512, 288                                        # o tamanho em que o modelo vê o vídeo
 trava = threading.Lock()
 
 
@@ -154,37 +155,52 @@ def preparar():
             return False
 
 
-def main(video):
-    import cv2
-    import numpy as np
-    from rastrear import ffmpeg
-    L, A = 512, 288
-    cap = cv2.VideoCapture(video)
-    total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-    # H.264 cru, um quadro por vez e sem quadros fora de ordem: o navegador lê sem precisar de mais nada
-    p = subprocess.Popen([ffmpeg(), "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{L}x{A}", "-r", "30",
+class VideoDaBola:
+    """O vídeo pequeno que o navegador lê, o fundo (sem os jogadores) e as medidas, na pasta atual. Recebe os quadros já em L x A.
+    É H.264 cru, um quadro por vez e sem quadros fora de ordem: o navegador lê sem precisar de mais nada."""
+
+    def __init__(self, total):
+        from rastrear import ffmpeg
+        self.amostra, self.passo, self.n = [], max(1, total // 60), 0
+        self.p = subprocess.Popen([ffmpeg(), "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{L}x{A}", "-r", "30",
                           "-i", "-", "-vf", "scale=out_color_matrix=bt709:out_range=tv", "-c:v", "libx264", "-preset", "veryfast",
                           "-crf", "12", "-bf", "0", "-g", "60", "-pix_fmt", "yuv420p", "-colorspace", "bt709",
                           "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
                           "-x264-params", "aud=1:repeat-headers=1", "-f", "h264", "bola.h264.part"], stdin=subprocess.PIPE)
-    amostra, passo, n = [], max(1, total // 60), 0
+
+    def write(self, q):
+        if self.n % self.passo == 0:
+            self.amostra.append(q)
+        self.p.stdin.write(q.tobytes())
+        self.n += 1
+
+    def abandonar(self):
+        self.p.kill()
+        self.p.wait()
+        if os.path.exists("bola.h264.part"):
+            os.remove("bola.h264.part")
+
+    def release(self, largura, altura, fps):
+        import numpy as np
+        self.p.stdin.close()
+        if self.p.wait() or not self.n:
+            sys.exit("Não consegui preparar o vídeo para o navegador.")
+        np.median(np.stack(self.amostra), axis=0).astype(np.uint8).tofile("fundo.raw")
+        with open("bola_info.json", "w") as f:
+            json.dump({"quadros": self.n, "largura": largura, "altura": altura, "fps": fps}, f)
+        os.replace("bola.h264.part", "bola.h264")      # por último: é o sinal de que está pronto
+
+
+def main(video):
+    import cv2
+    cap = cv2.VideoCapture(video)
+    saida = VideoDaBola(int(cap.get(cv2.CAP_PROP_FRAME_COUNT)))
     while True:
         ok, q = cap.read()
         if not ok:
             break
-        q = cv2.resize(q, (L, A))
-        if n % passo == 0:
-            amostra.append(q)
-        p.stdin.write(q.tobytes())
-        n += 1
-    p.stdin.close()
-    if p.wait() or not n:
-        sys.exit("Não consegui preparar o vídeo para o navegador.")
-    np.median(np.stack(amostra), axis=0).astype(np.uint8).tofile("fundo.raw")
-    with open("bola_info.json", "w") as f:
-        json.dump({"quadros": n, "largura": int(cap.get(3)), "altura": int(cap.get(4)),
-                   "fps": cap.get(cv2.CAP_PROP_FPS) or 30}, f)
-    os.replace("bola.h264.part", "bola.h264")          # por último: é o sinal de que está pronto
+        saida.write(cv2.resize(q, (L, A)))
+    saida.release(int(cap.get(3)), int(cap.get(4)), cap.get(cv2.CAP_PROP_FPS) or 30)
 
 
 if __name__ == "__main__":

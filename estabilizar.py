@@ -1,7 +1,7 @@
 """Fica só com a câmera principal e alinha os quadros (câmera de TV que se mexe).
 Lê o vídeo em passadas, sem guardar quadros na memória. Gera o clipe e um .json ao lado.
 Com o celular apoiado, o caso mais comum, uma passada basta para medir tudo; se ele nem tremeu, nada é gravado de novo."""
-import json, os, shutil, subprocess, sys, threading
+import json, os, re, shutil, subprocess, sys, threading
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 import cv2
@@ -227,10 +227,12 @@ class Cena:
     def alinhar(self, q):
         """Matriz que leva o quadro até a referência, ou None se for outra cena."""
         mini = pequeno(q)
-        if parecido(mini, self.mini) < self.OUTRA:
-            return None
+        if parecido(mini, self.mini) < self.OUTRA:         # nem com a cor média igualada? o celular muda o branco sozinho
+            ganho = np.clip(self.mini.mean((0, 1)) / np.maximum(1, mini.mean((0, 1))), 0.6, 1.6)
+            if parecido(np.clip(mini * ganho, 0, 255), self.mini) < self.OUTRA:
+                return None
         pouco = self.tripe.medir(q)
-        if pouco is not None and mesma_cena(mini, self.mini):
+        if pouco is not None:                          # os cantos estão todos no lugar: é a mesma câmera, mesmo que o celular tenha mudado a cor ou a luz
             return pouco
         # numa mesma tomada a câmera anda pouco de um quadro ao outro: a matriz de um vizinho já chega perto, e o que falta é medido na referência
         perto = self.ultima
@@ -301,6 +303,11 @@ class Gravador:
         else:
             self.cv.write(cv2.cvtColor(yuv, cv2.COLOR_YUV2BGR_I420))
 
+    def abandonar(self):
+        if self.p:
+            self.p.kill()
+            self.p.wait()
+
     def release(self):
         if self.cv:
             return self.cv.release()
@@ -311,8 +318,11 @@ class Gravador:
 
 def levar_yuv(q, H):
     """Como levar(), mas entrega o quadro como o vídeo o guarda: o brilho inteiro e as duas cores com metade do tamanho. É metade da conta."""
-    h, w = q.shape[:2]
-    yuv = cv2.cvtColor(q, cv2.COLOR_BGR2YUV_I420)
+    return levar_planos(cv2.cvtColor(q, cv2.COLOR_BGR2YUV_I420), H)
+
+
+def levar_planos(yuv, H):
+    h, w = yuv.shape[0] * 2 // 3, yuv.shape[1]
     if H is FIRME:
         return yuv
     D, novo = np.diag([0.5, 0.5, 1.0]), np.empty_like(yuv)
@@ -321,6 +331,179 @@ def levar_yuv(q, H):
     cores = yuv[h:].reshape(2, h // 2, w // 2)
     novo[h:] = np.stack([por(c, D @ H @ np.linalg.inv(D), cv2.INTER_LINEAR) for c in cores]).reshape(h // 2, w)
     return novo
+
+
+class SemPressa(Exception):
+    """Fazer tudo de uma vez não serviu para este vídeo: vale o caminho de sempre, em passadas."""
+
+
+def repetida(meio, ant):
+    """O miolo da imagem é o mesmo do quadro anterior? É assim que se vê quadro repetido, comum em gravação de tela e em vídeo reenviado.
+    A mesma régua do examinar(): 25 em 255 são 21 no brilho do vídeo, que vai de 16 a 235."""
+    return ant is not None and cv2.countNonZero(cv2.compare(cv2.absdiff(meio, ant), 21, cv2.CMP_GT)) <= meio.size * 0.003
+
+
+def de_uma_vez(video, saida, filtro, bola=False, se_mexer=False):
+    """Converte, alinha e grava numa passada só, direto do arquivo original, para o vídeo que teria de ser gravado de novo de qualquer jeito.
+    Os quadros repetidos são pulados antes da conta pesada. `bola`: já deixa pronto o vídeo pequeno que o navegador usa.
+    `se_mexer`: o arquivo já serve como está, então só vale a pena se a câmera treme ou há quadros repetidos.
+    As escolhas são as mesmas do main(); no fim elas são refeitas com o vídeo inteiro e, se alguma não bater, SemPressa."""
+    from rastrear import ffmpeg
+    import navegador
+    exe, cap = ffmpeg(), cv2.VideoCapture(video)
+    if not exe:
+        raise SemPressa("sem ffmpeg")
+    ler = lambda *mais: subprocess.Popen([exe, "-v", "error", *mais, "-i", video, "-map", "0:v:0", "-an", "-sws_flags", "bicubic+accurate_rnd", "-vf", filtro, "-pix_fmt", "yuv420p", "-f", "rawvideo", "-"],
+                                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
+    filtro += ",scale=out_color_matrix=bt601:out_range=tv"            # a conta de cor do OpenCV, que é a etiqueta que o Gravador põe
+    # tamanho e quadros por segundo de depois do filtro, que gira, diminui e iguala o ritmo
+    info = subprocess.run([exe, "-hide_banner", "-i", video, "-map", "0:v:0", "-vf", filtro, "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-y", os.devnull],
+                          capture_output=True, encoding="utf-8", errors="replace").stderr.rpartition("Output #0")[2]
+    achado = re.search(r"Video: rawvideo.*?, (\d+)x(\d+).*?, ([\d.]+) fps", info)
+    dura = cap.get(cv2.CAP_PROP_FRAME_COUNT) / (cap.get(cv2.CAP_PROP_FPS) or 30)
+    if not achado or dura <= 0:
+        raise SemPressa("não deu para saber o tamanho")
+    w, h, fps = int(achado[1]), int(achado[2]), float(achado[3])
+    tam, total = w * h * 3 // 2, max(1, round(dura * fps))
+
+    def crus(p, quantos=None):
+        try:
+            n = 0
+            while quantos is None or n < quantos:
+                q = np.empty(tam, np.uint8)
+                vista, tem = memoryview(q), 0
+                while tem < tam and (lido := p.stdout.readinto(vista[tem:])):
+                    tem += lido
+                if tem < tam:
+                    break
+                yield q.reshape(h * 3 // 2, w)
+                n += 1
+        finally:
+            p.kill()
+            p.stdout.close()
+            p.wait()
+
+    colorido = lambda yuv: cv2.cvtColor(yuv, cv2.COLOR_YUV2BGR_I420)
+    miolo = lambda yuv: yuv[h // 7:h * 7 // 10, w // 4:w * 3 // 4]
+    # amostra: a referência (a mesma escolha de escolher_referencia) e se há quadros repetidos
+    amostras, novos, vistos = [], 0, 0
+    for k in (10, 4, 6, 7, 9, 11, 13, 14, 16):
+        ant = None
+        for n, q in enumerate(crus(ler("-ss", f"{dura * k / 20:.3f}"), 12)):
+            if n == 0:
+                amostras.append(colorido(q))
+            elif not repetida(miolo(q), ant):
+                novos += 1
+            vistos += n > 0
+            ant = miolo(q).copy()
+    if len(amostras) < 3:
+        raise SemPressa("vídeo curto")
+    minis = np.array([pequeno(q) for q in amostras])
+    melhor = mais_tipico(minis)
+    cena = Cena(amostras[0 if parecido(minis[0], minis[melhor].astype(np.int16)) >= 0.5 else melhor])
+    repetidos = novos <= 0.85 * vistos
+    if se_mexer and not repetidos and all(cena.alinhar(q) is FIRME for q in amostras):
+        raise SemPressa("já está firme")
+    minimo = max(10, int(fps * (novos / vistos if repetidos else 1)))
+
+    def olhar(par):
+        i, yuv, novo = par
+        if repetidos and not novo:
+            return i, novo, None, None, None, None
+        q = colorido(yuv)
+        H = cena.alinhar(q)
+        pronto = None if H is None else levar_planos(yuv, H)
+        return i, novo, pequeno(q), H, yuv if H is None else pronto, pronto is not None and bola and pequena(pronto)
+
+    def pequena(yuv):
+        return cv2.resize(colorido(yuv), (navegador.L, navegador.A))
+
+    def todos():
+        ant = None
+        for i, yuv in enumerate(crus(ler())):
+            novo = not repetida(miolo(yuv), ant)
+            if novo:
+                ant = miolo(yuv).copy()
+            if i % 30 == 0:
+                ao_vivo.mostrar(colorido(yuv))
+            yield i, yuv, novo
+
+    bruto = saida + ".h264"
+    out, video_da_bola = Gravador(bruto, fps, w, h), navegador.VideoDaBola(total) if bola else None
+    usados, minis, matrizes, novos, cortes, escolhidos, n_lidos = [], [], [], [], [], [], 0
+    espera, buraco, gravando, H_ant = [], [], False, FIRME          # espera: um trecho que ainda não se sabe se é comprido o bastante
+
+    def gravar(i, yuv, mini_da_bola):
+        escolhidos.append(i)
+        out.write(yuv)
+        if video_da_bola:
+            video_da_bola.write(mini_da_bola)
+
+    try:
+        for i, novo, mini, H, yuv, mini_da_bola in em_paralelo(olhar, todos()):
+            n_lidos = i + 1
+            avanco(0, 100, i, total)
+            if novo:
+                novos.append(i)
+            if mini is None:
+                continue
+            usados.append(i)
+            minis.append(mini)
+            matrizes.append(H)
+            if H is None:                              # falha curta não corta: espera para ver se a câmera volta
+                if espera or gravando:
+                    buraco.append((i, yuv))
+                    if len(buraco) > 3:
+                        espera, buraco, gravando = [], [], False
+                continue
+            for j, cru in buraco:                      # voltou: os do buraco vão com o alinhamento do último que deu certo
+                pronto = levar_planos(cru, H_ant)
+                espera.append((j, pronto, bola and pequena(pronto)))
+            buraco, H_ant = [], H
+            espera.append((i, yuv, mini_da_bola))
+            if not gravando and len(espera) >= minimo:
+                cortes.append(len(escolhidos))
+                gravando = True
+            if gravando:
+                for pronto in espera:
+                    gravar(*pronto)
+                espera = []
+    except BaseException:
+        out.abandonar()
+        if video_da_bola:
+            video_da_bola.abandonar()
+        raise
+    out.release()
+
+    def problema():
+        """As mesmas contas do main(), com o vídeo inteiro. None se tudo bate."""
+        if n_lidos < 0.95 * total or not escolhidos:
+            return f"li {n_lidos} de {total} quadros"
+        if (len(novos) <= 0.85 * n_lidos) != repetidos:
+            return f"{len(novos)} de {n_lidos} quadros não são repetidos"
+        if matrizes[mais_tipico(np.array(minis))] is None:
+            return "a referência era de uma câmera que aparece menos"
+        real = fps * len(usados) / n_lidos
+        trechos = sequencias([H is not None for H in matrizes], max(10, int(real)))
+        certos = [usados[k] for ini, fim in trechos for k in range(ini, fim)]
+        return None if certos == escolhidos else "os trechos mudaram"
+    if motivo := problema():
+        if video_da_bola:
+            video_da_bola.abandonar()
+        os.remove(bruto)
+        raise SemPressa(motivo)
+    fps_real = fps * len(usados) / n_lidos
+    # só agora se sabe o ritmo certo: põe na embalagem, sem gravar a imagem de novo
+    feito = subprocess.run([exe, "-v", "error", "-y", "-r", f"{fps_real:.6f}", "-i", bruto, "-c", "copy", saida]).returncode
+    os.remove(bruto)
+    if feito:
+        raise SemPressa("não deu para embalar o clipe")
+    if video_da_bola:
+        video_da_bola.release(w, h, fps_real)
+    with open(os.path.splitext(saida)[0] + ".json", "w") as f:
+        json.dump({"continuo": not repetidos and len(cortes) == 1, "inicio": escolhidos[0] / fps, "duracao": len(escolhidos) / fps_real, "cortes": cortes,
+                   "tempos": [round(i / fps, 3) for i in escolhidos]}, f)
+    print(f"{len(escolhidos)} de {len(usados)} quadros alinhados de uma vez em {saida} ({fps_real:.0f} fps reais)")
 
 
 def main(entrada, saida, de=50):
@@ -377,4 +560,12 @@ def main(entrada, saida, de=50):
 
 
 if __name__ == "__main__":
+    if sys.argv[1] == "--de-uma-vez":                  # vídeo, saída, filtro do ffmpeg e, se for o caso, --bola e --se-mexer
+        cv2.setNumThreads(1)
+        try:
+            de_uma_vez(*sys.argv[2:5], "--bola" in sys.argv, "--se-mexer" in sys.argv)
+        except SemPressa as e:
+            print(f"Em passadas: {e}.")
+            sys.exit(5)
+        sys.exit()
     main(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else "clip.mp4", int(sys.argv[3]) if len(sys.argv) > 3 else 50)

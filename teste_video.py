@@ -191,6 +191,22 @@ class DeUmaVez(NaPasta):
         self.assertEqual(len([1 for _ in estabilizar.quadros("bola.h264")]), len(a))
         return novo, a
 
+    def test_os_trechos_saem_iguais_sem_esperar_o_fim(self):
+        sorte = np.random.default_rng(8)
+        for caso in range(3000):
+            validos = [bool(v) for tamanho in sorte.integers(1, 30, sorte.integers(1, 14)) for v in [sorte.random() < 0.6] * int(tamanho if sorte.random() < 0.6 else 1 + tamanho % 5)]
+            minimo, ficam, cortes = int(sorte.integers(1, 25)), [], []
+            trechos = estabilizar.Trechos(minimo)
+            for n, v in enumerate(validos):
+                prontos = trechos.por(n, v)
+                if trechos.comecou:
+                    cortes.append(len(ficam))
+                ficam += [i for i, _ in prontos]
+                self.assertTrue(all(falhou != validos[i] for i, falhou in prontos))
+            certos = estabilizar.sequencias(validos, minimo)
+            self.assertEqual(ficam, [i for ini, fim in certos for i in range(ini, fim)], (caso, minimo, validos))
+            self.assertEqual(len(cortes), len(certos))
+
     def test_o_mesmo_clipe_do_caminho_em_passadas(self):
         self.gravar("tremido.mp4", self.jogo(90, tremor=3), "-c:v", "mpeg4", "-q:v", "2")
         self.comparar("tremido.mp4")

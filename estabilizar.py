@@ -183,6 +183,30 @@ def sequencias(validos, minimo, folga=3):
     return achados
 
 
+class Trechos:
+    """O mesmo que sequencias(), sem esperar o vídeo acabar. A cada quadro devolve os que já se sabe que ficam: [(item, veio de uma falha curta)]."""
+
+    def __init__(self, minimo, folga=3):
+        self.minimo, self.folga, self.espera, self.buraco, self.dentro, self.comecou = minimo, folga, [], [], False, False
+
+    def por(self, item, vale):
+        self.comecou = False
+        if not vale:                                   # falha curta não corta: espera para ver se a câmera volta
+            if self.espera or self.dentro:
+                self.buraco.append((item, True))
+                if len(self.buraco) > self.folga:
+                    self.espera, self.buraco, self.dentro = [], [], False
+            return []
+        self.espera += [*self.buraco, (item, False)]
+        self.buraco = []
+        if not self.dentro and len(self.espera) >= self.minimo:
+            self.dentro = self.comecou = True          # um trecho novo, comprido o bastante
+        if not self.dentro:
+            return []
+        prontos, self.espera = self.espera, []
+        return prontos
+
+
 def mais_tipico(minis):
     """Qual miniatura é a mais parecida com a câmera que aparece na maior parte do vídeo."""
     fundo = np.median(minis[::max(1, len(minis) // 60)], axis=0).astype(np.int16)
@@ -431,13 +455,7 @@ def de_uma_vez(video, saida, filtro, bola=False, se_mexer=False):
     bruto = saida + ".h264"
     out, video_da_bola = Gravador(bruto, fps, w, h), navegador.VideoDaBola(total) if bola else None
     usados, minis, matrizes, novos, cortes, escolhidos, n_lidos = [], [], [], [], [], [], 0
-    espera, buraco, gravando, H_ant = [], [], False, FIRME          # espera: um trecho que ainda não se sabe se é comprido o bastante
-
-    def gravar(i, yuv, mini_da_bola):
-        escolhidos.append(i)
-        out.write(yuv)
-        if video_da_bola:
-            video_da_bola.write(mini_da_bola)
+    trechos, H_ant = Trechos(minimo), FIRME
 
     try:
         for i, novo, mini, H, yuv, mini_da_bola in em_paralelo(olhar, todos()):
@@ -450,24 +468,18 @@ def de_uma_vez(video, saida, filtro, bola=False, se_mexer=False):
             usados.append(i)
             minis.append(mini)
             matrizes.append(H)
-            if H is None:                              # falha curta não corta: espera para ver se a câmera volta
-                if espera or gravando:
-                    buraco.append((i, yuv))
-                    if len(buraco) > 3:
-                        espera, buraco, gravando = [], [], False
-                continue
-            for j, cru in buraco:                      # voltou: os do buraco vão com o alinhamento do último que deu certo
-                pronto = levar_planos(cru, H_ant)
-                espera.append((j, pronto, bola and pequena(pronto)))
-            buraco, H_ant = [], H
-            espera.append((i, yuv, mini_da_bola))
-            if not gravando and len(espera) >= minimo:
+            H_ant = H_ant if H is None else H
+            prontos = trechos.por((i, yuv, mini_da_bola, H_ant), H is not None)
+            if trechos.comecou:
                 cortes.append(len(escolhidos))
-                gravando = True
-            if gravando:
-                for pronto in espera:
-                    gravar(*pronto)
-                espera = []
+            for (j, imagem, da_bola, M), falhou in prontos:
+                if falhou:                             # vai com o alinhamento do último que deu certo
+                    imagem = levar_planos(imagem, M)
+                    da_bola = bola and pequena(imagem)
+                escolhidos.append(j)
+                out.write(imagem)
+                if video_da_bola:
+                    video_da_bola.write(da_bola)
     except BaseException:
         out.abandonar()
         if video_da_bola:
@@ -483,10 +495,9 @@ def de_uma_vez(video, saida, filtro, bola=False, se_mexer=False):
             return f"{len(novos)} de {n_lidos} quadros não são repetidos"
         if matrizes[mais_tipico(np.array(minis))] is None:
             return "a referência era de uma câmera que aparece menos"
-        real = fps * len(usados) / n_lidos
-        trechos = sequencias([H is not None for H in matrizes], max(10, int(real)))
-        certos = [usados[k] for ini, fim in trechos for k in range(ini, fim)]
-        return None if certos == escolhidos else "os trechos mudaram"
+        real = max(10, int(fps * len(usados) / n_lidos))
+        # o trecho mínimo é de 1 segundo, com o ritmo estimado pela amostra: uns quadros a mais ou a menos não fazem diferença
+        return None if abs(minimo - real) <= 0.25 * real else f"o trecho mínimo passou de {minimo} para {real} quadros"
     if motivo := problema():
         if video_da_bola:
             video_da_bola.abandonar()

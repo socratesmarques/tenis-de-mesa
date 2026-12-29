@@ -1,0 +1,6 @@
+{# marcar no vídeo inteiro um ponto que a análise não achou; só enquanto ele está guardado #}
+{% if inteiro %}<details class="faltou"><summary>{{ titulo }}</summary>
+    <p>Ache o ponto no vídeo inteiro e marque onde ele começa e onde acaba.</p>
+    <video id="inteiro" src="{% url 'arquivo_video' video.pk 'inteiro' %}" controls playsinline preload="metadata"></video>
+    <div class="marcas"><button type="button" class="fraco" id="marca-ini">Começa aqui</button><button type="button" class="fraco" id="marca-fim">Acaba aqui</button></div>
+    <button type="button" id="guardar-ponto" data-novo="{% url 'novo_ponto' video.pk %}" disabled>Guardar este ponto</button></details>{% endif %}

@@ -37,6 +37,12 @@ function mostrar(id, novo = true) {
     b.classList.toggle("palpite", !como && !p.como && b.dataset.como === mostra);
     b.disabled = !p.vale;
   }
+  for (const b of $("sacou").children) {
+    b.setAttribute("aria-pressed", p.saque_dito === b.dataset.sacou);
+    b.classList.toggle("palpite", !p.saque_dito && p.saquei !== null && b.dataset.sacou === (p.saquei ? "eu" : "ele"));
+    b.disabled = !p.vale;
+  }
+  $("ajuda-saque").textContent = p.saque_dito ? "Dito por você." : p.saquei === null ? "A imagem não mostrou quem sacou." : `Pela imagem, ${p.saquei ? "você" : dele} sacou.`;
   // a mesa mostra a metade de quem perdeu
   const saber = p.vale && eu !== null;
   document.querySelector(".caiu").hidden = !saber;
@@ -46,7 +52,7 @@ function mostrar(id, novo = true) {
     c.clearRect(0, 0, tela.width, tela.height);
     pintarBolas(c, tela.width, tela.height, p.caiu ? [{lugar: p.caiu, meu: !eu, conferido: true}] : [], tela.width / 30, "#ffb000");
     for (const b of mesa.querySelectorAll("button")) { b.ariaLabel = `Caiu aqui: ${b.dataset.zona.replace("-", ", ").replace("media", "média")}`; b.tabIndex = !!b.closest(".minha") !== eu ? 0 : -1; }
-    $("ajuda-lugar").textContent = (p.caiu ? (p.lugar_meu ? "Lugar marcado por você." : "Medido na imagem.") : "Não deu para ver.") + ` Toque na mesa para ${p.caiu ? "corrigir" : "marcar"}. ${eu ? `É o lado de ${dele}, em cima.` : "É o seu lado, embaixo."}`;
+    $("ajuda-lugar").textContent = (p.lugar_do_outro ? "A sua marca era do outro lado da mesa e saiu da conta; se o ponto voltar a ser de quem era, ela volta. " : "") + (p.caiu ? (p.lugar_meu ? "Lugar marcado por você." : "Medido na imagem.") : "Não deu para ver.") + ` Toque na mesa para ${p.caiu ? "corrigir" : "marcar"}. ${eu ? `É o lado de ${dele}, em cima.` : "É o seu lado, embaixo."}`;
   }
   $("vale").textContent = p.vale ? "Não foi ponto" : "Foi ponto, sim";
   $("abre").textContent = p.abre_set ? "O set não começa aqui" : "Um set novo começa aqui";
@@ -64,8 +70,11 @@ async function salvar(campos) {
   try {
     const r = await fetch(p.salvar, {method: "POST", headers: cabecalhos, body: dados}), t = await r.json();
     if (!r.ok) throw new Error(t.erro);
-    pontos = t.pontos;
-    $("fita").innerHTML = t.fita;
+    if (t.ponto) {                                               // só este mudou: o placar e os outros continuam iguais
+      const novo = {...p, ...t.ponto}, a = $("fita").querySelector(`[data-id="${p.id}"]`);
+      pontos = pontos.map(q => q.id === p.id ? novo : q);
+      if (a) a.ariaLabel = `${a.ariaLabel.split(":")[0]}: ${novo.frase}${novo.conferido ? "" : ", sem conferir"}`;
+    } else { pontos = t.pontos; $("fita").innerHTML = t.fita; }
     $("problema").hidden = true;
     mostrar(atual, false);
     return true;
@@ -94,7 +103,7 @@ async function dizer(meu, sem_foco) {
   const fim = como || (meu === p.palpite ? p.como_visto : "");
   if (!await salvar({ganhei: meu ? 1 : 0, como: fim})) return;
   como = "";
-  if (fim) espera = setTimeout(seguir, 650);
+  if (fim && !pontos.find(q => q.id === atual).lugar_do_outro) espera = setTimeout(seguir, 650);      // com a marca do outro lado, fica para a pessoa ver
   else if (!sem_foco) $("fins").querySelector("button").focus({preventScroll: true});          // falta só dizer como terminou
 }
 for (const b of botoes) b.onclick = e => dizer(b.dataset.ganhei === "1", e.detail > 0);
@@ -103,6 +112,7 @@ for (const b of $("fins").children) b.onclick = async () => {
   if (!p.conferido) { como = como === b.dataset.como ? "" : b.dataset.como; return mostrar(atual, false); }
   if (await salvar({como: b.dataset.como === p.como ? "" : b.dataset.como}) && !p.como) espera = setTimeout(seguir, 650);
 };
+for (const b of $("sacou").children) b.onclick = () => salvar({saque_dito: b.dataset.sacou});
 montarZonas(mesa, ({meu, lugar}) => { if (meu !== pontos.find(q => q.id === atual).ganhou) salvar({u: lugar.u.toFixed(3), v: lugar.v.toFixed(3)}); });
 $("vale").onclick = async () => { const tira = pontos.find(q => q.id === atual).vale; if (await salvar({vale: tira ? 0 : 1}) && tira) espera = setTimeout(seguir, 650); };
 $("abre").onclick = () => salvar({abre_set: pontos.find(q => q.id === atual).abre_set ? 0 : 1});

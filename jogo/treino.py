@@ -1,4 +1,4 @@
-"""O treino da semana: do lugar em que mais perco pontos a um exercício, e daí à medida do que mudou nas partidas seguintes."""
+"""O treino da semana: do lugar em que mais pontos meus se perderam a um exercício, e daí à medida do que mudou nas partidas seguintes."""
 from collections import Counter
 from datetime import timedelta
 
@@ -81,30 +81,35 @@ def plano(foco, mao, pontos=()):
 
 
 def recentes(conta):
-    """Os pontos perdidos nos últimos meses, que é de onde sai o ponto fraco de agora."""
-    return perdidos(mapa.buscar(conta, dias=JANELA))
+    """Os pontos jogados nos últimos meses, que é de onde sai a sugestão de agora."""
+    return mapa.buscar(conta, dias=JANELA)
 
 
-def o_mais_fraco(pontos, mao):
-    """(foco ou None, a diferença para os outros lugares já não parece acaso?)."""
-    r = mapa.resumir(pontos, False, mao)
+def onde_mais_perco(r):
+    """(foco ou None, a diferença para os outros lugares já não parece acaso?). É onde se juntam mais perdas, e não prova de fraqueza ali: pode ser só
+    que caia mais bola naquele lugar. Quem compara por bola é a taxa do mapa. r: mapa.resumir dos perdidos."""
     return (r["situacoes"][0]["zona"], r["destaca"]) if r["conclui"] and r["situacoes"] else (None, False)
 
 
 def propor(conta, mao, pedido=""):
     """O treino para começar: o que a pessoa tocou na mesa ou, sem isso, o lugar em que ela mais perde pontos."""
-    pontos = recentes(conta)
-    fraco, certo = o_mais_fraco(pontos, mao)
+    jogados = recentes(conta)
+    pontos, r = perdidos(jogados), mapa.resumir(jogados, False, mao)
+    fraco, certo = onde_mais_perco(r)
     foco = pedido or fraco
+    outra = r["taxa"]["zona"]
     ali = [p for p in pontos if no_foco(p, foco)] if foco else []
-    return {"plano": plano(foco, mao, ali) if foco else None, "n": len(ali), "total": len(pontos), "escolhido": bool(pedido) and pedido != fraco, "certo": certo,
+    return {"plano": plano(foco, mao, ali) if foco else None, "n": len(ali), "total": len(pontos), "escolhido": bool(pedido) and pedido != fraco, "certo": certo, "sem_lugar": r["sem_lugar"],
+            "taxa": r["taxa"]["zonas"].get(foco) if foco else None, "por_bola": {"foco": outra, "texto": r["taxa"]["texto"]} if outra else None,
             "faltam": max(0, mapa.MINIMO_PARA_CONCLUIR - len(pontos)), "calor": {"lugares": [p.caiu for p in pontos if p.caiu], "zona": foco or ""},
             "por_zona": Counter(f for p in pontos for f in FOCOS if no_foco(p, f))}
 
 
 def contar(pontos, foco):
-    """(perdidos ali, pontos jogados). No treino de saque: (saques errados, saques)."""
-    jogados = [p for p in pontos if p.ganhou is not None and (foco != SAQUE or p.saquei)]
+    """(perdidos ali, pontos jogados). No treino de saque: (saques errados, saques). Fica de fora o que não dá para saber se foi ali ou não: a perda sem
+    lugar visto e o saque que a imagem não pegou. Senão um vídeo pior de ver pareceria melhora."""
+    sabe = (lambda p: p.saquei and p.viu_o_saque) if foco == SAQUE else (lambda p: p.ganhou or p.caiu or p.erro_de_saque)
+    jogados = [p for p in pontos if p.ganhou is not None and sabe(p)]
     return sum(p.ganhou is False and no_foco(p, foco) for p in jogados), len(jogados)
 
 

@@ -2,6 +2,7 @@
 import math
 
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
@@ -12,7 +13,7 @@ from django.views.decorators.http import require_POST
 from . import arquivos, mapa, momentos, saque
 from .contagem import recontar
 from .models import Adversario, Partida, Ponto
-from .recortes import comeco, recortar
+from .recortes import comeco, duracao, recortar
 from .videos import meu_video, negar
 
 
@@ -22,17 +23,20 @@ def meu_ponto(request, pk):
 
 def listar(video):
     """Os pontos de um vídeo como a tela precisa: o que a imagem mostrou, o que a pessoa disse e o placar antes de cada um."""
-    lista = []
     todos = list(video.pontos.all())
     for p in todos:
         p.video = video
     placar = {p.pk: (meus, dele) for p, meus, dele in mapa.com_placar([p for p in todos if p.vale])}
-    for p in todos:
-        lista.append({**mapa.cartao(p), "vale": p.vale, "abre_set": p.abre_set, "placar": placar.get(p.pk), "ganhei": p.ganhei, "palpite": p.palpite, "ganhou": p.ganhou,
-                      "como": p.como, "terminou": p.terminou, "como_visto": p.como_visto, "caiu": p.caiu, "lugar_meu": bool(p.lugar), "saquei": p.saquei, "salvar": reverse("salvar_ponto", args=[p.pk]),
-                      "tem_clipe": p.clipe.is_file(), "ini": p.ini, "fim": p.fim, "comeco": round(comeco(p), 3),
-                      "quiques": [{"u": q["u"], "v": q["v"], "meu": q["lado"] == p.meu_lado, "t": q["t"]} for q in p.quiques if q["u"] is not None]})
-    return lista
+    return [{**para_a_tela(p), "placar": placar.get(p.pk)} for p in todos]
+
+
+def para_a_tela(p):
+    """Um ponto, menos o placar, que depende de todos os que vêm antes."""
+    return {**mapa.cartao(p), "vale": p.vale, "abre_set": p.abre_set, "ganhei": p.ganhei, "palpite": p.palpite, "ganhou": p.ganhou,
+            "como": p.como, "terminou": p.terminou, "como_visto": p.como_visto, "caiu": p.caiu, "lugar_meu": bool(p.lugar) and not p.lugar_do_outro, "lugar_do_outro": p.lugar_do_outro,
+            "saquei": p.saquei, "saque_dito": p.saque_dito, "salvar": reverse("salvar_ponto", args=[p.pk]),
+            "tem_clipe": p.clipe.is_file(), "ini": p.ini, "fim": p.fim, "comeco": round(comeco(p), 3),
+            "quiques": [{"u": q["u"], "v": q["v"], "meu": q["lado"] == p.meu_lado, "t": q["t"]} for q in p.quiques if q["u"] is not None]}
 
 
 def por_set(video, lista):
@@ -64,10 +68,15 @@ def conferir(request, pk):
     return render(request, "jogo/conferir_pontos.html", {"video": video, "partida": video.partida, "pontos": lista, "sets": por_set(video, lista)})
 
 
+SO_DELE = {"como", "lugar"}                                # não mexem no placar, no set nem no lado: os outros pontos ficam como estão
+
+
+@gzip_page
 @login_required
 @require_POST
 def salvar_ponto(request, pk):
-    """Um toque: quem ganhou, como terminou, onde a bola caiu, se foi mesmo ponto ou se um set começa ali. Só muda o que veio."""
+    """Um toque: quem ganhou, quem sacou, como terminou, onde a bola caiu, se foi mesmo ponto ou se um set começa ali. Só muda o que veio.
+    Devolve só o ponto quando nada mais depende dele, e a lista inteira quando o placar é outro."""
     ponto = meu_ponto(request, pk)
     veio, muda = request.POST, {}
     if "ganhei" in veio:
@@ -78,6 +87,10 @@ def salvar_ponto(request, pk):
         if veio["como"] and veio["como"] not in dict(Ponto.COMO):
             return negar("Escolha como o ponto terminou.")
         muda["como"] = veio["como"]
+    if "saque_dito" in veio:
+        if veio["saque_dito"] and veio["saque_dito"] not in dict(Ponto.SACOU):
+            return negar("Diga quem sacou.")
+        muda["saque_dito"] = veio["saque_dito"]
     if "u" in veio or "v" in veio:
         try:
             lugar = {"u": round(float(veio["u"]), 3), "v": round(float(veio["v"]), 3)}
@@ -98,8 +111,18 @@ def salvar_ponto(request, pk):
         muda["abre_set"] = veio["abre_set"] == "1"
     if not muda:
         return negar("Nada para mudar.")
-    Ponto.objects.filter(pk=pk).update(**muda)
-    recontar(ponto.video)
+    for campo, valor in muda.items():
+        setattr(ponto, campo, valor)
+    if muda.get("lugar"):
+        if not ponto.quem_perdeu:
+            return negar("Diga antes quem ganhou o ponto: a bola caiu do lado de quem perdeu.")
+        muda["lugar"]["de"] = ponto.quem_perdeu
+    with transaction.atomic():
+        Ponto.objects.filter(pk=pk).update(**muda)
+        if not muda.keys() <= SO_DELE:
+            recontar(ponto.video)
+    if muda.keys() <= SO_DELE:
+        return JsonResponse({"ponto": para_a_tela(ponto)})
     lista = listar(ponto.video)
     return JsonResponse({"pontos": lista, "fita": render_to_string("jogo/fita_de_pontos.html", {"video": ponto.video, "sets": por_set(ponto.video, lista)})})
 
@@ -117,6 +140,9 @@ def novo_ponto(request, pk):
         return negar("Marque o começo e o fim do ponto.")
     if not (math.isfinite(ini) and math.isfinite(fim) and 0 <= ini and 0.5 <= fim - ini <= 180):
         return negar("O fim precisa vir depois do começo, com no máximo 3 minutos.")
+    dura = duracao(video)
+    if dura and fim > dura + 0.05:
+        return negar("Esse trecho passa do fim do vídeo.")
     if any(min(fim, p.fim) - max(ini, p.ini) > 0.5 * min(fim - ini, p.fim - p.ini) for p in video.pontos.filter(vale=True)):
         return negar("Já existe um ponto nesse momento do vídeo.", 409)
     ponto = Ponto.objects.create(video=video, ini=ini, fim=fim, a_mao=True)

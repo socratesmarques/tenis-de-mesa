@@ -215,6 +215,7 @@ class Video(models.Model):
     resumo = models.JSONField(null=True, blank=True)        # os números que a análise devolveu
     medidas = models.JSONField(default=dict, blank=True)    # segundos por etapa e disco, para acompanhar o desempenho
     original_apagado = models.DateTimeField(null=True, blank=True)          # passou o prazo: ficaram os recortes e os números
+    chave_envio = models.CharField(max_length=32, blank=True)               # de quem é a vez de enviar: muda quando outra janela assume (videos.py)
 
     class Meta:
         ordering = ["do_set", "criado"]
@@ -234,11 +235,20 @@ class Video(models.Model):
     def tem(self, arquivo):
         return (self.pasta / arquivo).is_file()
 
+    @property
+    def sobra_de_sets(self):
+        """O aviso para quando o vídeo diz mostrar um set que a partida não tem. Nada é apagado: a pessoa corrige um dos dois."""
+        if self.ate_set <= self.partida.melhor_de:
+            return ""
+        quais = f"o set {self.do_set}" if self.do_set == self.ate_set else f"os sets {self.do_set} a {self.ate_set}"
+        return f"Este vídeo diz mostrar {quais}, mas a partida é melhor de {self.partida.melhor_de}. Corrija os sets do vídeo ou o número de sets da partida."
+
 
 class Ponto(models.Model):
     """Um ponto do jogo. A primeira parte é o que a imagem mostrou, por lado da mesa: 0 é perto da câmera ou esquerda, 1 é
     fundo ou direita. A segunda é o que a pessoa disse. As duas ficam separadas para dar para medir o acerto dos palpites."""
     COMO = [("rede", "Rede"), ("fora", "Fora"), ("nao_alcancou", "Não alcançou"), ("winner", "Winner")]
+    SACOU = [("eu", "Eu"), ("ele", "Adversário"), ("nao_sei", "Não sei")]
     CERTEZA_MINIMA = 0.4                                    # abaixo disso o palpite erra mais do que acerta: melhor não dar
     video = models.ForeignKey(Video, models.CASCADE, related_name="pontos")
     ini = models.FloatField()                               # segundos, no vídeo já estabilizado
@@ -252,7 +262,8 @@ class Ponto(models.Model):
     # o que a pessoa disse
     ganhei = models.BooleanField(null=True)
     como = models.CharField(max_length=12, choices=COMO, blank=True)
-    lugar = models.JSONField(null=True, blank=True)         # {u, v}: onde caiu a última bola, no lado de quem perdeu
+    lugar = models.JSONField(null=True, blank=True)         # {u, v, de}: onde caiu a última bola, no lado de quem perdeu. de: "eu" ou "ele", quem tinha perdido quando a pessoa marcou
+    saque_dito = models.CharField(max_length=8, choices=SACOU, blank=True)      # quem sacou, pela pessoa e não pelo lado da mesa: assim a troca de lado não muda a resposta
     vale = models.BooleanField(default=True)                # False: não foi ponto
     a_mao = models.BooleanField(default=False)              # a pessoa marcou o começo e o fim
     abre_set = models.BooleanField(default=False)           # a pessoa disse que um set começa aqui
@@ -286,19 +297,45 @@ class Ponto(models.Model):
 
     @property
     def saquei(self):
+        """O que vale: o que a pessoa disse ou, na falta, o que a imagem mostrou."""
+        if self.saque_dito:
+            return {"eu": True, "ele": False}.get(self.saque_dito)
         return None if self.saca is None or self.meu_lado is None else self.saca == self.meu_lado
 
     @property
+    def sacou(self):
+        """O lado da mesa de quem sacou, ou None se não se sabe."""
+        if self.saque_dito:
+            return None if self.saquei is None or self.meu_lado is None else self.meu_lado if self.saquei else 1 - self.meu_lado
+        return self.saca
+
+    @property
+    def viu_o_saque(self):
+        """A bola foi seguida desde o saque? Dizer quem sacou não prova isso: só a imagem. Se ela apontou outra pessoa, o que ela viu não era o saque."""
+        return self.saca is not None and self.sacou == self.saca
+
+    @property
     def erro_de_saque(self):
-        """Quem sacou perdeu sem a bola quicar do outro lado."""
-        return bool(self.quiques and self.saquei is not None and self.ganhou is not None and self.ganhou != self.saquei
+        """Quem sacou perdeu sem a bola quicar do outro lado. Só com o saque visto: sem ele, a bola do lado de cá pode ser um erro no meio do rali."""
+        return bool(self.quiques and self.viu_o_saque and self.saquei is not None and self.ganhou is not None and self.ganhou != self.saquei
                     and all(q["lado"] == self.saca for q in self.quiques))
+
+    @property
+    def quem_perdeu(self):
+        return {True: "ele", False: "eu"}.get(self.ganhou, "")
+
+    @property
+    def lugar_do_outro(self):
+        """A pessoa marcou o lugar quando o ponto era do outro. A marca não vale mais, mas fica guardada: se o ponto voltar a ser dele, ela volta."""
+        return bool(self.lugar and self.lugar.get("de", self.quem_perdeu) != self.quem_perdeu)
 
     @property
     def caiu(self):
         """Onde quicou a última bola, no lado de quem perdeu: {u, v}, ou None se não deu para ver."""
-        if self.lugar or self.ganhou is None or self.meu_lado is None or not self.quiques or self.erro_de_saque:
-            return self.lugar
+        if self.lugar and not self.lugar_do_outro:
+            return {"u": self.lugar["u"], "v": self.lugar["v"]}
+        if self.ganhou is None or self.meu_lado is None or not self.quiques or self.erro_de_saque:
+            return None
         perdeu, q = 1 - self.meu_lado if self.ganhou else self.meu_lado, self.quiques[-1]
         return {"u": q["u"], "v": q["v"]} if q["lado"] == perdeu and q["u"] is not None else None
 

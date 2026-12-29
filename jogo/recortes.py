@@ -1,5 +1,6 @@
 """Um vídeo curto para cada ponto. Eles ficam; o vídeo original sai do computador depois do prazo."""
 import json
+import re
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
@@ -12,6 +13,21 @@ from rastrear import ffmpeg
 from .models import Video
 
 ANTES, DEPOIS = 1.2, 0.8                               # respiro em volta do ponto, em segundos
+
+
+def duracao(video):
+    """Quantos segundos tem o vídeo em que os pontos são marcados. None se não der para saber."""
+    try:
+        dura = float(json.loads((video.pasta / "clip.json").read_text())["duracao"])
+        if dura > 0:
+            return dura
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    if not (exe := ffmpeg()):
+        return None
+    dito = subprocess.run([exe, "-hide_banner", "-nostdin", "-i", str(video.pasta / "clip.mp4")], capture_output=True, text=True, errors="replace").stderr
+    m = re.search(r"Duration: (\d+):(\d+):([\d.]+)", dito)
+    return int(m[1]) * 3600 + int(m[2]) * 60 + float(m[3]) if m else None
 
 
 def comeco(ponto):

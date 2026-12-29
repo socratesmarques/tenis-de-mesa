@@ -33,7 +33,7 @@ def guardar(video):
             p.quiques = [{"t": s(q["quadro"]), "lado": q["lado"], "u": q["u"], "v": q["v"], "visto": q["visto"]} for q in a["quiques"]]
             p.save()
         for p in livres:                               # sumiu na análise nova: só fica se a pessoa mexeu nele
-            if not (p.a_mao or p.conferido or p.lugar or p.abre_set):
+            if not (p.a_mao or p.conferido or p.lugar or p.abre_set or p.saque_dito):
                 p.clipe.unlink(missing_ok=True)
                 p.capa.unlink(missing_ok=True)
                 p.delete()
@@ -52,6 +52,8 @@ def recontar(video):
     if not video.meu_lado:
         return
     partida, pontos = video.partida, list(video.pontos.filter(vale=True))
+    antes = [(p.do_set, p.meu_lado) for p in pontos]
+    ultimo = max(partida.melhor_de, video.ate_set)     # se o vídeo diz ter um set que a partida não tem, avisa (sobra_de_sets) mas não mistura os sets
     jogados = {j.numero: j.meus + j.dele for j in partida.sets.all() if j.meus + j.dele}
     a_mao = any(p.abre_set for p in pontos)            # se a pessoa marcou algum começo de set, valem só as marcas dela
     comeco = (video.do_set, video.comeca_meus, video.comeca_dele)
@@ -60,17 +62,32 @@ def recontar(video):
         if p.abre_set if a_mao else numero < video.ate_set and acabou_o_set(numero, meus, dele, jogados):
             numero, meus, dele = numero + 1, 0, 0
             sets.append([])
-        p.do_set, p.meu_lado = min(numero, partida.melhor_de), lados.meu_lado(video.meu_lado, comeco, (numero, meus, dele), partida.melhor_de) - 1
+        p.do_set, p.meu_lado = min(numero, ultimo), lados.meu_lado(video.meu_lado, comeco, (numero, meus, dele), partida.melhor_de) - 1
         sets[-1].append((p, meus, dele))
         meus, dele = meus + (p.ganhou is True), dele + (p.ganhou is False)
     if numero == partida.melhor_de:
         troca_do_ultimo_set(sets[-1])
-    Ponto.objects.bulk_update(pontos, ["do_set", "meu_lado"])
+    if mudaram := [p for p, a in zip(pontos, antes) if (p.do_set, p.meu_lado) != a]:
+        Ponto.objects.bulk_update(mudaram, ["do_set", "meu_lado"])
+
+
+def recontar_partida(partida):
+    """O placar ou o número de sets mudou: conta de novo todos os vídeos dela."""
+    for video in partida.videos.all():
+        video.partida = partida
+        recontar(video)
 
 
 def vez(n):
     """0 se o ponto n do set (a partir de 0) é de quem abriu sacando; 1 se é do outro."""
     return (n // 2 if n < 20 else n) % 2
+
+
+def combina(p, lado0, sacador, trocou):
+    """Quem sacou neste ponto é quem se esperava? `sacador`: o lado em que ele estava antes da troca. O que a pessoa disse não depende do lado."""
+    if p.saque_dito:
+        return p.saquei is not None and (lado0 if p.saquei else 1 - lado0) == sacador
+    return p.saca is not None and p.saca == (sacador + trocou) % 2
 
 
 def troca_do_ultimo_set(jogados):
@@ -85,7 +102,7 @@ def troca_do_ultimo_set(jogados):
     melhor = None
     for troca in range(max(0, 5 - n0), min(len(jogados), 9 - n0) + 1):
         for abriu in (0, 1):
-            certos = sum(p.saca == (abriu + vez(n0 + i) + (i >= troca)) % 2 for i, (p, *_) in enumerate(jogados) if p.saca is not None)
+            certos = sum(combina(p, lado0, (abriu + vez(n0 + i)) % 2, i >= troca) for i, (p, *_) in enumerate(jogados))
             nota = (certos, -abs(troca - pelo_placar))
             if melhor is None or nota > melhor[0]:
                 melhor = nota, troca

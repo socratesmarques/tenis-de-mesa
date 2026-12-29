@@ -3,10 +3,13 @@ O bola.js roda num Worker e não manda o código do formulário; no lugar dele, 
 X-Rali, que outro site não consegue enviar, além da sessão da pessoa."""
 import json
 import os
+import re
+import uuid
 
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.csrf import csrf_exempt
@@ -50,29 +53,74 @@ def biblioteca(request, nome):
     return fixo(request, os.path.join("ort", nome + ".gz"), "application/wasm" if nome.endswith("wasm") else "text/javascript", gzip=True)
 
 
-def ler_parcial(video):
+# O que já foi seguido fica em partes, uma por arquivo, com os quadros no nome: bola_parte_0000300_0000600.json. Antes era um arquivo só, lido e
+# escrito inteiro a cada 300 quadros, e numa partida longa cada vez custava mais. Se ele existir (vídeo começado antes), é o começo da corrente.
+PARTE = re.compile(r"bola_parte_(\d{7})_(\d{7})\.json")
+
+
+def ler_json(caminho):
     try:
-        return json.loads((video.pasta / "bola_parcial.json").read_text())
+        return json.loads(caminho.read_text())
     except (OSError, ValueError):
-        return {"feito": 0, "posicoes": {}, "candidatas": {}}
+        return None
+
+
+def partes(video, feito):
+    """Os arquivos que continuam um no outro a partir do quadro `feito`: [(até onde, arquivo)]."""
+    achadas, corrente = {}, []
+    for nome in os.listdir(video.pasta):
+        if m := PARTE.fullmatch(nome):
+            achadas[int(m[1])] = int(m[2]), video.pasta / nome
+    while feito in achadas and achadas[feito][0] > feito:
+        corrente.append(achadas.pop(feito))
+        feito = corrente[-1][0]
+    return corrente
+
+
+def ler_parcial(video):
+    """Tudo o que já foi seguido, sem buraco. Uma parte que não abre (faltou luz no meio) sai, e a bola é seguida de novo dali em diante."""
+    tudo = ler_json(video.pasta / "bola_parcial.json") or {"feito": 0, "posicoes": {}}
+    tudo.setdefault("candidatas", {})
+    corrente = partes(video, tudo["feito"])
+    for n, (feito, arquivo) in enumerate(corrente):
+        parte = ler_json(arquivo)
+        if parte is None:
+            for _, resto in corrente[n:]:                  # as de depois também: senão a corrente se emendaria sozinha e a página perderia a conta
+                resto.unlink(missing_ok=True)
+            break
+        tudo["posicoes"].update(parte["posicoes"])
+        tudo["candidatas"].update(parte["candidatas"])
+        tudo["feito"] = feito
+    return tudo
+
+
+def ate_onde(video):
+    """O quadro em que a próxima parte precisa começar, sem ler as partes: o nome delas já diz."""
+    velho = video.tem("bola_parcial.json") and ler_json(video.pasta / "bola_parcial.json")
+    comeco = velho["feito"] if velho else 0
+    corrente = partes(video, comeco)
+    return corrente[-1][0] if corrente else comeco
 
 
 def guardar_parcial(video, corpo):
     """Junta mais um trecho ao que já foi seguido. Só aceita a continuação exata, com números que fazem sentido."""
-    antes = ler_parcial(video)
     try:
         info, novo = json.loads((video.pasta / "bola_info.json").read_text()), json.loads(corpo)
         de, feito = novo["de"], novo["feito"]
-        if type(de) is not int or type(feito) is not int or de != antes["feito"] or not de < feito <= info["quadros"]:
+        if type(de) is not int or type(feito) is not int or not 0 <= de < feito <= info["quadros"]:
             return False
         posicoes, candidatas = conferir_bola(info, novo, de, feito)
-        antes["posicoes"].update(posicoes)
-        antes.setdefault("candidatas", {}).update(candidatas)
     except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
         return False
-    parte = video.pasta / "bola_parcial.part"
-    parte.write_text(json.dumps({**antes, "feito": feito}))
-    parte.replace(video.pasta / "bola_parcial.json")
+    escrita = video.pasta / f"bola_parte.{uuid.uuid4().hex}.part"
+    try:
+        escrita.write_text(json.dumps({"posicoes": posicoes, "candidatas": candidatas}))
+        with transaction.atomic():                         # duas janelas ao mesmo tempo: só uma acha o lugar vago
+            if de != ate_onde(video):
+                return False
+            escrita.replace(video.pasta / f"bola_parte_{de:07}_{feito:07}.json")
+    finally:
+        escrita.unlink(missing_ok=True)
     return True
 
 

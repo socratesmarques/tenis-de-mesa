@@ -68,10 +68,12 @@ function situacoes(d, perdi) {
   $("titulo-situacoes").textContent = perdi ? "O que mais custa pontos" : "De onde vêm os seus pontos";
   $("aviso-situacoes").textContent = !d.total ? "Mude os filtros ou confira mais pontos." : !d.conclui ? `Com ${plural(d.total, "ponto", "pontos")} não dá para concluir: pode ser acaso. A partir de ${d.total + d.faltam} eu aponto as situações.` :
     !d.situacoes.length ? "Nenhuma situação se repete o bastante: os pontos estão espalhados pela mesa." : !d.destaca ? "Por enquanto a diferença entre as zonas é pequena e ainda pode ser acaso. Mais partidas deixam isso claro." : "";
+  $("titulo-taxa").textContent = perdi ? "Onde cada bola custa mais" : "Onde cada bola rende mais";
+  $("taxa").textContent = d.taxa.texto;
   $("situacoes").replaceChildren(...(d.conclui ? d.situacoes : []).map(s => {
     const li = document.createElement("li"), b = document.createElement("button"), t = (tag, texto) => { const e = document.createElement(tag); e.textContent = texto; return e; };
     b.type = "button";
-    b.append(t("b", s.titulo), t("span", `${plural(s.n, "ponto", "pontos")}, ${s.pct}% dos que você ${perdi ? "perdeu" : "ganhou"}`), t("small", s.detalhe + (s.bolas > s.n ? `${s.detalhe ? ". " : ""}Caíram ali ${s.bolas} bolas ao todo` : "")));
+    b.append(t("b", s.titulo), t("span", `${plural(s.n, "ponto", "pontos")}, ${s.pct}% dos que você ${perdi ? "perdeu" : "ganhou"}`), t("small", s.detalhe + (s.bolas > s.acabaram ? `${s.detalhe ? ". " : ""}Das ${s.bolas} bolas vistas ali, ${s.acabaram} ${s.acabaram === 1 ? "acabou" : "acabaram"} em ponto ${perdi ? "perdido" : "ganho"}` : "")));
     b.onclick = () => abrir(s.zona);
     b.dataset.zona = s.zona;
     li.append(b);

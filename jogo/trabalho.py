@@ -24,7 +24,7 @@ from .models import Video
 
 # o que só serve durante a análise e pesa no disco
 SOBRAS = ("entrada.mp4", "parcial.mp4", "parcial.json", "bola.h264", "fundo.raw", "bola_info.json", "bola_parcial.json", "mesa_fundo.jpg", "agora.jpg", "pedacos.txt")
-SOBRAS_COM_NUMERO = ("agora_*.jpg", "pedaco_*.mp4")
+SOBRAS_COM_NUMERO = ("agora_*.jpg", "pedaco_*.mp4", "bola_parte_*.json")
 SITUACAO = {0: "pronto", 3: "mesa", 4: "bola"}
 PAROU = "A análise parou no meio. Continue de onde parou ou confira se o vídeo abre no seu aparelho."
 FECHANDO = threading.Event()                           # o programa está sendo fechado: para a análise em curso, que depois continua de onde parou
@@ -52,12 +52,12 @@ def por_na_fila(video, **campos):
     Video.objects.filter(pk=video.pk).update(**campos)
 
 
-def pontos_da_pessoa(video):
-    """Deixa para o video.py os pontos como a pessoa os corrigiu. Só quando todos foram conferidos vão junto quem ganhou, o placar
-    e quem estava de cada lado, e aí devolve os argumentos do começo do placar: com palpite no meio, sairia errado."""
+def pontos_corrigidos(video):
+    """(os pontos como a pessoa os corrigiu, os argumentos do começo do placar). Só quando todos foram conferidos vão junto quem ganhou, o
+    placar e quem estava de cada lado, e aí há argumentos: com palpite no meio, sairia errado. (None, []) se ainda não há o que mandar."""
     pontos, fps = list(video.pontos.filter(vale=True)), (video.resumo or {}).get("fps")
     if not pontos or not fps or not video.meu_lado or video.mesa_nova or not video.tem("pontos.json"):
-        return []
+        return None, []
     f, comeco = lambda s: round(s * fps), video.meu_lado - 1                    # comeco: a ponta em que a pessoa estava quando o vídeo começou
     certo, informados = all(p.conferido and p.meu_lado is not None for p in pontos), list(video.partida.sets.all())
     par = lambda meu, dele: [meu, dele] if comeco == 0 else [dele, meu]
@@ -71,31 +71,59 @@ def pontos_da_pessoa(video):
                 acabou = next(([s.meus, s.dele] for s in informados if s.numero == numero), placar)
                 sets = [sets[0] + (acabou[0] > acabou[1]), sets[1] + (acabou[1] > acabou[0])]
                 numero, placar = p.do_set, [0, 0]
-            r.update(vencedor=(comeco if p.ganhei else 1 - comeco) + 1, saca=p.saca, set=numero, trocado=p.meu_lado != comeco, placar=par(*placar), sets=par(*sets))
+            r.update(vencedor=(comeco if p.ganhei else 1 - comeco) + 1, set=numero, trocado=p.meu_lado != comeco, placar=par(*placar), sets=par(*sets))
+            r["saca"] = p.sacou
+            if p.saque_dito:
+                r["saque_dito"] = True                     # vale mais do que a conta de quem é a vez
             placar = [placar[0] + p.ganhei, placar[1] + (not p.ganhei)]
         saida.append(r)
-    (video.pasta / "pontos_meus.json").write_text(json.dumps({"pontos": saida}))
     if not certo:
-        return []
+        return saida, []
     args = [f"--{nome}={'-'.join(map(str, par(*n)))}" for nome, n in zip(("pontos", "sets"), abertura)]
-    return args + ([f"--saca={(pontos[0].saca ^ saida[0]['trocado']) + 1}"] if pontos[0].saca is not None else [])
+    return saida, args + ([f"--saca={(pontos[0].sacou ^ saida[0]['trocado']) + 1}"] if pontos[0].sacou is not None else [])
+
+
+def escrito_no_video(video):
+    """O que vai escrito no vídeo além do placar: os sets, a data e os nomes."""
+    partida = video.partida
+    sets = f"Sets {video.do_set} a {video.ate_set}" if video.ate_set > video.do_set else f"Set {video.do_set}"
+    args = [f"--legenda={sets}, {date_format(partida.data, r'j \d\e F \d\e Y').lower()}"]
+    if video.meu_lado:
+        nomes = [partida.dono.perfil.nome, partida.adversario.nome_atual]
+        if video.meu_lado == 2:
+            nomes.reverse()
+        args += [f"--nome{i}={n}" for i, n in enumerate(nomes, 1)] + [f"--eu={video.meu_lado}"]
+    return args
+
+
+def pontos_da_pessoa(video):
+    """Deixa para o video.py os pontos corrigidos e devolve os argumentos do placar. Guarda também o que foi escrito, para depois saber se mudou."""
+    saida, args = pontos_corrigidos(video)
+    if saida is not None:
+        (video.pasta / "pontos_meus.json").write_text(json.dumps({"pontos": saida, "escrito": escrito_no_video(video) + args}))
+    return args
+
+
+def ficou_velho(video):
+    """O vídeo pronto foi montado com um placar, pontos ou nomes que já mudaram?"""
+    try:
+        montado = json.loads((video.pasta / "pontos_meus.json").read_text())
+    except (OSError, ValueError):                          # montado antes de a pessoa conferir qualquer coisa
+        return False
+    saida, args = pontos_corrigidos(video)
+    return saida is not None and (montado["pontos"] != json.loads(json.dumps(saida)) or montado.get("escrito", escrito_no_video(video) + args) != escrito_no_video(video) + args)
 
 
 def comando(video):
     """Os argumentos do rastrear.py para este vídeo."""
     partida, varios = video.partida, video.ate_set > video.do_set
-    sets = f"Sets {video.do_set} a {video.ate_set}" if varios else f"Set {video.do_set}"
-    quando = date_format(partida.data, r"j \d\e F \d\e Y").lower()
     cmd = [sys.executable, str(settings.AQUI / "rastrear.py"), str(video.original), f"--pasta={video.pasta}",
-           f"--formato={video.formato}", f"--legenda={sets}, {quando}"]
+           f"--formato={video.formato}", *escrito_no_video(video)]
     if video.cantos and (video.mesa_nova or not video.tem("mesa.json")):
         cmd += ["--mesa=" + " ".join(f"{x:.1f},{y:.1f}" for x, y in video.cantos), "--pontas", "--quadro-mesa=olhar_mesa.jpg"]
     placar = pontos_da_pessoa(video)
     if video.meu_lado:
-        nomes = [partida.dono.perfil.nome, partida.adversario.nome_atual]
-        if video.meu_lado == 2:
-            nomes.reverse()
-        cmd += [f"--nome{i}={n}" for i, n in enumerate(nomes, 1)] + [f"--eu={video.meu_lado}"] + placar
+        cmd += placar
         # os dois trocam de lado entre os sets e aos 5 pontos do último: até tudo ser conferido, o nome poderia ficar no jogador errado
         # (com folga, porque um saque na rede não é achado como ponto)
         ja, ultimo = max(video.comeca_meus, video.comeca_dele), video.do_set == partida.melhor_de
@@ -189,6 +217,7 @@ def analisar(video):
         return
     Video.objects.filter(pk=video.pk).update(situacao="rodando", etapa="Começando", feito=0, total=0)
     separar_com_a_conta_nova(video)
+    contagem.recontar(video)                               # o placar pode ter mudado enquanto o vídeo esperava na fila
     codigo, linhas, tempos = rodar(video, comando(video))
     if FECHANDO.is_set():                              # fica como "rodando": ao abrir de novo, volta para a fila
         return

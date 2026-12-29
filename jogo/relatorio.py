@@ -101,7 +101,7 @@ def os_dois(pontos, minha, outra):
 
 def para_rever(pontos, videos, minha, outra, nome):
     """As listas de vídeos que valem a pena rever, só as que têm ponto."""
-    longos = sorted((p for p in pontos if p.saca is not None and mapa.golpes(p) >= RALI_LONGO), key=lambda p: -mapa.golpes(p))[:RALIS]
+    longos = sorted((p for p in pontos if p.viu_o_saque and mapa.golpes(p) >= RALI_LONGO), key=lambda p: -mapa.golpes(p))[:RALIS]
     fim = [p for jogados in videos for p, m, d in jogados if p.ganhou is False and momentos.faixa(momentos.ALTURAS, max(m, d)) == "fim"]
     listas = [("Sua maior sequência", "Os pontos seguidos que você ganhou", minha if len(minha) >= SEQUENCIA_MINIMA else []),
               (f"A maior sequência de {nome}", "Os pontos seguidos que você perdeu", outra if len(outra) >= SEQUENCIA_MINIMA else []),

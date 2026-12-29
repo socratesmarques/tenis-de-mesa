@@ -12,7 +12,7 @@ from django.test import SimpleTestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from jogo import mapa
+from jogo import mapa, treino
 from jogo.models import Adversario, Partida, Ponto, SetJogado, Video
 
 from .test_pontos import ComPontos, achado
@@ -41,6 +41,25 @@ class Conferir(ComPontos):
         self.assertIn("conferido", r.json()["fita"])
         self.tocar(self.a, ganhei="", como="")                 # tocar de novo desfaz
         self.assertIsNone(self.a.ganhei)
+
+    def test_mudanca_que_e_so_do_ponto_nao_mexe_nos_outros(self):
+        self.analisar([achado(n) for n in range(60)])
+        for campos in ({"como": "rede"}, {"u": "0.3", "v": "0.4"}):
+            with CaptureQueriesContext(connection) as q:
+                r = self.tocar(self.a, **campos)
+            self.assertEqual(list(r.json()), ["ponto"])
+            self.assertLess(len(r.content), 2000)
+            self.assertEqual(sum("UPDATE" in x["sql"] for x in q), 1)
+        # e o que volta é o que a lista inteira diria
+        na_lista = next(p for p in self.client.get(reverse("conferir_pontos", args=[self.filme.pk])).context["pontos"] if p["id"] == self.a.pk)
+        self.assertEqual({**na_lista, **r.json()["ponto"]}, na_lista)
+
+    def test_trocar_o_vencedor_muda_o_placar_de_todos_e_so_grava_quem_mudou(self):
+        self.analisar([achado(n) for n in range(60)])
+        with CaptureQueriesContext(connection) as q:
+            r = self.tocar(self.a, ganhei="0")
+        self.assertEqual([p["placar"] for p in r.json()["pontos"][:3]], [[0, 0], [0, 1], [1, 1]])
+        self.assertEqual(sum("UPDATE" in x["sql"] for x in q), 1)                       # ninguém mudou de set nem de lado
 
     def test_corrigir_nao_apaga_o_que_a_imagem_disse(self):
         self.tocar(self.a, ganhei="1", como="winner")
@@ -297,7 +316,7 @@ class AntesEAgora(ComMapa):
         d = mapa.antes_e_agora(self.ana, "D")
         self.assertEqual([(p["nome"], p["partidas"], p["total"]) for p in d["partes"]], [("antes", 2, 18), ("agora", 1, 16)])
         self.assertIn(d["titulo"], ("Bola curta no seu forehand: de 0% para 100%",))
-        self.assertIn("Esse ponto fraco cresceu.", d["texto"])
+        self.assertIn("Essa parte das suas perdas cresceu.", d["texto"])
 
     def test_diferenca_pequena_nao_vira_afirmacao(self):
         self.em(90, 8), self.em(80, 6, u=0.5, v=0.5)
@@ -338,3 +357,65 @@ class AntesEAgora(ComMapa):
         self.assertLess(mapa.por_acaso(1400, 10000), 1e-9)
         self.assertEqual(mapa.trocou_por_acaso(500, 5000, 500, 5000), 1.0)
         self.assertEqual(mapa.trocou_por_acaso(0, 5000, 5000, 5000), 0.0)
+
+
+class PerdasETaxa(ComMapa):
+    """Onde se juntam mais perdas e onde cada bola custa mais são perguntas diferentes."""
+    def cair(self, n, onde, perdidas):
+        """n bolas que caíram do meu lado em `onde`; em `perdidas` delas o ponto acabou ali. Nas outras, eu devolvi e ganhei."""
+        self.criar(perdidas, u=onde[0], v=onde[1])
+        self.criar(n - perdidas, ganhou=True, quiques=[quicou(1, 0.5, 0.5), quicou(0, *onde), quicou(1, 0.5, 0.5)])
+
+    def test_zona_muito_atacada_nao_e_a_de_maior_taxa(self):
+        self.cair(120, (0.1, 0.9), 18)
+        self.cair(14, (0.9, 0.1), 10)
+        d = self.resumo()["perdi"]
+        self.assertEqual((d["manchete"]["zona"], d["taxa"]["zona"]), ("longa-esquerda", "curta-direita"))
+        self.assertIn("Das 120 bolas vistas caindo ali, 18 acabaram em ponto perdido.", d["manchete"]["texto"])
+        self.assertIn("Bola curta no seu forehand: das 14 bolas que caíram ali, 10 acabaram em ponto perdido (71%). No resto da mesa, 18 de 120 (15%).", d["taxa"]["texto"])
+        self.entrar(self.ana)
+        r = self.client.get(reverse("treino"))
+        self.assertContains(r, "18 dos 28 pontos que você perdeu")
+        self.assertContains(r, "Onde cada bola custa mais")
+        self.assertContains(r, "?foco=curta-direita")
+
+    def test_poucas_bolas_nao_viram_taxa(self):
+        self.cair(120, (0.1, 0.9), 18)
+        self.cair(4, (0.9, 0.1), 4)
+        self.assertEqual(self.resumo()["perdi"]["taxa"]["zona"], "")
+
+    def test_a_taxa_so_conta_o_que_a_imagem_mediu(self):
+        self.criar(3)
+        self.criar(2, lugar={"u": 0.1, "v": 0.9, "de": "eu"})                     # marcado à mão: aumenta as perdas, não as bolas vistas
+        self.criar(2, saquei=True, quiques=[quicou(0, 0.1, 0.9)], como_visto="rede")      # o quique do meu saque não é bola que eu tive de jogar
+        d = self.resumo()["perdi"]
+        self.assertEqual((d["zonas"]["longa-esquerda"]["n"], d["taxa"]["zonas"]), (5, {"longa-esquerda": {"acabaram": 3, "bolas": 3}}))
+
+    def test_sem_ver_onde_caiu_nao_aponta_lugar(self):
+        self.criar(3)
+        self.criar(15, quiques=[])
+        d = self.resumo()["perdi"]
+        self.assertEqual((d["destaca"], d["manchete"]["titulo"], d["manchete"]["zona"]), (False, "Falta ver onde a bola caiu", ""))
+        self.assertIn("Em 15 deles não deu para ver onde a bola caiu.", d["manchete"]["texto"])
+        self.entrar(self.ana)
+        r = self.client.get(reverse("treino"))
+        self.assertContains(r, "ainda pode ser acaso")
+        self.assertContains(r, "Em 15 não deu para ver onde a bola caiu.")
+
+    def test_erro_de_saque_nao_entra_na_conta_das_zonas(self):
+        for k in range(9):
+            self.criar(2, u=(k % 3 + 0.5) / 3, v=(k // 3 + 0.5) / 3)
+        self.criar(3, u=0.1, v=0.9)
+        antes = self.resumo()["perdi"]["destaca"]
+        self.criar(4, saquei=True, quiques=[quicou(0, 0.5, 0.5)])                 # 5 na zona e 4 no saque: nenhum se destaca, e o saque não muda a conta da mesa
+        d = self.resumo()["perdi"]
+        self.assertEqual((antes, d["destaca"], d["com_lugar"], d["erros_de_saque"]), (False, False, 21, 4))
+        self.criar(16, saquei=True, quiques=[quicou(0, 0.5, 0.5)])
+        self.assertEqual(self.resumo()["perdi"]["manchete"]["zona"], "saque")
+
+    def test_treino_nao_conta_perda_sem_lugar_como_se_fosse_em_outro(self):
+        self.criar(6)
+        self.criar(6, quiques=[])
+        self.criar(8, ganhou=True)
+        pontos = mapa.buscar(self.ana)
+        self.assertEqual(treino.contar(pontos, "longa-esquerda"), (6, 14))

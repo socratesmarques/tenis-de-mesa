@@ -1,6 +1,6 @@
 """Ponta a ponta no sistema novo. Abre uma cópia com dados temporários (não toca nos seus), cria duas contas,
 envia um vídeo artificial em pedaços, faz o papel do navegador e confere o resultado. Uso: python teste_sistema.py"""
-import http.cookiejar, json, os, re, shutil, socket, struct, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
+import hashlib, http.cookiejar, json, os, re, shutil, socket, struct, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 from app import parar
 from apoio_teste import FFMPEG, VERDADE, video, video_da_partida
 
@@ -63,8 +63,9 @@ def testar_pontos(ana, beto, partida):
     caminho, c, manchas, verdade = video_da_partida(DADOS)
     with open(caminho, "rb") as f:
         dados = f.read()
-    v = ana.json(f"/partidas/{partida}/videos/", {"nome": "partida.mp4", "tamanho": len(dados)})["id"]
-    ana.pedir(f"/videos/{v}/parte/?de=0", dados, "application/octet-stream")
+    envio = ana.json(f"/partidas/{partida}/videos/", {"nome": "partida.mp4", "tamanho": len(dados)})
+    v = envio["id"]
+    ana.pedir(f"/videos/{v}/parte/?de=0", dados, "application/octet-stream", **{"X-Envio": envio["chave"]})
     esperar(ana, v, ("mesa",))
     codigo, corpo, _ = ana.pedir(f"/videos/{v}/mesa/", {"cantos": json.dumps([c[0], c[3], c[2], c[1]]), "ponta": 0, "do_set": 2, "ate_set": 2, "formato": "horizontal"})
     conferir(codigo == 200, "mesa da partida simulada", corpo)
@@ -107,12 +108,15 @@ def testar():
     caminho = video(DADOS)
     with open(caminho, "rb") as f:
         dados = f.read()
-    v = ana.json(f"/partidas/{partida}/videos/", {"nome": "jogo ção.mp4", "tamanho": len(dados)})["id"]
-    meio = len(dados) // 2
-    ana.pedir(f"/videos/{v}/parte/?de=0", dados[:meio], "application/octet-stream")
-    de_novo = ana.json(f"/partidas/{partida}/videos/", {"nome": "jogo ção.mp4", "tamanho": len(dados)})
-    conferir(de_novo == {"id": v, "recebido": meio}, "envio retoma de onde parou", de_novo)
-    ana.pedir(f"/videos/{v}/parte/?de={meio}", dados[meio:], "application/octet-stream")
+    novo = lambda **mais: ana.json(f"/partidas/{partida}/videos/", {"nome": "jogo ção.mp4", "tamanho": len(dados), **mais})
+    envio = novo()
+    v, meio, resumo = envio["id"], len(dados) // 2, lambda b: hashlib.sha256(b).hexdigest()
+    ana.pedir(f"/videos/{v}/parte/?de=0", dados[:meio], "application/octet-stream", **{"X-Envio": envio["chave"]})
+    perguntou = novo()
+    conferir(perguntou.get("incompletos") == [{"id": v, "recebido": meio}] and "id" not in perguntou, "para continuar um envio é preciso provar que o arquivo é o mesmo", perguntou)
+    de_novo = novo(provas=json.dumps([{"id": v, "ate": meio, "prova": resumo(resumo(dados[:meio]).encode())}]))          # cabe num bloco só
+    conferir((de_novo.get("id"), de_novo.get("recebido")) == (v, meio), "envio retoma de onde parou", de_novo)
+    ana.pedir(f"/videos/{v}/parte/?de={meio}", dados[meio:], "application/octet-stream", **{"X-Envio": de_novo["chave"]})
     esperar(ana, v, ("mesa",))
     conferir(ana.pedir(f"/videos/{v}/arquivo/mesa/")[1][:2] == b"\xff\xd8", "olhada rápida")
     codigo, corpo, _ = ana.pedir(f"/videos/{v}/mesa/", {"cantos": "[[300,520],[340,440],[940,440],[980,520]]", "ponta": 1, "do_set": 1, "ate_set": 1, "formato": "horizontal"})

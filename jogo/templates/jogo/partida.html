@@ -9,7 +9,7 @@
 {% if perdi %}<section class="{% if calor.lugares %}frente noite {% endif %}da-partida">
   <div class="fala"><h2>{{ perdi.manchete.titulo }}</h2><p class="chamada">{{ perdi.manchete.texto }}</p>
   {% if perdi.conclui and perdi.situacoes %}{% include "jogo/situacoes.html" with lado=perdi %}{% endif %}
-  {% if perdi.total %}<a class="botao" href="{% url 'relatorio' partida.pk %}">Ver o relatório</a><a class="botao fraco" href="{% url 'mapa' %}?partida={{ partida.pk }}">Abrir o mapa</a>{% elif fitas %}<a class="botao" href="{% url 'conferir_pontos' fitas.0.0.pk %}">Conferir os pontos</a>{% endif %}</div>
+  {% if com_dono %}<a class="botao" href="{% url 'relatorio' partida.pk %}">Ver o relatório</a><a class="botao fraco" href="{% url 'mapa' %}?partida={{ partida.pk }}">Abrir o mapa</a>{% elif fitas %}<a class="botao" href="{% url 'conferir_pontos' fitas.0.0.pk %}">Conferir os pontos</a>{% endif %}</div>
   {% if calor.lugares %}<a class="palco" href="{% url 'mapa' %}?partida={{ partida.pk }}" tabindex="-1" aria-hidden="true">{% include "jogo/mesao.html" with calor="calor" %}</a>{% endif %}
 </section>{{ calor|json_script:"calor" }}
 <section class="ponto-a-ponto"><h2 class="secao">Ponto a ponto</h2>
@@ -23,6 +23,7 @@
   {% else %}<div class="parado"><span class="capinha vazia" aria-hidden="true"></span><span><b>Envio parado em {% widthratio v.recebido v.tamanho 100 %}%</b>{{ v.nome }}. Escolha o mesmo arquivo de novo para continuar.</span></div>{% endif %}
   <a class="tirar" href="{% url 'apagar_video' v.pk %}">Apagar</a>
 </div>
+{% if v.cantos or v.situacao == 'pronto' %}{% if v.sobra_de_sets %}<p class="recado ruim">{{ v.sobra_de_sets }}</p>{% endif %}{% endif %}
 {% endfor %}
 <label id="soltar" data-criar="{% url 'criar_video' partida.pk %}" data-pedaco="{{ pedaco }}" data-limite="{{ limite }}">
   <span class="convite"><span class="bola" aria-hidden="true"></span><b>{% if partida.videos.all %}Mais um vídeo{% else %}Solte o vídeo aqui{% endif %}</b><small>ou toque para escolher</small></span>
@@ -36,4 +37,4 @@
 <p class="nota">Câmera parada, com a mesa inteira aparecendo. Avise quem joga com você antes de gravar.</p>
 <nav class="rodape-acoes" aria-label="Partida"><a class="botao fraco" href="{% url 'editar_partida' partida.pk %}">Editar partida</a><a class="botao fraco" href="{% url 'apagar_partida' partida.pk %}">Apagar partida</a></nav>
 {% endblock %}
-{% block programas %}{% if perdi %}<script src="{% static 'jogo/mesao.js' %}" defer></script>{% endif %}<script src="{% static 'jogo/travessia.js' %}" defer></script><script src="{% static 'jogo/envio.js' %}" defer></script>{% endblock %}
+{% block programas %}{% if perdi %}<script src="{% static 'jogo/mesao.js' %}" defer></script>{% endif %}<script src="{% static 'jogo/travessia.js' %}" defer></script><script src="{% static 'jogo/resumo.js' %}" defer></script><script src="{% static 'jogo/envio.js' %}" defer></script>{% endblock %}

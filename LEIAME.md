@@ -10,7 +10,7 @@ mais custam pontos, o vídeo de cada um deles, qual saque seu rende mais e um tr
 3. Crie a primeira conta. Ela é a dona do sistema: só ela faz convites, e as outras contas só entram com um.
 4. **Nova partida**: adversário, data e, se quiser, local e placar. Já vale para o histórico, a evolução e o confronto direto.
 5. Na partida, solte o vídeo na mesa. Se a internet cair ou a página fechar, escolha o mesmo arquivo de novo: o envio
-   continua de onde parou.
+   continua de onde parou, depois de conferir que o começo do arquivo é o mesmo. Se for outro com o mesmo nome e tamanho, começa outro envio.
 6. Em cerca de um minuto o programa mostra onde achou a mesa, mesmo que ela não apareça no começo do vídeo. Dê o play para
    passar por vários momentos do jogo com as linhas por cima. Arraste os cantos se precisar, confira se a linha dourada
    está embaixo da rede, toque em quem é você e diga quais sets o vídeo mostra.
@@ -19,7 +19,9 @@ mais custam pontos, o vídeo de cada um deles, qual saque seu rende mais e um tr
    a bola sendo seguida, os jogadores achados e o vídeo final tomando forma.
 8. **Conferir os pontos**: cada ponto aparece com o vídeo e um palpite de quem ganhou e como terminou. Um toque confirma
    ou corrige. Dá para tocar na mesa e dizer onde a bola caiu, tirar o que não foi ponto, marcar o começo de um set e
-   recortar um ponto que a análise não achou. No computador, dá para fazer tudo pelo teclado: Enter confirma o palpite e passa
+   recortar um ponto que a análise não achou, mesmo quando ela não achou nenhum. Também dá para dizer quem sacou; "Usar detecção" volta ao que a imagem mostrou.
+   Se você troca quem ganhou, a marca de onde a bola caiu sai da conta, porque era do outro lado da mesa; se destrocar, ela volta.
+   Mudar o placar da partida ou os sets do vídeo refaz a conta dos pontos na hora, e a página avisa se o vídeo montado ficou velho. No computador, dá para fazer tudo pelo teclado: Enter confirma o palpite e passa
    ao próximo, 1 e 2 dizem de quem foi, R, F, N e W como terminou (a lista completa está na tela).
 9. **Mapa**: onde a última bola caiu nos pontos perdidos e ganhos, com filtros por adversário, período, saque ou recepção
    e set. Escolha o desenho (bolas, bolinhas ou manchas) e toque numa zona para ver os vídeos daqueles pontos. Ao lado, as 3 situações que mais custam pontos.
@@ -231,6 +233,7 @@ ponto. Ela guarda tudo em `saida/` e não conversa com as contas.
     python teste_olhar.py               (acha a mesa num vídeo que começa sem ela)
     python teste_placar.py              (saque, placar e o nome que acompanha o jogador)
     python teste_pontos.py              (bola, golpes, quiques e pontos: 2 amostras reais e partidas simuladas)
+    python teste_avaliar.py             (a régua que mede os pontos, em casos inventados; como cadastrar partidas: exemplos/AVALIAR.md)
     python teste_partida.py             (quanto acerta num jogo de verdade, com o placar da TV como gabarito)
     python teste_velocidade.py          (velocidade da bola, comparada com a verdadeira em partidas simuladas)
     python teste_som.py                 (efeitos e corte do som do jogo)

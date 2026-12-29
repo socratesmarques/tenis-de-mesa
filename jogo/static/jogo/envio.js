@@ -18,13 +18,14 @@ function andar(feito, total) {
 }
 
 // XMLHttpRequest porque o fetch não conta quanto já subiu
-function mandar(endereco, corpo, aoAndar) {
+function mandar(endereco, chave, corpo, aoAndar) {
   return new Promise(pronto => {
     const x = atual = new XMLHttpRequest();
     x.open("POST", endereco);
     x.timeout = 180000;
     x.setRequestHeader("X-CSRFToken", cabecalhos["X-CSRFToken"]);
     x.setRequestHeader("Content-Type", "application/octet-stream");
+    x.setRequestHeader("X-Envio", chave);                      // se outra janela assumir este envio, a chave muda e esta para
     x.upload.onprogress = e => aoAndar(e.loaded);
     x.onload = () => { let r = {}; try { r = JSON.parse(x.responseText); } catch {} pronto({status: x.status, fora: x.responseURL.includes("/conta/"), ...r}); };
     x.onerror = x.ontimeout = x.onabort = () => pronto({status: 0});
@@ -40,6 +41,31 @@ function falta(comeco, jaTinha, feito, total) {
   return ` Faltam cerca de ${resta < 90 ? Math.ceil(resta) + " s" : Math.ceil(resta / 60) + " min"}.`;
 }
 
+async function reservar(arquivo, provas) {
+  const dados = new FormData();
+  dados.set("nome", arquivo.name);
+  dados.set("tamanho", arquivo.size);
+  if (provas) dados.set("provas", JSON.stringify(provas));
+  return fetch(caixa.dataset.criar, {method: "POST", headers: cabecalhos, body: dados});
+}
+// Já há um envio parado com este nome e tamanho. O começo do arquivo escolhido é o mesmo que está lá? Lê um bloco por vez.
+async function provar(arquivo, {incompletos, bloco}) {
+  const inteiros = [], provas = [], maior = Math.max(...incompletos.map(i => i.recebido));
+  const doTrecho = async (de, ate) => {
+    andar(ate, maior);
+    return resumir(new Uint8Array(await arquivo.slice(de, ate).arrayBuffer()));
+  };
+  for (const {id, recebido} of incompletos) {
+    const blocos = [];
+    for (let de = 0, k = 0; de < recebido; de += bloco, k++) {
+      if (!enviando) return null;
+      blocos.push(de + bloco <= recebido ? inteiros[k] ||= await doTrecho(de, de + bloco) : await doTrecho(de, recebido));
+    }
+    provas.push({id, ate: recebido, prova: await resumir(new TextEncoder().encode(blocos.join("")))});
+  }
+  return provas;
+}
+
 async function enviar(arquivo) {
   if (!arquivo || enviando) return;
   caixa.hidden = true;
@@ -50,20 +76,28 @@ async function enviar(arquivo) {
   $("etapa").textContent = "Enviando";
   $("detalhe").textContent = "Deixe esta página aberta até o fim do envio.";
   try { trava = await navigator.wakeLock.request("screen"); } catch {}
-  const dados = new FormData();
-  dados.set("nome", arquivo.name);
-  dados.set("tamanho", arquivo.size);
-  let r;
-  try { r = await fetch(caixa.dataset.criar, {method: "POST", headers: cabecalhos, body: dados}); }
-  catch { return falhar("Sem conexão com o sistema. Confira a internet e tente de novo."); }
-  if (r.redirected) return falhar("Você saiu da sua conta. Recarregue a página, entre e escolha o arquivo de novo.");
-  const video = await r.json().catch(() => ({}));
+  let r, video, provas = null;
+  for (let vez = 0; vez < 4; vez++) {                          // se o envio andar enquanto o arquivo é conferido, confere de novo
+    try { r = await reservar(arquivo, provas); }
+    catch { return falhar("Sem conexão com o sistema. Confira a internet e tente de novo."); }
+    if (r.redirected) return falhar("Você saiu da sua conta. Recarregue a página, entre e escolha o arquivo de novo.");
+    video = await r.json().catch(() => ({}));
+    if (!r.ok || !video.incompletos) break;
+    $("etapa").textContent = "Conferindo o arquivo";
+    $("detalhe").textContent = "Já há um envio parado com este nome. Vejo se é o mesmo vídeo para continuar dali.";
+    try { provas = await provar(arquivo, video); }
+    catch { return falhar("Não consegui ler o arquivo. Confira se ele ainda está no aparelho e escolha de novo."); }
+    if (!provas) return;
+    video.erro = "Este vídeo está sendo enviado em outra janela. Continue por lá.";
+  }
+  if (!enviando) return;
+  $("etapa").textContent = "Enviando";
   if (!r.ok || !video.id) return falhar(video.erro || "Não consegui começar o envio. Recarregue a página e tente de novo.");
   let feito = video.recebido, falhas = 0;
   const comeco = Date.now(), jaTinha = feito;
   while (enviando && feito < arquivo.size) {
     const de = feito;
-    const resposta = await mandar(`/videos/${video.id}/parte/?de=${de}`, arquivo.slice(de, de + pedaco), subiu => {
+    const resposta = await mandar(`/videos/${video.id}/parte/?de=${de}`, video.chave, arquivo.slice(de, de + pedaco), subiu => {
       andar(Math.min(de + subiu, arquivo.size), arquivo.size);
       $("detalhe").textContent = `${tamanho(de + subiu)} de ${tamanho(arquivo.size)}.${falta(comeco, jaTinha, de + subiu, arquivo.size)} Deixe esta página aberta.`;
     });

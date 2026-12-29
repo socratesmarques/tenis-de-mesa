@@ -39,6 +39,17 @@ assert olhar.ponta_dos_jogadores(lados, [[esquerda, direita]] * 4) == 0
 assert olhar.ponta_dos_jogadores(lados, [[perto, longe]] * 2) is None and olhar.ponta_dos_jogadores(lados, [[perto]] * 9) is None
 print("OK    a rede fica entre os dois jogadores")
 
+# um jogo de verdade: quem passa na frente da câmera aparece maior, e o juiz fica ao lado da rede. Nenhum dos dois é o jogador
+mesa = [[990.1, 734.5], [671.7, 669.4], [1121.4, 578.1], [1416.9, 614.1]]
+uma, outra, juiz, passa = [474, 520, 798, 988], [1288, 430, 1500, 777], [598, 462, 708, 754], [1563, 536, 1920, 1072]
+limpo, tapado = olhar.quem_joga(mesa, [uma, outra, juiz]), olhar.quem_joga(mesa, [passa, uma, outra, juiz])
+assert limpo[1] == [uma, outra] and tapado[1] == [uma, outra], (limpo, tapado)
+assert limpo[0] < olhar.quem_joga(mesa, [uma, juiz])[0] and olhar.quem_joga(mesa, [passa])[1] == [], "imagem com só um jogador"
+assert limpo[0] < tapado[0] or olhar.tamanho(passa) <= 1.5 * olhar.tamanho(uma)
+torto = [[990.1, 734.5], [671.7, 669.4], [1045.7, 570.2], [1416.9, 614.1]]                    # um canto achado 75 pixels fora do lugar
+assert olhar.quem_joga(torto, [passa, uma, outra, juiz])[1] == [uma, outra]
+print("OK    os dois jogadores são achados pelo lugar, não pelo tamanho")
+
 ginasio, corredor = lugar((150, 120, 40)), lugar((60, 90, 110))
 cv2.fillPoly(ginasio, [np.int32(MESA)], (110, 60, 20))
 cv2.polylines(ginasio, [np.int32(MESA)], True, (255, 255, 255), 4)

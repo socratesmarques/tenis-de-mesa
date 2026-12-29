@@ -13,9 +13,10 @@
   <div class="lado-a-lado"><button type="button" class="fraco" id="aproximar">Ver a imagem toda</button><button type="button" class="fraco" id="virar">Virar a linha da rede</button></div>
 </section>
 <section>
-  <h2 class="secao">Quem é você no começo do vídeo?</h2>
-  <p>{% if olhar.jogo_em %}Esta imagem é de <b>{{ jogo_em }}</b> do vídeo. {% endif %}Toque em você. {% if olhar.jogadores|length < 2 %}Se não der para tocar, escolha pelo lado da mesa.{% endif %}</p>
+  <h2 class="secao">Quem é você?</h2>
+  <p>{% if olhar.jogo_em %}Esta imagem é de <b id="jogo-em">{{ jogo_em }}</b>, no começo do jogo. {% endif %}Toque em você. Se a marca estiver na pessoa errada, vale o lado da mesa escolhido embaixo.</p>
   <div class="cena" id="cena-jogo"><img src="{% url 'arquivo_video' video.pk 'jogo' %}" alt="Quadro do vídeo com os jogadores" width="{{ olhar.largura }}" height="{{ olhar.altura }}"></div>
+  {% if olhar.jogos|length > 1 %}<div class="lado-a-lado"><button type="button" class="fraco" id="outra-imagem">Ver outra imagem</button></div>{% endif %}
   <fieldset class="escolha"><legend>Meu lado da mesa</legend><div><label><input type="radio" name="ponta" value="0" required><span id="nome-0"></span></label><label><input type="radio" name="ponta" value="1"><span id="nome-1"></span></label></div></fieldset>
   {% if partida.melhor_de > 1 %}<p class="nota">Se o vídeo tiver mais de um set, a troca de lado é acompanhada sozinha.</p>{% endif %}
 </section>

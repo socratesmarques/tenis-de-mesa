@@ -22,7 +22,7 @@ assert e["LONGE"]["curtas"] == 1 and e["LONGE"]["pontos"] == 0        # o ponto 
 print("OK    saque e estatísticas")
 
 # o nome fica com o mesmo jogador, mesmo que um espectador apareça maior por um instante
-from jogadores import escolher, seguir
+from jogadores import candidatos, seguir
 caixa = lambda x, l=60, a=150: [x, 100, x + l, 100 + a]
 joga, assiste, juiz = [caixa(500 + 4 * n) for n in range(30)], caixa(900, 70, 170), caixa(560, 40, 70)
 quadros = [[j] + ([assiste] if 10 <= n < 16 else []) for n, j in enumerate(joga)]
@@ -31,7 +31,12 @@ quadros = [[j, juiz] for j in joga[:20]] + [[juiz]] * 10                 # saiu 
 assert seguir(quadros, 600) == joga[:20] + [None] * 10
 assert seguir([[], []], 600) == [None, None] and seguir([], 600) == []
 mesa = [[300, 400], [900, 400], [860, 300], [340, 300], [600, 400], [600, 300]]
-assert escolher([caixa(100), caixa(130, 90, 200), caixa(1000)], mesa) == {"ESQUERDA": 1, "DIREITA": 2}
+assert candidatos([caixa(100), caixa(130, 90, 200), caixa(1000)], mesa) == {"ESQUERDA": [1, 0], "DIREITA": [2]}
+# um jogo de verdade: duas pessoas passam na frente da câmera, bem maiores do que a jogadora da direita, e o nome continua com ela
+mesa = [[990.1, 734.5], [1416.9, 614.1], [1121.4, 578.1], [671.7, 669.4], [1203, 674], [896, 624]]
+esquerda, direita = [477, 501, 630, 994], [1498, 396, 1602, 796]
+for passa in ([1563, 536, 1920, 1072], [1365, 519, 1818, 1074], [1265, 625, 1715, 1078]):
+    assert candidatos([passa, esquerda, direita], mesa) == {"ESQUERDA": [1], "DIREITA": [2]}, passa
 print("OK    o nome acompanha o jogador")
 
 # posições vindas do navegador: só entra o que faz sentido

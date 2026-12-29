@@ -69,11 +69,10 @@ function ampliar(i) {
 }
 
 // passar pelos momentos do vídeo, com as linhas da mesa por cima
-const momentos = olhar.momentos || [];
+const momentos = olhar.momentos || [], hora = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 if ($("momentos")) {
   const barra = $("momento"), tocar = $("tocar"), fotos = [];
   let querendo = 0, relogio = null;
-  const hora = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
   const buscar = n => fotos[n] ||= fetch(momentos[n].url).then(r => r.ok ? r.blob() : Promise.reject()).then(async b => {
     const f = new Image();
     f.src = URL.createObjectURL(b);
@@ -134,7 +133,7 @@ function desenhar() {
 }
 
 // cada jogador fica com a ponta da mesa mais perto dos pés dele
-const caixas = (olhar.jogadores || []).map(c => {
+const marcas = jogadores => jogadores.map(c => {
   const b = document.createElement("button"), s = document.createElement("span");
   b.type = "button"; b.className = "jogador"; b.append(s);
   Object.assign(b.style, {left: 100 * c[0] / L + "%", top: 100 * c[1] / A + "%", width: 100 * (c[2] - c[0]) / L + "%", height: 100 * (c[3] - c[1]) / A + "%"});
@@ -143,6 +142,18 @@ const caixas = (olhar.jogadores || []).map(c => {
   b.pe = [(c[0] + c[2]) / 2, c[3]];
   return b;
 });
+let caixas = marcas(olhar.jogadores || []), qual = 0;
+if ($("outra-imagem")) $("outra-imagem").onclick = async () => {
+  const n = qual = (qual + 1) % olhar.jogos.length, j = olhar.jogos[n], foto = new Image();
+  foto.src = j.url;
+  try { await foto.decode(); } catch { return; }
+  if (n !== qual) return;                                      // já pediu outra
+  $("cena-jogo").querySelector("img").src = j.url;
+  if ($("jogo-em")) $("jogo-em").textContent = hora(j.t);
+  for (const b of caixas) b.remove();
+  caixas = marcas(j.jogadores);
+  pintarJogadores();
+};
 function pontaDe() {
   const [a, b] = pontas();
   if (caixas.length === 2) {

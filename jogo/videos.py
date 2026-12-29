@@ -117,6 +117,7 @@ def tela(request, pk):
             olhar["cantos"] = video.cantos
         olhar["meu_lado"] = video.meu_lado
         olhar["momentos"] = [{"t": t, "url": reverse("arquivo_video", args=[pk, f"momento-{n}"])} for n, t in enumerate(olhar.get("momentos", []))]
+        olhar["jogos"] = [{**j, "url": reverse("arquivo_video", args=[pk, f"jogo-{n}" if n else "jogo"])} for n, j in enumerate(olhar.get("jogos", []))]
     lista = listar(video) if video.situacao == "pronto" and not olhar else []
     jogados = video.partida.sets.count()
     return render(request, "jogo/conferir_mesa.html" if olhar else "jogo/video.html", {
@@ -237,9 +238,9 @@ def apagar(request, pk):
 @login_required
 def arquivo(request, pk, nome):
     video = meu_video(request, pk)
-    momento = re.fullmatch(r"momento-(\d{1,2})", nome, re.ASCII)
+    momento = re.fullmatch(r"(momento|jogo)-(\d{1,2})", nome, re.ASCII)
     if momento:
-        guardado, tipo = f"momento_{int(momento[1])}.jpg", "image/jpeg"
+        guardado, tipo = f"{momento[1]}_{int(momento[2])}.jpg", "image/jpeg"
     elif nome in TIPOS:
         guardado, tipo = TIPOS[nome]
     else:

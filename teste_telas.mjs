@@ -102,11 +102,51 @@ try {
   await apertar("Enter", 300);
   conferir((await aqui()).conferido === quatro.conferido, "Enter num botão continua sendo do botão");
 
-  // 4. o envio com a sessão vencida
+  // quem sacou, e uma correção que só mexe no próprio ponto
+  await rodar(`mostrar(${um.id});document.querySelector("[data-sacou=ele]").click()`);
+  conferir(await ate(`pontos.find(q=>q.id===${um.id}).saque_dito==="ele"`) && await rodar(`return document.querySelector("[data-sacou=ele]").ariaPressed==="true"&&document.getElementById("ajuda-saque").textContent==="Dito por você."`), "dizer quem sacou");
+  await rodar(`document.querySelector("[data-sacou='']").click()`);
+  conferir(await ate(`pontos.find(q=>q.id===${um.id}).saque_dito===""`), "voltar a usar a detecção");
+  await rodar(`window.antes=JSON.stringify(pontos.filter(q=>q.id!==${um.id}));document.querySelector("[data-como=rede]").click()`);
+  conferir(await ate(`pontos.find(q=>q.id===${um.id}).como==="rede"`) && await rodar(`return antes===JSON.stringify(pontos.filter(q=>q.id!==${um.id}))&&/rede/.test(document.querySelector('#fita [data-id="${um.id}"]').ariaLabel)&&atual===${um.id}`), "mudar como terminou só mexe naquele ponto");
+  // trocar o vencedor tira a marca do outro lado da mesa, e destrocar a devolve
+  await rodar(`await salvar({ganhei:1,u:.2,v:.1})`);
+  await rodar(`await salvar({ganhei:0})`);
+  conferir(await rodar(`const p=pontos.find(q=>q.id===atual);return p.lugar_do_outro&&!p.lugar_meu&&document.getElementById("ajuda-lugar").textContent.startsWith("A sua marca era do outro lado")`), "a marca não passa para a outra pessoa");
+  await rodar(`await salvar({ganhei:1})`);
+  conferir(await rodar(`const p=pontos.find(q=>q.id===atual);return p.lugar_meu&&p.caiu.u===.2`), "se o ponto volta a ser de quem era, a marca volta");
+
+  // acertar os sets do vídeo sem analisar de novo
+  await ir(video);
+  await rodar(`const d=document.querySelector(".acertar-sets");d.open=true;d.querySelector("[name=ate_set]").value="2";d.scrollIntoView()`);
+  conferir(await rodar(`return document.documentElement.scrollWidth<=innerWidth+1`), "o acerto dos sets cabe no celular pequeno");
+  if (fotos) writeFileSync(join(fotos, "acertar-sets.png"), Buffer.from((await mandar("Page.captureScreenshot", {format: "png"})).data, "base64"));
+  await rodar(`document.querySelector(".acertar-sets button").click()`);
+  await espera(800);
+  conferir(await ate(`document.readyState==="complete"&&document.querySelector(".cabeca .chamada")?.textContent.includes("Sets 1 a 2")`), "os sets do vídeo mudam na hora");
+
+  // 4. o envio: outro arquivo com o mesmo nome e tamanho não continua o que estava parado; o mesmo continua
+  const arquivo = join(perfil, "jogo.mp4"), A = Buffer.alloc(3000, "A"), B = Buffer.alloc(3000, "B");
+  const escolher = async conteudo => {
+    await ir(partida);
+    writeFileSync(arquivo, conteudo);
+    const {root} = await mandar("DOM.getDocument"), {nodeId} = await mandar("DOM.querySelector", {nodeId: root.nodeId, selector: "#arquivo"});
+    await mandar("DOM.setFileInputFiles", {files: [arquivo], nodeId});
+  };
+  await ir(partida);
+  const parado = await rodar(`const d=new FormData();d.set("nome","jogo.mp4");d.set("tamanho",3000);const v=await(await fetch(caixa.dataset.criar,{method:"POST",headers:cabecalhos,body:d})).json();
+    await mandar("/videos/"+v.id+"/parte/?de=0",v.chave,new Blob(["A".repeat(1000)]),()=>{});return v.id`);
+  const chegou = async () => await ate(`location.pathname.startsWith("/videos/")`) && await rodar(`return location.pathname.split("/")[2]`);
+  await escolher(B);
+  const outro = await chegou();
+  conferir(outro && outro !== parado, "outro arquivo com o mesmo nome e tamanho começa outro envio", `${outro} ${parado}`);
+  await escolher(A);
+  conferir(await chegou() === parado, "o mesmo arquivo continua o envio parado");
+
+  // com a sessão vencida
   await ir(partida);
   await mandar("Network.deleteCookies", {name: "sessionid", url: site});
-  const arquivo = join(perfil, "jogo.mp4"), {root} = await mandar("DOM.getDocument"), {nodeId} = await mandar("DOM.querySelector", {nodeId: root.nodeId, selector: "#arquivo"});
-  writeFileSync(arquivo, Buffer.alloc(2000));
+  const {root} = await mandar("DOM.getDocument"), {nodeId} = await mandar("DOM.querySelector", {nodeId: root.nodeId, selector: "#arquivo"});
   await mandar("DOM.setFileInputFiles", {files: [arquivo], nodeId});
   conferir(await ate(`document.getElementById("detalhe").textContent.startsWith("Você saiu da sua conta")`) && await rodar(`return location.pathname`) === partida, "envio com a sessão vencida explica o que houve");
 } catch (e) {

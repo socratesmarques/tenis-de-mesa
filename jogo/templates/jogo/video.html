@@ -51,10 +51,10 @@
     {% if sai_em %}<p class="nota">O vídeo inteiro fica guardado até {{ sai_em|date:"j \d\e F"|lower }}. Depois ficam este resumo, os recortes de cada ponto e os números.</p>{% endif %}{% endif %}
     {% if pontos %}<details class="folha acertar-sets"{% if video.sobra_de_sets %} open{% endif %}><summary>Corrigir os sets deste vídeo</summary>
       <form data-acao="sets"><p>Muda só a conta dos pontos. O vídeo não é analisado de novo.</p>
-        <div class="par"><label>Começa no set<select name="do_set">{% for n in sets_do_video %}<option{% if n == video.do_set %} selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
-        <label>Acaba no set<select name="ate_set">{% for n in sets_do_video %}<option{% if n == video.ate_set %} selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
-        <label>Meus pontos no começo<input type="number" name="comeca_meus" min="0" max="99" inputmode="numeric" value="{{ video.comeca_meus }}"></label>
-        <label>Pontos de {{ partida.adversario }}<input type="number" name="comeca_dele" min="0" max="99" inputmode="numeric" value="{{ video.comeca_dele }}"></label></div>
+        <div class="duas"><div class="campo"><label for="do_set">Do set</label><select id="do_set" name="do_set">{% for n in sets_do_video %}<option{% if n == video.do_set %} selected{% endif %}>{{ n }}</option>{% endfor %}</select></div>
+        <div class="campo"><label for="ate_set">Até o set</label><select id="ate_set" name="ate_set">{% for n in sets_do_video %}<option{% if n == video.ate_set %} selected{% endif %}>{{ n }}</option>{% endfor %}</select></div>
+        <div class="campo"><label for="comeca_meus">Meus pontos no começo</label><input type="number" id="comeca_meus" name="comeca_meus" min="0" max="99" inputmode="numeric" value="{{ video.comeca_meus }}"></div>
+        <div class="campo"><label for="comeca_dele">Pontos de {{ partida.adversario }}</label><input type="number" id="comeca_dele" name="comeca_dele" min="0" max="99" inputmode="numeric" value="{{ video.comeca_dele }}"></div></div>
         <button>Guardar os sets</button></form></details>{% endif %}
     <a class="botao fraco" href="{% url 'apagar_video' video.pk %}">Apagar o vídeo</a>
   </div>

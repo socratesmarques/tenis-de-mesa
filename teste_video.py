@@ -148,6 +148,101 @@ class Alinhamento(NaPasta):
         self.assertFalse(rastrear.ja_serve(""))
 
 
+class DeUmaVez(NaPasta):
+    """O preparo numa passada só tem de dar o mesmo que o caminho em passadas."""
+
+    OUTRO_BRANCO = [1.3, 1.02, 0.82]
+
+    def gravar(self, nome, quadros, *como, fps=30):
+        p = subprocess.Popen([rastrear.ffmpeg(), "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", "1280x720", "-r", str(fps), "-i", "-",
+                              *como, "-pix_fmt", "yuv420p", nome], stdin=subprocess.PIPE)
+        for q in quadros:
+            p.stdin.write(q.tobytes())
+        p.stdin.close()
+        self.assertEqual(p.wait(), 0)
+
+    def jogo(self, quantos, tremor=0.0, repete=1, muda_a_cor=False):
+        fundo, rng = cv2.resize(ginasio(), (1280, 720), interpolation=cv2.INTER_AREA), np.random.default_rng(5)
+        for n in range(quantos):
+            q = fundo.copy()
+            x = 330 + 6 * n
+            cv2.rectangle(q, (x, 250), (x + 90, 600), (250, 250, 250), -1)
+            if muda_a_cor and n >= quantos // 2:           # o celular mudou o branco sozinho
+                q = np.clip(q * self.OUTRO_BRANCO, 0, 255).astype(np.uint8)
+            if tremor:
+                q = cv2.warpAffine(q, np.float64([[1, 0, rng.uniform(-tremor, tremor)], [0, 1, rng.uniform(-tremor, tremor)]]), (1280, 720), borderMode=cv2.BORDER_REPLICATE)
+            for _ in range(repete):
+                yield q
+
+    def comparar(self, video):
+        with contextlib.redirect_stdout(io.StringIO()):
+            estabilizar.de_uma_vez(video, "novo.mp4", rastrear.FILTRO, True)
+            rastrear.normalizar(video, "entrada.mp4")
+            estabilizar.main("entrada.mp4", "velho.mp4")
+        novo, velho = (json.loads(Path(n).read_text()) for n in ("novo.json", "velho.json"))
+        self.assertEqual({k: novo[k] for k in ("continuo", "cortes", "tempos")}, {k: velho[k] for k in ("continuo", "cortes", "tempos")})
+        self.assertAlmostEqual(novo["duracao"], velho["duracao"], delta=0.1)
+        a, b = ([q for _, q in estabilizar.quadros(n)] for n in ("novo.mp4", "velho.mp4"))
+        self.assertEqual((len(a), a[0].shape), (len(b), b[0].shape))
+        self.assertGreater(min(cv2.PSNR(p, q) for p, q in zip(a[::10], b[::10])), 30)
+        info = json.loads(Path("bola_info.json").read_text())
+        self.assertEqual((info["quadros"], info["altura"], info["largura"]), (len(a), *a[0].shape[:2]))
+        self.assertEqual(os.path.getsize("fundo.raw"), 512 * 288 * 3)
+        self.assertEqual(len([1 for _ in estabilizar.quadros("bola.h264")]), len(a))
+        return novo, a
+
+    def test_os_trechos_saem_iguais_sem_esperar_o_fim(self):
+        sorte = np.random.default_rng(8)
+        for caso in range(3000):
+            validos = [bool(v) for tamanho in sorte.integers(1, 30, sorte.integers(1, 14)) for v in [sorte.random() < 0.6] * int(tamanho if sorte.random() < 0.6 else 1 + tamanho % 5)]
+            minimo, ficam, cortes = int(sorte.integers(1, 25)), [], []
+            trechos = estabilizar.Trechos(minimo)
+            for n, v in enumerate(validos):
+                prontos = trechos.por(n, v)
+                if trechos.comecou:
+                    cortes.append(len(ficam))
+                ficam += [i for i, _ in prontos]
+                self.assertTrue(all(falhou != validos[i] for i, falhou in prontos))
+            certos = estabilizar.sequencias(validos, minimo)
+            self.assertEqual(ficam, [i for ini, fim in certos for i in range(ini, fim)], (caso, minimo, validos))
+            self.assertEqual(len(cortes), len(certos))
+
+    def test_o_mesmo_clipe_do_caminho_em_passadas(self):
+        self.gravar("tremido.mp4", self.jogo(90, tremor=3), "-c:v", "mpeg4", "-q:v", "2")
+        self.comparar("tremido.mp4")
+
+    def test_quadro_repetido_sai(self):
+        self.gravar("repetido.mp4", self.jogo(90, repete=2), "-c:v", "mpeg4", "-q:v", "2", fps=60)
+        novo, a = self.comparar("repetido.mp4")
+        self.assertEqual(len(a), 90)
+
+    def test_celular_virado(self):
+        self.gravar("deitado.mp4", self.jogo(80), "-c:v", "libx264", "-preset", "ultrafast")
+        subprocess.run([rastrear.ffmpeg(), "-v", "error", "-y", "-display_rotation", "90", "-i", "deitado.mp4", "-c", "copy", "virado.mp4"], check=True)
+        _, a = self.comparar("virado.mp4")
+        self.assertEqual(a[0].shape[:2], (1280, 720))
+
+    def test_mudar_a_cor_nao_e_mudar_de_camera(self):
+        """O celular ajusta o branco sozinho. Antes esses quadros eram jogados fora, com os pontos que havia neles."""
+        self.gravar("cor.mp4", self.jogo(90, muda_a_cor=True), "-c:v", "mpeg4", "-q:v", "2")
+        novo, a = self.comparar("cor.mp4")
+        self.assertEqual((len(a), novo["cortes"]), (90, [0]))
+        antes, depois = ginasio(), np.clip(ginasio() * self.OUTRO_BRANCO, 0, 255).astype(np.uint8)
+        self.assertFalse(estabilizar.mesma_cena(estabilizar.pequeno(depois), estabilizar.pequeno(antes)))      # só pela cor, pareceria outra câmera
+        cena = estabilizar.Cena(antes)
+        self.assertIs(cena.alinhar(depois), FIRME)
+        escuro = np.clip((antes / 255.0) ** 1.8 * 200, 0, 255).astype(np.uint8)                                  # a luz também mudou
+        self.assertIsNone(cena.tripe.medir(escuro))
+        self.assertIs(cena.alinhar(escuro), FIRME)
+        self.assertIsNone(cena.alinhar(cv2.flip(depois, 1)))                                                     # outra câmera continua sendo outra
+
+    def test_o_que_ja_serve_nao_e_gravado_de_novo(self):
+        self.gravar("firme.mp4", self.jogo(90), "-c:v", "libx264", "-preset", "ultrafast", "-crf", "12")
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(estabilizar.SemPressa):
+            estabilizar.de_uma_vez("firme.mp4", "novo.mp4", rastrear.FILTRO, True, True)
+        self.assertFalse([n for n in ("novo.mp4", "bola.h264", "bola.h264.part") if os.path.exists(n)])
+
+
 class Montagem(NaPasta):
     def test_dividir_o_trabalho(self):
         for pesos, partes in (([1] * 100, 6), ([5] * 10 + [1] * 200, 4), ([1, 1], 6), ([1], 3), ([9, 1, 1, 1], 2)):

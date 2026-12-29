@@ -47,6 +47,19 @@ def ja_serve(info):
     return quadrado and max(larg, alt) <= 1920 and larg % 2 == alt % 2 == 0 and 10 <= float(fps[1]) <= 60 and fps[1] == base[1]
 
 
+FILTRO = "scale='if(gte(iw,ih),min(1920,iw),-2)':'if(gte(iw,ih),-2,min(1920,ih))',fps='min(60,source_fps)'"
+
+
+def de_uma_vez(video, pasta, bola):
+    """O caminho rápido para o vídeo que precisa ser gravado de novo: converte, alinha e grava numa passada. False: vai em passadas."""
+    exe = ffmpeg()
+    if not exe:
+        return False
+    serve = ja_serve(subprocess.run([exe, "-hide_banner", "-i", video], capture_output=True, encoding="utf-8", errors="replace").stderr)
+    return subprocess.run([sys.executable, os.path.join(AQUI, "estabilizar.py"), "--de-uma-vez", video, "parcial.mp4", FILTRO,
+                           *["--bola"] * bola, *["--se-mexer"] * serve], cwd=pasta).returncode == 0
+
+
 def normalizar(video, saida):
     """Qualquer formato vira H.264 de no máximo 1920 px e 60 fps, já na posição certa. O que já é assim só troca de embalagem, em segundos.
     Devolve quantos por cento de "Preparando o vídeo" isso representou."""
@@ -57,11 +70,10 @@ def normalizar(video, saida):
     if not exe:
         shutil.copy(video, saida)
         return 0
-    filtro = "scale='if(gte(iw,ih),min(1920,iw),-2)':'if(gte(iw,ih),-2,min(1920,ih))',fps='min(60,source_fps)'"
     import cv2
     c = cv2.VideoCapture(video)
     dura = c.get(cv2.CAP_PROP_FRAME_COUNT) / (c.get(cv2.CAP_PROP_FPS) or 30)
-    p = subprocess.Popen([exe, "-v", "error", "-y", "-progress", "pipe:1", "-i", video, "-an", "-vf", filtro, "-c:v", "libx264",
+    p = subprocess.Popen([exe, "-v", "error", "-y", "-progress", "pipe:1", "-i", video, "-an", "-vf", FILTRO, "-c:v", "libx264",
                           "-preset", "ultrafast", "-crf", "15", "-pix_fmt", "yuv420p", saida], stdout=subprocess.PIPE, text=True)
     for linha in p.stdout:                             # a conversão é a primeira metade de "Preparando o vídeo"
         if linha.startswith("out_time_us=") and linha[12:].strip().isdigit() and dura > 0:
@@ -164,9 +176,11 @@ def main():
 
     if not os.path.isfile(cam("clip.mp4")):
         etapa("Preparando o vídeo")
-        ja = normalizar(video, cam("entrada.mp4"))
-        r = subprocess.run([sys.executable, os.path.join(AQUI, "estabilizar.py"), "entrada.mp4", "parcial.mp4", str(ja)], cwd=pasta)
-        if r.returncode == 0:
+        pronto = de_uma_vez(video, pasta, a.bola_fora and not os.path.isfile(cam("bola.json")))
+        if not pronto:
+            ja = normalizar(video, cam("entrada.mp4"))
+            pronto = subprocess.run([sys.executable, os.path.join(AQUI, "estabilizar.py"), "entrada.mp4", "parcial.mp4", str(ja)], cwd=pasta).returncode == 0
+        if pronto:
             os.replace(cam("parcial.mp4"), cam("clip.mp4"))
             os.replace(cam("parcial.json"), cam("clip.json"))
         else:

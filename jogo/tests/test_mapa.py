@@ -42,6 +42,25 @@ class Conferir(ComPontos):
         self.tocar(self.a, ganhei="", como="")                 # tocar de novo desfaz
         self.assertIsNone(self.a.ganhei)
 
+    def test_mudanca_que_e_so_do_ponto_nao_mexe_nos_outros(self):
+        self.analisar([achado(n) for n in range(60)])
+        for campos in ({"como": "rede"}, {"u": "0.3", "v": "0.4"}):
+            with CaptureQueriesContext(connection) as q:
+                r = self.tocar(self.a, **campos)
+            self.assertEqual(list(r.json()), ["ponto"])
+            self.assertLess(len(r.content), 2000)
+            self.assertEqual(sum("UPDATE" in x["sql"] for x in q), 1)
+        # e o que volta é o que a lista inteira diria
+        na_lista = next(p for p in self.client.get(reverse("conferir_pontos", args=[self.filme.pk])).context["pontos"] if p["id"] == self.a.pk)
+        self.assertEqual({**na_lista, **r.json()["ponto"]}, na_lista)
+
+    def test_trocar_o_vencedor_muda_o_placar_de_todos_e_so_grava_quem_mudou(self):
+        self.analisar([achado(n) for n in range(60)])
+        with CaptureQueriesContext(connection) as q:
+            r = self.tocar(self.a, ganhei="0")
+        self.assertEqual([p["placar"] for p in r.json()["pontos"][:3]], [[0, 0], [0, 1], [1, 1]])
+        self.assertEqual(sum("UPDATE" in x["sql"] for x in q), 1)                       # ninguém mudou de set nem de lado
+
     def test_corrigir_nao_apaga_o_que_a_imagem_disse(self):
         self.tocar(self.a, ganhei="1", como="winner")
         self.assertEqual((self.a.ganhei, self.a.perdeu, self.a.como_visto), (True, 0, "fora"))

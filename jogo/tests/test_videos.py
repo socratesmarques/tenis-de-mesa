@@ -263,6 +263,40 @@ class Bola(Caso):
         r = self.client.get("/analise/bola_parcial", {"id": self.filme.pk}).json()
         self.assertEqual(r, {"feito": 600, "posicoes": {"5": [10, 20], "299": [1, 2], "300": [3, 4]}, "candidatas": {"301": [[5, 6, 0.4, 9]]}})
 
+    def trecho(self, de, ate):
+        return {"de": de, "feito": ate, "posicoes": {str(q): [q % 1000, 20] for q in range(de, ate)}, "candidatas": {str(q): [[q % 1000, 20, 0.5, 9]] for q in range(de, ate, 2)}}
+
+    def guardado(self):
+        r = self.client.get("/analise/bola_parcial", {"id": self.filme.pk}).json()
+        return r["feito"], sorted(map(int, r["posicoes"])), r["candidatas"]
+
+    def test_em_partes_da_o_mesmo_que_de_uma_vez(self):
+        for de in range(0, 600, 150):
+            self.assertEqual(self.mandar("bola_parcial", self.trecho(de, de + 150)).status_code, 200)
+            self.assertEqual(self.mandar("bola_parcial", self.trecho(de, de + 150)).status_code, 409)        # a resposta se perdeu e veio de novo
+        inteiro = self.trecho(0, 600)
+        self.assertEqual(self.client.get("/analise/bola_parcial", {"id": self.filme.pk}).json(), {k: inteiro[k] for k in ("feito", "posicoes", "candidatas")})
+
+    def test_continua_um_video_comecado_na_versao_antiga(self):
+        velho = self.trecho(0, 300)
+        (self.filme.pasta / "bola_parcial.json").write_text(json.dumps({k: velho[k] for k in ("feito", "posicoes")}))         # de quando nem havia candidatas
+        self.assertEqual(self.guardado()[0], 300)
+        self.assertEqual(self.mandar("bola_parcial", self.trecho(0, 300)).status_code, 409)
+        self.assertEqual(self.mandar("bola_parcial", self.trecho(300, 600)).status_code, 200)
+        self.assertEqual(self.guardado()[:2], (600, list(range(600))))
+
+    def test_parte_estragada_e_seguida_de_novo(self):
+        for de in (0, 200, 400):
+            self.mandar("bola_parcial", self.trecho(de, de + 200))
+        (self.filme.pasta / "bola_parte_0000200_0000400.json").write_text('{"posicoes": {"2')
+        self.assertEqual(self.guardado()[:2], (200, list(range(200))))
+        self.assertEqual(self.mandar("bola_parcial", self.trecho(200, 400)).status_code, 200)
+        self.assertEqual(self.guardado()[0], 400)
+        self.assertEqual(self.mandar("bola_parcial", self.trecho(400, 500)).status_code, 200)                 # outro tamanho de parte também serve
+        self.assertEqual(self.mandar("bola_parcial", self.trecho(500, 600)).status_code, 200)
+        self.assertEqual(self.guardado()[:2], (600, list(range(600))))
+        self.assertFalse(list(self.filme.pasta.glob("*.part")))
+
     def test_recusa_partes_estranhas(self):
         for corpo in (b"", b"nada", b"[]", {"de": 0, "feito": 601, "posicoes": {}}, {"de": 0, "feito": 300, "posicoes": {"300": [1, 1]}},
                       {"de": 0, "feito": 300, "posicoes": {"1": [99999, 1]}}, {"de": 0, "feito": 300, "posicoes": {"1": [float("nan"), 1]}},
@@ -270,7 +304,7 @@ class Bola(Caso):
                       *({"de": 0, "feito": 300, "posicoes": {}, "candidatas": {"1": c}} for c in (
                           [[1, 1, 0.5]], [[1, 1, 7, 3]], [[1, -1, 0.5, 3]], [[1, 1, 0.5, 0]], [[1, 1, 0.5, 3]] * 9, "x", 5))):
             self.assertIn(self.mandar("bola_parcial", corpo).status_code, (400, 409), corpo)
-        self.assertFalse(self.filme.tem("bola_parcial.json"))
+        self.assertFalse(list(self.filme.pasta.glob("bola_parte*")))
 
     def test_estado_pede_a_bola_e_o_fim_volta_para_a_fila(self):
         url = reverse("estado_video", args=[self.filme.pk])
@@ -319,7 +353,7 @@ class Fila(Caso, TransactionTestCase):
         self.assertEqual(self.analisar("import sys; sys.exit(4)").situacao, "fila")
 
     def test_pronto_guarda_os_numeros_e_limpa_as_sobras(self):
-        numeradas = ["agora_812.jpg", "pedaco_1.mp4", "pedaco_12.mp4"]
+        numeradas = ["agora_812.jpg", "pedaco_1.mp4", "pedaco_12.mp4", "bola_parte_0000000_0000300.json"]
         for nome in [*trabalho.SOBRAS, *numeradas]:
             (self.filme.pasta / nome).write_bytes(b"x")
         v = self.analisar("import json; print('=== Montando'); json.dump({'ralis': []}, open('resumo.json', 'w'))")

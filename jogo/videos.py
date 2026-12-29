@@ -189,7 +189,7 @@ def tela(request, pk):
     return render(request, "jogo/conferir_mesa.html" if olhar else "jogo/video.html", {
         "total_de_momentos": len(olhar.get("momentos", [])) + olhar.get("de_fora", 0), "jogo_em": "{}:{:02}".format(*divmod(int(olhar.get("jogo_em", 0)), 60)),
         "video": video, "partida": video.partida, "imagem": video.tem("resumo.png"), "capa": video.tem("previa.png"), "olhar": olhar, "jogados": jogados, "pontos": lista, "por_set": por_set(video, lista),
-        "faltam": sum(p["vale"] and not p["conferido"] for p in lista), "valem": any(p["vale"] for p in lista), "velho": video.situacao == "pronto" and ficou_velho(video), "antiga": not video.tem("pontos.json"), "inteiro": video.tem("fonte.mp4") and video.tem("clip.mp4"),
+        "faltam": sum(p["vale"] and not p["conferido"] for p in lista), "valem": any(p["vale"] for p in lista), "velho": video.situacao == "pronto" and ficou_velho(video), "sets_vistos": sets_vistos(video), "antiga": not video.tem("pontos.json"), "inteiro": video.tem("fonte.mp4") and video.tem("clip.mp4"),
         "sai_em": video.criado + timedelta(days=settings.DIAS_DO_ORIGINAL) if lista and not video.original_apagado else None,
         "sets": range(1, video.partida.melhor_de + 1), "sets_do_video": range(1, max(video.partida.melhor_de, video.ate_set) + 1), "formatos": Video.FORMATOS, "ate_sugerido": video.ate_set if video.cantos else max(jogados, 1)})
 
@@ -225,6 +225,14 @@ def quatro_cantos(texto, largura, altura):
         giros.append((bx - ax) * (cy - by) - (by - ay) * (cx - bx))
     minimo = largura * altura * 1e-4
     return cantos if all(g > minimo for g in giros) or all(g < -minimo for g in giros) else None
+
+
+def sets_vistos(video):
+    """Até que set o vídeo parece ir, quando a imagem mostra mais trocas de lado do que os sets que a pessoa disse. Se ela marcou os sets à mão, vale a marca."""
+    if video.situacao != "pronto" or not video.meu_lado or video.pontos.filter(vale=True, abre_set=True).exists():
+        return None
+    vistos = video.sets_pelas_trocas()
+    return vistos if vistos and vistos > video.ate_set else None
 
 
 def ler_sets(dados, partida):

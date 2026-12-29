@@ -7,7 +7,7 @@ import sem_wmi  # noqa: F401  (primeiro de todos)
 import gzip, json, os, sys
 import numpy as np
 import avaliar
-from pontos import achar_pontos
+from pontos import pontos_do_jogo
 from trajeto import Camera
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -40,7 +40,7 @@ def main():
     with gzip.open(os.path.join(AQUI, "exemplos", "partida.json.gz"), "rt", encoding="utf-8") as f:
         e = json.load(f)
     tempos = np.float64(e["tempos"])
-    _, pontos = achar_pontos({int(k): v for k, v in e["candidatas"].items()}, Camera(e["mesa"], e["largura"], e["altura"]), e["fps"], e["cortes"], e["tempos"])
+    _, pontos = pontos_do_jogo({int(k): v for k, v in e["candidatas"].items()}, Camera(e["mesa"], e["largura"], e["altura"]), e["fps"], e["cortes"], e["tempos"])
     c, linhas = comparar(pontos, e["ralis"], lambda q: float(np.interp(q, np.arange(len(tempos)), tempos)))
     if "--lista" in sys.argv:
         for r, primeiro, ultimo in linhas:

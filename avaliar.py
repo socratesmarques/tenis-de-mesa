@@ -104,9 +104,9 @@ def abrir(caminho):
 def achar(e):
     """Os pontos que o programa acha nesta partida, em segundos do vídeo original."""
     import numpy as np
-    from pontos import achar_pontos
+    from pontos import pontos_do_jogo
     from trajeto import Camera
-    _, pontos = achar_pontos({int(k): v for k, v in e["candidatas"].items()}, Camera(e["mesa"], e["largura"], e["altura"]), e["fps"], e["cortes"], e["tempos"])
+    _, pontos = pontos_do_jogo({int(k): v for k, v in e["candidatas"].items()}, Camera(e["mesa"], e["largura"], e["altura"]), e["fps"], e["cortes"], e["tempos"])
     segundo = lambda q: float(np.interp(q, np.arange(len(e["tempos"])), e["tempos"])) if e["tempos"] else q / e["fps"]
     return [{**p, "de": segundo(p["ini"]), "ate": segundo(p["fim"])} for p in pontos]
 

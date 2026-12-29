@@ -4,6 +4,8 @@
 <div class="cabeca"><div><h1>Contra <a href="{% url 'partida' partida.pk %}">{{ partida.adversario }}</a></h1>
 <p class="chamada">{% if video.cantos %}{% if video.do_set == video.ate_set %}Set {{ video.do_set }}{% else %}Sets {{ video.do_set }} a {{ video.ate_set }}{% endif %}, {% endif %}{{ partida.data|date:"j \d\e F \d\e Y"|lower }}</p></div></div>
 {% if video.sobra_de_sets %}<p class="recado ruim">{{ video.sobra_de_sets }}</p>{% endif %}
+{% if sets_vistos %}<form class="recado" data-acao="sets"><input type="hidden" name="do_set" value="{{ video.do_set }}"><input type="hidden" name="ate_set" value="{{ sets_vistos }}"><input type="hidden" name="comeca_meus" value="{{ video.comeca_meus }}"><input type="hidden" name="comeca_dele" value="{{ video.comeca_dele }}">
+  <p>Vocês trocaram de lado durante o vídeo. Parece que ele vai do set {{ video.do_set }} ao {{ sets_vistos }}, e não só até o {{ video.ate_set }}.</p><button>Separar em sets</button></form>{% endif %}
 {% if video.situacao == 'pronto' %}
 {% if pontos %}<section class="pontos-do-video">
   {% if not valem %}<h2>Nenhum ponto está valendo</h2>

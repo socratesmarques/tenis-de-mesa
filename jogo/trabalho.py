@@ -63,9 +63,11 @@ def pontos_corrigidos(video):
     par = lambda meu, dele: [meu, dele] if comeco == 0 else [dele, meu]
     numero, placar = video.do_set, [video.comeca_meus, video.comeca_dele]
     sets = [sum(s.meus > s.dele for s in informados if s.numero < numero), sum(s.dele > s.meus for s in informados if s.numero < numero)]
-    abertura, saida = (list(placar), list(sets)), []
+    abertura, saida, vistas = (list(placar), list(sets)), [], contagem.trocas_vistas(pontos)
     for p in pontos:
         r = {"ini": f(p.ini), "fim": f(p.fim), "batidas": [[f(t), l] for t, l in p.golpes], "quiques": [f(q["t"]) for q in p.quiques], "vencedor": 0}
+        if vistas and p.meu_lado is not None:              # quem está em cada ponta a imagem mostrou: o nome acompanha a pessoa mesmo sem conferir
+            r["trocado"] = p.meu_lado != comeco
         if certo:
             if p.do_set != numero:                         # virou o set: conta para quem o ganhou e o placar volta a zero
                 acabou = next(([s.meus, s.dele] for s in informados if s.numero == numero), placar)

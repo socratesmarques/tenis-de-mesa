@@ -109,6 +109,48 @@ def por_acaso(n, total):
     return min(1.0, 9 * sum(map(vezes, range(n, total + 1))))
 
 
+def mais_que_o_segundo(n, segundo):
+    """A chance de o primeiro ficar tão à frente do segundo se os dois fossem iguais. Para o erro de saque, que não é um lugar da mesa e por isso
+    não entra na conta das 9 zonas."""
+    total = n + segundo
+    vezes = lambda k: exp(lgamma(total + 1) - lgamma(k + 1) - lgamma(total - k + 1) - total * log(2))
+    return min(1.0, sum(map(vezes, range(n, total + 1))))
+
+
+def por_bola(pontos, ganhei, mao):
+    """De todas as bolas que caíram em cada zona, quantas acabaram o ponto. É outra pergunta: uma zona em que cai muita bola junta mais pontos
+    perdidos sem que cada bola ali custe mais. Só entra o que a imagem mediu, em cima e embaixo da conta: o ponto com o lugar marcado à mão fica
+    de fora, porque ali só a última bola foi marcada. O primeiro quique do saque também: ele cai do lado de quem sacou."""
+    zonas = {}
+    for p in pontos:
+        if p.ganhou is None or p.meu_lado is None or (p.lugar and not p.lugar_do_outro):
+            continue
+        lado = 1 - p.meu_lado if ganhei else p.meu_lado
+        for n, q in enumerate(p.quiques):
+            if q["lado"] != lado or q["u"] is None or (n == 0 and p.viu_o_saque and q["lado"] == p.saca):
+                continue
+            z = zonas.setdefault("-".join(zona(q)), {"acabaram": 0, "bolas": 0})
+            z["bolas"] += 1
+            z["acabaram"] += n == len(p.quiques) - 1 and p.ganhou is ganhei
+    bolas, acabaram = sum(z["bolas"] for z in zonas.values()), sum(z["acabaram"] for z in zonas.values())
+    comparadas = {n: z for n, z in zonas.items() if MINIMO_PARA_CONCLUIR <= z["bolas"] < bolas}
+    resto = lambda z: (acabaram - z["acabaram"], bolas - z["bolas"])
+    acima = {n: trocou_por_acaso(z["acabaram"], z["bolas"], *resto(z)) for n, z in comparadas.items() if z["acabaram"] / z["bolas"] > resto(z)[0] / resto(z)[1]}
+    pior = min(acima, key=acima.get, default="")
+    if pior and acima[pior] * len(comparadas) >= 0.05:          # olhar várias zonas sempre acha alguma diferente: por isso a conta é mais exigente
+        pior = ""
+    fim = "ganho" if ganhei else "perdido"
+    if pior:
+        z, (a, b) = zonas[pior], resto(zonas[pior])
+        texto = (f"{titulo(*pior.split('-'), mao, ganhei)}: das {z['bolas']} bolas que caíram ali, {z['acabaram']} acabaram em ponto {fim} ({round(100 * z['acabaram'] / z['bolas'])}%). "
+                 f"No resto da mesa, {a} de {b} ({round(100 * a / b)}%).")
+    elif bolas:
+        texto = "Por bola que cai em cada lugar, nenhum se destaca: ou a diferença ainda pode ser acaso, ou faltam bolas para comparar."
+    else:
+        texto = "A imagem ainda não mostrou bolas suficientes para comparar um lugar com o outro."
+    return {"zonas": zonas, "bolas": bolas, "zona": pior, "texto": texto + (f" Conta só as {bolas} bolas que a imagem viu." if bolas else "")}
+
+
 def contar_fins(pontos):
     nomes = {"rede": "na rede", "fora": "para fora", "nao_alcancou": "sem alcançar", "winner": "de winner"}
     fins = Counter(p.terminou for p in pontos if p.terminou)
@@ -121,8 +163,7 @@ def resumir(pontos, ganhei, mao, com_cartoes=False):
     onde = {p.pk: zona(p.caiu) for p in meus if p.caiu}
     lugares = Counter(onde.values())
     saques = [p for p in meus if p.erro_de_saque]
-    # em quantas bolas a pessoa daquele lado teve de jogar em cada zona, em todos os pontos
-    bolas = Counter(zona(q) for p in pontos for q in p.quiques if q["u"] is not None and (q["lado"] == p.meu_lado) is not ganhei)
+    taxa = por_bola(pontos, ganhei, mao)
     situacoes = [((f, a), n) for (f, a), n in lugares.items()] + ([(ERRO_NO_SAQUE, len(saques))] if saques else [])
     situacoes.sort(key=lambda s: -s[1])
     prontas = []
@@ -132,14 +173,17 @@ def resumir(pontos, ganhei, mao, com_cartoes=False):
         no_saque = chave == ERRO_NO_SAQUE
         quais = saques if no_saque else [p for p in meus if onde.get(p.pk) == chave]
         recebendo = 0 if no_saque or ganhei else sum(p.saquei is False for p in quais)
-        prontas.append({"zona": chave if no_saque else "-".join(chave), "n": n, "pct": round(100 * n / len(meus)), "bolas": 0 if no_saque else bolas[chave],
+        prontas.append({"zona": chave if no_saque else "-".join(chave), "n": n, "pct": round(100 * n / len(meus)), **({"bolas": 0, "acabaram": 0} if no_saque else taxa["zonas"].get("-".join(chave), {"bolas": 0, "acabaram": 0})),
                         "titulo": ("Erro no saque do adversário" if ganhei else "Erro no seu saque") if no_saque else titulo(*chave, mao, ganhei),
                         "detalhe": "; ".join(filter(None, [contar_fins(quais), f"{recebendo} recebendo o saque" if recebendo else ""]))})
-    return {"total": len(meus), "conferidos": sum(p.conferido for p in meus), "sem_lugar": len(meus) - len(onde) - len(saques), "erros_de_saque": len(saques),
+    # o que se destaca: um lugar contra as outras 8 zonas, só entre as bolas que caíram na mesa; o saque, contra o que vem logo atrás
+    destaca = bool(prontas) and (mais_que_o_segundo(prontas[0]["n"], situacoes[1][1] if len(situacoes) > 1 else 0) < 0.05 if prontas[0]["zona"] == ERRO_NO_SAQUE
+                                 else len(onde) >= MINIMO_PARA_CONCLUIR and por_acaso(prontas[0]["n"], len(onde)) < 0.05)
+    return {"total": len(meus), "com_lugar": len(onde), "taxa": taxa, "conferidos": sum(p.conferido for p in meus), "sem_lugar": len(meus) - len(onde) - len(saques), "erros_de_saque": len(saques),
             "zonas": {"-".join(z): {"n": n, "pct": round(100 * n / len(meus))} for z, n in lugares.items()},
             "alas": {a: nome_da_ala(a, mao) for a in ALAS},
             "conclui": len(meus) >= MINIMO_PARA_CONCLUIR, "faltam": max(0, MINIMO_PARA_CONCLUIR - len(meus)),
-            "destaca": bool(prontas) and por_acaso(prontas[0]["n"], len(meus)) < 0.05, "situacoes": prontas,
+            "destaca": destaca, "situacoes": prontas,
             "pontos": [{**(cartao(p) if com_cartoes else {}), "zona": ERRO_NO_SAQUE if p.erro_de_saque else "-".join(onde[p.pk]) if p.pk in onde else "", "lugar": p.caiu} for p in meus]}
 
 
@@ -161,11 +205,17 @@ def manchete(lado, ganhei=False, todos=0, sem_palpite=0, por_conferir=0):
                 "texto": f"Com mais {n} ponto{'s' * (n != 1)} {'ganho' if ganhei else 'perdido'}{'s' * (n != 1)}, dá para dizer onde você {verbo} mais. Antes disso seria chute."}
     palpites = total - lado["conferidos"]
     base = f"{'Contando' if palpites < total else 'Tudo ainda é'} {palpites if palpites < total else ''} palpite{'s' * (1 < palpites < total)}".replace("  ", " ") if palpites else "Todos conferidos por você"
+    sem_ver = f"Em {lado['sem_lugar']} deles não deu para ver onde a bola caiu." if lado["sem_lugar"] else ""
+    if not lado["destaca"] and lado["sem_lugar"] and lado["com_lugar"] < MINIMO_PARA_CONCLUIR:
+        return {"titulo": "Falta ver onde a bola caiu", "zona": "",
+                "texto": f"Você {feito} {conta}. {sem_ver} Ao conferir, toque na mesa para marcar o lugar. Antes disso não dá para dizer onde você {verbo} mais."}
     if not lado["destaca"]:
         return {"titulo": f"Você {verbo} pontos pela mesa toda", "texto": f"Em {conta}, nenhum lugar se destaca: a diferença ainda pode ser acaso.", "zona": ""}
     s = lado["situacoes"][0]
     onde = ("com o saque errado do adversário" if ganhei else "errando o próprio saque") if s["zona"] == ERRO_NO_SAQUE else f"em {s['titulo'][0].lower()}{s['titulo'][1:]}"
-    return {"titulo": f"Você {verbo} mais {onde}", "texto": f"{s['n']} dos {conta} que você {feito}. {base}.", "zona": s["zona"]}
+    # juntar muitos pontos num lugar pode ser só porque cai muita bola ali: com bolas para comparar, diz as duas coisas
+    muitas = f"Das {s['bolas']} bolas vistas caindo ali, {s['acabaram']} acabaram em ponto {'ganho' if ganhei else 'perdido'}." if s["bolas"] >= MINIMO_PARA_CONCLUIR else ""
+    return {"titulo": f"Você {verbo} mais {onde}", "texto": " ".join(filter(None, [f"{s['n']} dos {conta} que você {feito}. {base}.", muitas, sem_ver])), "zona": s["zona"]}
 
 
 def miniatura(lado):
@@ -268,7 +318,7 @@ def antes_e_agora(conta, mao):
     for p in partes:
         p["calor"]["zona"] = z
     return {"partes": partes, "titulo": f"{nome}: de {era}% para {ficou}%",
-            "texto": f"Era {era}% dos pontos que você perdia e hoje é {ficou}%. " + ("Esse ponto fraco diminuiu." if ficou < era else "Esse ponto fraco cresceu.")}
+            "texto": f"Era {era}% dos pontos que você perdia e hoje é {ficou}%. " + ("Essa parte das suas perdas diminuiu." if ficou < era else "Essa parte das suas perdas cresceu.")}
 
 
 # a mesa da página de apresentação: pontos inventados, e a página diz que é um exemplo

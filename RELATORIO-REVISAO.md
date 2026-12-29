@@ -76,9 +76,9 @@ idêntico nos 1.266 quadros. Nenhum quadro é pulado e o rastreamento não foi t
 
 ## Testes
 
-Passaram na cópia limpa: site (267), `teste_avaliar`, `teste_placar`, `teste_mesa`, `teste_pontos`, `teste_olhar`, `teste_velocidade`, `teste_som`,
+Passaram na cópia limpa: site (270), `teste_avaliar`, `teste_placar`, `teste_mesa`, `teste_pontos`, `teste_olhar`, `teste_velocidade`, `teste_som`,
 `teste_video`, `teste_placa` (com a RX 6600), `teste_partida`, `teste_servidor`, `teste_sistema`, `teste_telas` (computador, celular e celular
-pequeno) e os dois do montador. `makemigrations --check` não acha nada a mudar. Dos 30 primeiros testes de integridade, 24 falhavam no código antigo.
+pequeno) e os dois do montador. `makemigrations --check` não acha nada a mudar. Os 30 primeiros testes de integridade, rodados no código antigo, deram 24 falhas (contando os casos dentro de um mesmo teste) e 1 erro.
 
 Numa cópia do banco em uso, os 150 pontos ficaram iguais depois da migração e 49 páginas abriram.
 

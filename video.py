@@ -277,6 +277,12 @@ def sacador(inicial, primeiro, vencedores, lados):
     return lados[(abriu + vez(sum(pontos.values()))) % 2]
 
 
+def quem_a_pessoa_disse(ralis, saques, lados):
+    """Onde a pessoa corrigiu quem sacou, vale o que ela disse (None: não sabe), e não a conta de quem é a vez."""
+    ditos = [(lados[r["saca"] ^ bool(r.get("trocado"))] if "saca" in r else None) if r.get("saque_dito") else s for r, s in zip(ralis, saques)]
+    return ditos + saques[len(ditos):]
+
+
 def pontos_achados(lados):
     """O que o pontos.py achou, nos nomes de lado usados aqui: (posições da bola, pontos, onde cada quique caiu
     em metros, quem fez cada ponto). Lado, aqui, é a pessoa que começou o vídeo naquela ponta da mesa: num ponto
@@ -292,7 +298,7 @@ def pontos_achados(lados):
     return ({int(k): v for k, v in p["posicoes"].items()},
             [{"ini": r["ini"], "fim": r["fim"], "batidas": [[f, lados[l ^ bool(r.get("trocado"))]] for f, l in r["batidas"]],
               "quiques": [q if isinstance(q, int) else q["quadro"] for q in r["quiques"]],
-              **{k: r[k] for k in ("trocado", "placar", "sets", "set", "saca") if r.get(k) is not None}} for r in lista], onde, vencedores)
+              **{k: r[k] for k in ("trocado", "placar", "sets", "set", "saca", "saque_dito") if r.get(k) is not None}} for r in lista], onde, vencedores)
 
 
 def estatisticas(ralis, fora, vencedores, saques, lugar, pos, lados):
@@ -493,6 +499,7 @@ def main():
     todos_quiques = [q for r in dentro for q in r["quiques"] if q in onde]
     if any(r.get("set") != ralis[0].get("set") for r in ralis):      # mais de um set: quem saca é o que a imagem mostrou em cada ponto
         saques = [LADOS[r["saca"] ^ trocado[n]] if "saca" in r and tem_placar else None for n, r in enumerate(ralis)] + [None]
+    saques = quem_a_pessoa_disse(ralis, saques, LADOS)
     eu = LADOS.index(P["eu"]) if P.get("eu") in LADOS else 0           # quem fica em cima no placar, embaixo na mesa e em dourado
     ORDEM = (LADOS[eu], LADOS[1 - eu])
     COR = {ORDEM[0]: EU, ORDEM[1]: OUTRO}

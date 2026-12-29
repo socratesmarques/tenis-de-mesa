@@ -29,7 +29,7 @@ def separar(conta, fase="", do_set=None, conferidos=False, **filtros):
             if (do_set and p.do_set != do_set) or (fase and p.saquei is not (fase == "saque")) or (conferidos and not p.conferido):
                 continue
             # sem ver o saque não se sabe quantos golpes houve antes da primeira bola vista
-            achados.append((p, "" if p.saca is None else faixa(TAMANHOS, mapa.golpes(p)), faixa(ALTURAS, max(meus, dele))))
+            achados.append((p, "" if not p.viu_o_saque else faixa(TAMANHOS, mapa.golpes(p)), faixa(ALTURAS, max(meus, dele))))
     return achados
 
 

@@ -5,6 +5,7 @@ from django.shortcuts import render
 from django.utils import timezone
 
 from .adaptador import convite_da_visita
+from .contagem import recontar_partida
 from .models import MAOS, VERSAO_PRIVACIDADE, Adversario, Consentimento, Conta, Convite, Partida, Perfil, SetJogado, Vinculo
 
 
@@ -157,4 +158,5 @@ class FormPartida(forms.ModelForm):
         partida.sets.all().delete()
         SetJogado.objects.bulk_create(SetJogado(partida=partida, numero=n, meus=a, dele=b)
                                       for n, (a, b) in enumerate(self.cleaned_data["sets"], 1))
+        recontar_partida(partida)
         return partida

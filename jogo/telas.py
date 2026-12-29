@@ -156,7 +156,7 @@ def partida(request, pk):
     if Ponto.objects.filter(video__partida=p, vale=True).exists():
         perdi = mapa.so_perdi(request.user, request.user.perfil.mao, partida=p)
         prontos = [v for v in p.videos.all() if v.situacao == "pronto"]
-        mais = {"perdi": perdi, "calor": mapa.miniatura(perdi), "fitas": [(v, por_set(v, listar(v))) for v in prontos]}
+        mais = {"com_dono": any(q.ganhou is not None for q in mapa.buscar(request.user, partida=p)), "perdi": perdi, "calor": mapa.miniatura(perdi), "fitas": [(v, por_set(v, listar(v))) for v in prontos]}
     return render(request, "jogo/partida.html", {
         "partida": p, "filtro": f"partida={p.pk}", **mais, "limite": settings.LIMITE_VIDEO, "pedaco": settings.PEDACO, "formatos": Video.FORMATOS})
 

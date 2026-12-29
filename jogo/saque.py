@@ -5,9 +5,9 @@ SAQUE = {"curta": "curto", "media": "médio", "longa": "longo"}
 
 
 def caiu(p):
-    """Onde o meu saque quicou no lado do adversário, ou None. O quique do meu lado não entra: em vídeo de verdade ele varia demais."""
+    """Onde o meu saque quicou no lado do adversário, ou None. Precisa ter visto o saque: saber que fui eu não diz onde ele caiu. O quique do meu lado não entra: em vídeo de verdade ele varia demais."""
     q = p.quiques[:2]
-    if not p.saquei or len(q) < 2 or q[0]["lado"] != p.saca or q[1]["lado"] == p.saca or q[1]["u"] is None:
+    if not p.saquei or not p.viu_o_saque or len(q) < 2 or q[0]["lado"] != p.saca or q[1]["lado"] == p.saca or q[1]["u"] is None:
         return None
     return {"u": q[1]["u"], "v": q[1]["v"]}
 

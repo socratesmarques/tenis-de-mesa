@@ -43,8 +43,8 @@ def com_placar(pontos):
 
 
 def golpes(p):
-    """Quantas vezes a bola foi batida depois do saque."""
-    return len(p.golpes) - (p.saca is not None)
+    """Quantas vezes a bola foi batida depois do saque. O saque só sai da conta se a imagem o viu: dizer quem sacou não põe um golpe a mais nela."""
+    return max(0, len(p.golpes) - p.viu_o_saque)
 
 
 def por_video(pontos):

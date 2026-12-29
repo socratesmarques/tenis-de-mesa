@@ -36,7 +36,7 @@ def juntar(conta):
     """Tudo o que é da pessoa, em listas e dicionários."""
     partidas, videos = [], {}
     for v in Video.objects.filter(partida__dono=conta):
-        videos.setdefault(v.partida_id, []).append({**campos(v, "partida", "parar", "aviso_fechado", "mesa_nova", "bola_aqui", "na_fila_desde", "etapa", "feito", "total"), "pontos": []})
+        videos.setdefault(v.partida_id, []).append({**campos(v, "partida", "parar", "aviso_fechado", "mesa_nova", "bola_aqui", "chave_envio", "na_fila_desde", "etapa", "feito", "total"), "pontos": []})
     por_video = {v["id"]: v for lista in videos.values() for v in lista}
     for p in Ponto.objects.filter(video__partida__dono=conta):
         por_video[p.video_id]["pontos"].append(campos(p, "id", "video"))
@@ -74,7 +74,7 @@ def dos_pontos(conta):
             lugar, jogo = p.caiu, p.video.partida
             fundura, ala = mapa.zona(lugar) if lugar else ("", "")
             yield [f"{jogo.data:%d/%m/%Y}", jogo.adversario.nome, p.do_set, meus, dele, SIM_OU_NAO[p.saquei], SIM_OU_NAO[p.ganhou], como.get(p.terminou, ""), SIM_OU_NAO[p.conferido],
-                   mapa.golpes(p), fundura.replace("media", "média"), ala]
+                   mapa.golpes(p), fundura.replace("media", "média"), ala, SIM_OU_NAO[bool(p.saque_dito)]]
 
 
 @login_required
@@ -85,7 +85,7 @@ def baixar(request):
         z.writestr("dados.json", json.dumps(juntar(conta), cls=DjangoJSONEncoder, ensure_ascii=False, indent=1))
         z.writestr("partidas.csv", planilha(["data", "adversário", "local", "melhor de", "resultado", "meus sets", "sets dele", "parciais"], das_partidas(conta)))
         z.writestr("pontos.csv", planilha(["data", "adversário", "set", "meus pontos antes", "pontos dele antes", "eu saquei", "eu ganhei", "como terminou", "conferido por mim",
-                                           "golpes depois do saque", "onde caiu", "lado em que caiu"], dos_pontos(conta)))
+                                           "golpes depois do saque", "onde caiu", "lado em que caiu", "saque corrigido por mim"], dos_pontos(conta)))
         foto = settings.FOTOS / conta.perfil.foto if conta.perfil.foto else None
         if foto and foto.is_file():
             z.write(foto, "foto.jpg")

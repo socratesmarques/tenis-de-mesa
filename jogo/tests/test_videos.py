@@ -37,14 +37,15 @@ class Envio(Caso):
         return self.client.post(reverse("criar_video", args=[self.jogo.pk]), {"nome": nome, "tamanho": tamanho})
 
     def parte(self, pk, de, dados):
-        return self.client.post(reverse("receber_parte", args=[pk]) + f"?de={de}", dados, content_type="application/octet-stream")
+        """Um pedaço mandado pela janela que está com a vez."""
+        return self.client.post(reverse("receber_parte", args=[pk]) + f"?de={de}", dados, content_type="application/octet-stream", headers={"X-Envio": Video.objects.get(pk=pk).chave_envio})
 
     def test_envia_em_pedacos_e_retoma(self):
         conteudo = bytes(range(250)) * 10
         pk = self.criar().json()["id"]
         self.assertEqual(self.parte(pk, 0, conteudo[:1000]).json(), {"recebido": 1000})
-        # caiu e a pessoa escolheu o arquivo de novo: mesmo vídeo, a partir de onde parou
-        self.assertEqual(self.criar().json(), {"id": pk, "recebido": 1000})
+        # caiu e a pessoa escolheu o arquivo de novo: a página prova que é o mesmo (test_integridade.py) e continua de onde parou
+        self.assertEqual(self.criar().json()["incompletos"], [{"id": pk, "recebido": 1000}])
         r = self.parte(pk, 0, conteudo[:1000])                       # pedaço repetido não estraga nada
         self.assertEqual((r.status_code, r.json()["recebido"]), (409, 1000))
         self.parte(pk, 1000, conteudo[1000:2000])

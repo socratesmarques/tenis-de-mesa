@@ -13,6 +13,7 @@
     <div aria-live="polite"><h2 id="pergunta"></h2><p id="porque"></p></div>
     <div class="quem"><button type="button" class="um" data-ganhei="1"><b>Ponto meu</b><small></small></button><button type="button" class="dois" data-ganhei="0"><b>Ponto de {{ partida.adversario }}</b><small></small></button></div>
     <fieldset class="fins"><legend>Como terminou</legend><div id="fins"></div></fieldset>
+    <fieldset class="fins"><legend>Quem sacou</legend><div id="sacou"><button type="button" data-sacou="eu">Eu</button><button type="button" data-sacou="ele">Adversário</button><button type="button" data-sacou="nao_sei">Não sei</button><button type="button" data-sacou="">Usar detecção</button></div><p class="nota" id="ajuda-saque"></p></fieldset>
     <div class="caiu"><div><h3 id="titulo-lugar">Onde a última bola caiu</h3><p id="ajuda-lugar"></p></div>{% include "jogo/mesao.html" %}</div>
     <div class="mais"><button type="button" class="fraco" id="vale">Não foi ponto</button><button type="button" class="fraco" id="abre">Um set novo começa aqui</button></div>
     <details class="teclado"><summary>Conferir pelo teclado</summary><dl>

@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from partida_falsa import conferir, partida
-from pontos import achar_pontos, desatualizados, ligar, notas_dos_quadros
+from pontos import achar_pontos, desatualizados, sem_bola_devolvida, ligar, notas_dos_quadros
 from trajeto import Camera, escolher
 
 AQUI = Path(__file__).resolve().parent
@@ -71,6 +71,22 @@ class Reais(unittest.TestCase):
             self.assertLessEqual(abs(p["batidas"][0][0] - s["raquetada"]), 3, n)
             self.assertGreater(p["quiques"][0]["quadro"], s["raquetada"], n)
             self.assertEqual([q["lado"] for q in p["quiques"][:2]], [s["saca"], 1 - s["saca"]], n)
+
+    def test_a_bola_devolvida_a_quem_vai_sacar_nao_e_ponto(self):
+        """Entre dois pontos a bola volta devagar por cima da mesa. Aqui, a 30 quadros por segundo."""
+        def trecho(ini, saca, lenta=True, quiques=2, golpes=1):
+            q = ini + (24 if lenta else 14)
+            return {"ini": ini, "fim": ini + 40, "saca": saca, "batidas": [[ini, saca]] * golpes, "quiques": [{"quadro": ini + 5}, {"quadro": q}, {"quadro": q + 10}][:quiques]}
+        fica = lambda *l, **k: [p["ini"] for p in sem_bola_devolvida(list(l), lambda f: f / 30, **k)]
+        ponto = trecho(200, 1, golpes=5)
+        self.assertEqual(fica(trecho(100, 0), ponto), [200])
+        self.assertEqual(fica(trecho(100, 0, lenta=False), ponto), [100, 200])          # saque de verdade que ninguém devolveu
+        self.assertEqual(fica(trecho(100, 1), ponto), [100, 200])                      # quem saca é o mesmo
+        self.assertEqual(fica(trecho(100, 0, golpes=3), ponto), [100, 200])            # houve troca de bola
+        self.assertEqual(fica(trecho(100, 0), {**ponto, "ini": 400}), [100, 400])      # deu tempo de jogar um ponto
+        self.assertEqual(fica(trecho(100, 0), ponto, cortes=[150]), [100, 200])        # a câmera cortou: não se sabe quanto tempo passou
+        self.assertEqual(fica(trecho(100, 0), {**ponto, "saca": None}), [100, 200])
+        self.assertEqual((fica(), fica(ponto)), ([], [200]))
 
     def test_versao_antiga_e_separada_de_novo(self):
         with tempfile.TemporaryDirectory() as pasta:

@@ -21,6 +21,7 @@ mais custam pontos, o vídeo de cada um deles, qual saque seu rende mais e um tr
    ou corrige. Dá para tocar na mesa e dizer onde a bola caiu, tirar o que não foi ponto, marcar o começo de um set e
    recortar um ponto que a análise não achou, mesmo quando ela não achou nenhum. Também dá para dizer quem sacou; "Usar detecção" volta ao que a imagem mostrou.
    Se você troca quem ganhou, a marca de onde a bola caiu sai da conta, porque era do outro lado da mesa; se destrocar, ela volta.
+   Se as roupas forem diferentes, o programa vê sozinho quando os dois trocam de lado e propõe em quantos sets o vídeo se divide.
    Mudar o placar da partida ou os sets do vídeo refaz a conta dos pontos na hora, e a página avisa se o vídeo montado ficou velho. No computador, dá para fazer tudo pelo teclado: Enter confirma o palpite e passa
    ao próximo, 1 e 2 dizem de quem foi, R, F, N e W como terminou (a lista completa está na tela).
 9. **Mapa**: onde a última bola caiu nos pontos perdidos e ganhos, com filtros por adversário, período, saque ou recepção
@@ -53,6 +54,20 @@ placa de vídeo, então abra a página do vídeo no computador para a parte da b
 Quem segue a bola é a placa de vídeo, de qualquer marca, usada pelo próprio navegador (Chrome ou Edge atualizados):
 não precisa instalar nada para ela. Sem placa, o processador do servidor pode seguir a bola, mas leva de 1 a 2,5 segundos
 por quadro; em vídeo longo o programa pergunta antes.
+
+### Medido numa partida de celular
+Uma partida inteira de 5 sets, de 30 minutos, com a câmera de lado e a placa do juiz à vista: ela diz quem fez cada um dos 91 pontos.
+
+| | Antes | Agora |
+|---|---|---|
+| Trechos separados (os pontos eram 91) | 121 | 103 |
+| De que lado cada um estava | 41 de 85 | 85 de 85 |
+| Quem ganhou o ponto, quando há palpite | 45 de 80 | 68 de 80 |
+
+Entram os 85 pontos em que dá para ligar o trecho à placa sem dúvida. Antes, sem saber que o vídeo tinha 5 sets, o programa trocava as pessoas a
+cada mudança de lado (`trocas.py` agora vê isso pela roupa). Os outros 18 trechos tirados eram a bola devolvida a quem ia sacar. Os limites dessa regra
+saíram desta mesma partida, então o ganho em outra pode ser menor; na partida de TV, que ficou de fora do ajuste, nada mudou. O vídeo e o gabarito
+não estão no repositório.
 
 ### O que é medido e o que é palpite
 A tela sempre separa o que você conferiu (cheio) do que é palpite (contorno), e diz o grau de certeza. Abaixo de um
@@ -114,7 +129,7 @@ ajustar nada. O placar da transmissão diz quem sacou e quem ganhou:
 
 Refeita do zero, com o vídeo preparado de novo, a análise deu 41 de 44, 24 de 32 (7 de 7 com certeza alta) e 25 de 31: um ou dois pontos para lá ou para cá são
 normais. É um jogo só, de profissionais, com a câmera atrás da mesa: ali o jogador da frente esconde a bola, e com o celular de lado deve ser mais fácil,
-mas isso ainda não foi medido. `python teste_partida.py --lista` mostra ponto por ponto. No seu jogo, a taxa aparece sozinha conforme
+mas isso só foi medido em uma partida (abaixo). `python teste_partida.py --lista` mostra ponto por ponto. No seu jogo, a taxa aparece sozinha conforme
 você confere os pontos: a página do mapa mostra quantos palpites estavam certos. Em vídeo de melhores momentos faltam pontos, e por isso o set
 e o placar que o sistema conta saem errados: marque à mão onde cada set começa.
 
@@ -233,6 +248,7 @@ ponto. Ela guarda tudo em `saida/` e não conversa com as contas.
     python teste_olhar.py               (acha a mesa num vídeo que começa sem ela)
     python teste_placar.py              (saque, placar e o nome que acompanha o jogador)
     python teste_pontos.py              (bola, golpes, quiques e pontos: 2 amostras reais e partidas simuladas)
+    python teste_trocas.py              (a troca de lado pela cor da roupa: acha quando houve e não inventa)
     python teste_avaliar.py             (a régua que mede os pontos, em casos inventados; como cadastrar partidas: exemplos/AVALIAR.md)
     python teste_partida.py             (quanto acerta num jogo de verdade, com o placar da TV como gabarito)
     python teste_velocidade.py          (velocidade da bola, comparada com a verdadeira em partidas simuladas)

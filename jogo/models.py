@@ -235,6 +235,12 @@ class Video(models.Model):
     def tem(self, arquivo):
         return (self.pasta / arquivo).is_file()
 
+    def sets_pelas_trocas(self):
+        """Até que set o vídeo parece ir, pelas trocas de lado que a imagem mostrou. None se ela não mostrou."""
+        from .contagem import trocas_vistas
+        lados = trocas_vistas(list(self.pontos.filter(vale=True)))
+        return lados and min(self.partida.melhor_de, self.do_set + sum(a != b for a, b in zip(lados, lados[1:])))       # a última troca do set decisivo não abre outro
+
     @property
     def sobra_de_sets(self):
         """O aviso para quando o vídeo diz mostrar um set que a partida não tem. Nada é apagado: a pessoa corrige um dos dois."""
@@ -257,6 +263,7 @@ class Ponto(models.Model):
     golpes = models.JSONField(default=list)                 # [[segundo, lado]]
     quiques = models.JSONField(default=list)                # [{t, lado, u, v, visto}]; u: esquerda (0) à direita (1) de quem está ali; v: da rede (0) ao fundo (1)
     perdeu = models.PositiveSmallIntegerField(null=True)
+    trocado = models.BooleanField(null=True)                # pela roupa: os dois já trocaram de lado desde o começo do vídeo? None: não deu para ver (trocas.py)
     como_visto = models.CharField(max_length=12, blank=True)
     certeza = models.FloatField(default=0)
     # o que a pessoa disse

@@ -120,6 +120,52 @@ class SetsELados(ComPontos):
         self.assertEqual([p.meu_lado for p in self.filme.pontos.all()], [0] * 7 + [1] * 2)
 
 
+class TrocasVistas(ComPontos):
+    """As trocas de lado que a imagem mostrou (trocas.py) valem mais do que a conta dos pontos achados, que tem falhas e sobras."""
+    def filmar(self, trocados, **campos):
+        Video.objects.filter(pk=self.filme.pk).update(**campos)
+        return self.analisar([{**achado(n), **({} if t is None else {"trocado": bool(t)})} for n, t in enumerate(trocados)])
+
+    def onde(self):
+        contagem.recontar(Video.objects.get(pk=self.filme.pk))
+        return [(p.do_set, p.meu_lado) for p in self.filme.pontos.filter(vale=True)]
+
+    def test_o_lado_vem_da_imagem_mesmo_com_os_sets_errados(self):
+        self.assertEqual([p.meu_lado for p in self.filmar([0, 0, 0, 1, 1, 0], ate_set=1)], [0, 0, 0, 1, 1, 0])
+        self.assertEqual({s for s, _ in self.onde()}, {1})            # quantos sets são é a pessoa que confirma
+
+    def test_a_tela_propoe_os_sets_e_um_toque_separa(self):
+        self.filmar([0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1], ate_set=1)     # 5 trocas em melhor de 5: a última é a do meio do set decisivo
+        self.entrar(self.ana)
+        tela, acao = f"/videos/{self.filme.pk}/", f"/videos/{self.filme.pk}/acao/"
+        self.assertContains(self.client.get(tela), "Parece que ele vai do set 1 ao 5")
+        self.assertEqual(self.client.post(acao, {"qual": "sets", "do_set": 1, "ate_set": 5}).status_code, 200)
+        self.assertEqual(self.onde(), [(1, 0)] * 2 + [(2, 1)] * 2 + [(3, 0)] * 2 + [(4, 1)] * 2 + [(5, 0)] * 2 + [(5, 1)])
+        self.assertNotContains(self.client.get(tela), "Parece que ele vai")
+
+    def test_ponto_a_mao_e_descartado_nao_atrapalham(self):
+        a, *_ = self.filmar([0, 0, 1, 1], ate_set=2)
+        Ponto.objects.create(video=self.filme, ini=25, fim=26, a_mao=True)
+        Ponto.objects.filter(pk=a.pk).update(vale=False)
+        self.assertEqual(self.onde(), [(1, 0), (2, 1), (2, 1), (2, 1)])
+
+    def test_a_marca_da_pessoa_vence_nos_sets_mas_nao_no_lado(self):
+        pontos = self.filmar([0, 0, 1, 1], ate_set=2)
+        Ponto.objects.filter(pk=pontos[1].pk).update(abre_set=True)
+        self.assertEqual(self.onde(), [(1, 0), (2, 0), (2, 1), (2, 1)])
+
+    def test_sem_ver_as_trocas_vale_a_conta_de_antes(self):
+        self.filmar([None] * 13, ate_set=2)
+        self.assertEqual([s for s, _ in self.onde()], [1] * 11 + [2] * 2)
+        self.assertIsNone(Video.objects.get(pk=self.filme.pk).sets_pelas_trocas())
+
+    def test_o_video_recebe_quem_esta_em_cada_ponta_mesmo_sem_conferir(self):
+        self.filmar([0, 1, 1], ate_set=2, resumo={"fps": 30})
+        trabalho.pontos_da_pessoa(Video.objects.get(pk=self.filme.pk))
+        feitos = json.loads((self.filme.pasta / "pontos_meus.json").read_text())["pontos"]
+        self.assertEqual([(p["trocado"], p["vencedor"]) for p in feitos], [(False, 0), (True, 0), (True, 0)])
+
+
 class PrazoDoOriginal(ComPontos):
     def test_so_apaga_vencido_e_com_todos_os_recortes(self):
         a, b = self.analisar([achado(0), achado(1)])

@@ -28,7 +28,7 @@ def guardar(video):
                 if p.pk and abs(p.ini - ini) + abs(p.fim - fim) > 0.2:         # o recorte antigo já não serve
                     p.clipe.unlink(missing_ok=True)
                 p.ini, p.fim = ini, fim
-            p.saca, p.perdeu, p.como_visto, p.certeza = a["saca"], a["perdeu"], a["como"] or "", a["certeza"]
+            p.saca, p.perdeu, p.como_visto, p.certeza, p.trocado = a["saca"], a["perdeu"], a["como"] or "", a["certeza"], a.get("trocado")
             p.golpes = [[s(f), lado] for f, lado in a["batidas"]]
             p.quiques = [{"t": s(q["quadro"]), "lado": q["lado"], "u": q["u"], "v": q["v"], "visto": q["visto"]} for q in a["quiques"]]
             p.save()
@@ -58,17 +58,31 @@ def recontar(video):
     a_mao = any(p.abre_set for p in pontos)            # se a pessoa marcou algum começo de set, valem só as marcas dela
     comeco = (video.do_set, video.comeca_meus, video.comeca_dele)
     numero, meus, dele, sets = *comeco, [[]]
-    for p in pontos:
-        if p.abre_set if a_mao else numero < video.ate_set and acabou_o_set(numero, meus, dele, jogados):
+    vistas = trocas_vistas(pontos)
+    for n, p in enumerate(pontos):
+        if p.abre_set if a_mao else numero < video.ate_set and (n and vistas[n] != vistas[n - 1] if vistas else acabou_o_set(numero, meus, dele, jogados)):
             numero, meus, dele = numero + 1, 0, 0
             sets.append([])
         p.do_set, p.meu_lado = min(numero, ultimo), lados.meu_lado(video.meu_lado, comeco, (numero, meus, dele), partida.melhor_de) - 1
+        if vistas:                                     # de que lado cada um está a imagem mostrou: não depende do placar
+            p.meu_lado = (video.meu_lado - 1) ^ vistas[n]
         sets[-1].append((p, meus, dele))
         meus, dele = meus + (p.ganhou is True), dele + (p.ganhou is False)
-    if numero == partida.melhor_de:
+    if numero == partida.melhor_de and not vistas:
         troca_do_ultimo_set(sets[-1])
     if mudaram := [p for p, a in zip(pontos, antes) if (p.do_set, p.meu_lado) != a]:
         Ponto.objects.bulk_update(mudaram, ["do_set", "meu_lado"])
+
+
+def trocas_vistas(pontos):
+    """[0, 0, 1, ...]: os dois já trocaram de lado em cada ponto? Um ponto marcado à mão fica como o anterior. None se a imagem não mostrou."""
+    if not any(p.trocado is not None for p in pontos) or any(p.trocado is None and not p.a_mao for p in pontos):
+        return None
+    vistas, agora = [], int(next(p.trocado for p in pontos if p.trocado is not None))
+    for p in pontos:
+        agora = agora if p.trocado is None else int(p.trocado)
+        vistas.append(agora)
+    return vistas
 
 
 def recontar_partida(partida):

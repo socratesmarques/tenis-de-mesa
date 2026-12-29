@@ -7,9 +7,10 @@ from bisect import bisect_left
 from concurrent.futures import ProcessPoolExecutor
 import cv2
 import numpy as np
+import trocas
 from trajeto import COMP, LARG, Camera, escolher
 
-VERSAO = 2                                # muda quando a separação dos pontos melhora: quem foi analisado antes é separado de novo ao refazer o vídeo
+VERSAO = 3                                # muda quando a separação dos pontos melhora: quem foi analisado antes é separado de novo ao refazer o vídeo
 G, RAIO, ARRASTO = 9.81, 0.02, 0.12       # gravidade, raio da bola (m) e freio do ar (1/m)
 
 # O que se espera de uma bola de tênis de mesa: (pesos das incógnitas, valor, folga). Segura o ajuste quando a câmera não
@@ -481,6 +482,25 @@ def achar_pontos(candidatas, camera, fps, cortes=(), tempos=()):
     return pos, pontos
 
 
+DEVOLVIDA, DEVAGAR = 6.0, 0.57     # segundos: até o saque seguinte, e da batida ao segundo quique. Medidos num jogo com a placa do juiz à vista
+
+
+def pontos_do_jogo(candidatas, camera, fps, cortes=(), tempos=()):
+    """Os pontos de achar_pontos, sem as bolas que só foram devolvidas a quem ia sacar."""
+    pos, pontos = achar_pontos(candidatas, camera, fps, cortes, tempos)
+    return pos, sem_bola_devolvida(pontos, lambda f: np.interp(f, np.arange(len(tempos)), tempos) if len(tempos) else f / fps, cortes)
+
+
+def sem_bola_devolvida(pontos, segundo, cortes=()):
+    """Entre um ponto e outro, quem ficou com a bola a manda por cima da mesa para quem vai sacar, e isso parece um saque: poucos toques, bola
+    lenta, e logo depois saca quem estava do lado para onde ela foi. Tira esses. Se a câmera cortou no meio, não se sabe quanto tempo passou: fica."""
+    def devolvida(p, seguinte):
+        return (p["saca"] is not None and seguinte["saca"] is not None and p["saca"] != seguinte["saca"] and len(p["batidas"]) <= 2 and 2 <= len(p["quiques"]) <= 3
+                and segundo(p["quiques"][1]["quadro"]) - segundo(p["batidas"][0][0]) >= DEVAGAR
+                and segundo(seguinte["ini"]) - segundo(p["fim"]) <= DEVOLVIDA and not any(p["ini"] < c <= seguinte["fim"] for c in cortes))
+    return [p for p, seguinte in zip(pontos, pontos[1:]) if not devolvida(p, seguinte)] + pontos[-1:]
+
+
 def desatualizados(caminho):
     """Os pontos deste arquivo foram separados por uma versão antiga da conta?"""
     with open(caminho) as f:
@@ -501,7 +521,8 @@ def main():
     cap = cv2.VideoCapture("clip.mp4")
     fps, largura, altura = cap.get(cv2.CAP_PROP_FPS) or 30, int(cap.get(3)), int(cap.get(4))
     camera = Camera(mesa["pontos"], largura, altura)
-    pos, pontos = achar_pontos({int(k): v for k, v in bola["candidatas"].items()}, camera, fps, cortes, tempos)
+    pos, pontos = pontos_do_jogo({int(k): v for k, v in bola["candidatas"].items()}, camera, fps, cortes, tempos)
+    trocas.marcar(pontos)
     with open("pontos.json.part", "w") as f:
         json.dump({"versao": VERSAO, "fps": fps, "posicoes": pos, "pontos": pontos}, f)
     os.replace("pontos.json.part", "pontos.json")

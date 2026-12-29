@@ -233,6 +233,7 @@ ponto. Ela guarda tudo em `saida/` e não conversa com as contas.
     python teste_olhar.py               (acha a mesa num vídeo que começa sem ela)
     python teste_placar.py              (saque, placar e o nome que acompanha o jogador)
     python teste_pontos.py              (bola, golpes, quiques e pontos: 2 amostras reais e partidas simuladas)
+    python teste_avaliar.py             (a régua que mede os pontos, em casos inventados; como cadastrar partidas: exemplos/AVALIAR.md)
     python teste_partida.py             (quanto acerta num jogo de verdade, com o placar da TV como gabarito)
     python teste_velocidade.py          (velocidade da bola, comparada com a verdadeira em partidas simuladas)
     python teste_som.py                 (efeitos e corte do som do jogo)

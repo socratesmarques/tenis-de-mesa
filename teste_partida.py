@@ -6,6 +6,7 @@ deixam de ser honestos."""
 import sem_wmi  # noqa: F401  (primeiro de todos)
 import gzip, json, os, sys
 import numpy as np
+import avaliar
 from pontos import achar_pontos
 from trajeto import Camera
 
@@ -46,6 +47,9 @@ def main():
             print(f"{r['de']:6.1f} s", r["placar"], "não achou" if not primeiro else f"saque {primeiro['saca']} (certo {r['saca']}), perdeu {ultimo['perdeu']} (certo {r['perdeu']}), {ultimo['como']}, certeza {ultimo['certeza']}")
     print(f"Achou {c['achados']} de {len(e['ralis'])} pontos. Quem sacou: {c['saque'][0]} de {c['saque'][1]}. Quem perdeu: {c['perdeu'][0]} de {c['perdeu'][1]}; "
           f"com certeza alta, {c['com certeza alta'][0]} de {c['com certeza alta'][1]}.")
+    segundo = lambda q: float(np.interp(q, np.arange(len(tempos)), tempos))
+    um_a_um = avaliar.medir([{**p, "de": segundo(p["ini"]), "ate": segundo(p["fim"])} for p in pontos], e["ralis"])
+    avaliar.contar(um_a_um, "--lista" in sys.argv)
     # um pouco abaixo do medido em 24/12/2026 (40; 25 de 33; 25 de 31; 10 de 10): só acusa piora de verdade
     assert c["achados"] >= 37, "acha menos pontos do que antes"
     assert c["saque"][0] >= 0.68 * c["saque"][1] and c["saque"][1] >= 28, "erra mais quem sacou"

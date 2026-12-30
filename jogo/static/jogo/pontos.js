@@ -6,7 +6,7 @@ let pontos = ler("pontos"), atual = null, como = "", ocupado = false, espera = n
 
 const falta = p => p.vale && !p.conferido, indice = () => pontos.findIndex(p => p.id === atual), duvida = tipo => p => p.motivos.some(m => m.tipo === tipo);
 // o que cada filtro mostra. "suspeitos" é o botão de revisar: começa pelo que tem mais motivo de dúvida
-const FILTROS = {todos: () => true, pendentes: falta, confianca: duvida("confianca"), deteccao: duvida("deteccao"), placar: duvida("placar"), conferidos: p => p.conferido || !p.vale && p.vale_dito, suspeitos: p => p.suspeito};
+const FILTROS = {todos: p => p.vale || p.vale_dito, pendentes: falta, confianca: duvida("confianca"), deteccao: duvida("deteccao"), placar: duvida("placar"), conferidos: p => p.conferido || !p.vale && p.vale_dito, suspeitos: p => p.suspeito};
 const peso = p => p.motivos.reduce((s, m) => s + m.peso, 0);
 const fila = () => { const l = pontos.filter(FILTROS[filtro]); return filtro === "suspeitos" ? l.sort((a, b) => peso(b) - peso(a) || a.ini - b.ini) : l; };
 // o ponto na tela continua no caminho mesmo depois que a resposta o tirou do filtro
@@ -115,7 +115,7 @@ async function salvar(campos, para = pontos.find(q => q.id === atual).salvar) {
   }
 }
 function seguir() {
-  const i = indice(), depois = p => pontos.indexOf(p) > i, resto = (filtro === "todos" || filtro === "conferidos" ? pontos.filter(falta) : fila()).filter(p => p.id !== atual && (falta(p) || p.suspeito));
+  const i = indice(), depois = p => pontos.indexOf(p) > i, resto = (filtro === "todos" || filtro === "conferidos" ? pontos.filter(falta) : fila()).filter(p => p.id !== atual && (falta(p) || !p.vale && !p.vale_dito));
   const proximo = filtro === "suspeitos" ? resto[0] : resto.find(depois) || resto[0];
   if (proximo) return mostrar(proximo.id);
   const faltam = pontos.filter(falta).length;

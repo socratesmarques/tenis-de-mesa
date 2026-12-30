@@ -542,7 +542,7 @@ button.fraco[aria-pressed=true]{border-color:var(--acao)!important;background:va
 .mais{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}.mais button{margin:0}
 .fita-inteira{margin:0}
 /* a revisão: o botão dos suspeitos, os filtros e o porquê de cada dúvida */
-.revisao{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}.revisao button{margin:0;gap:9px}.revisao button b{font-weight:800}.revisao button b:empty{display:none}
+.revisao{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}.revisao button{margin:0;gap:9px}.revisao button b{font-weight:800}.revisao button b:empty{display:none}@media (max-width:640px){.revisao button{font-size:14px;padding-inline:14px}}
 .mostrar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;margin:0 0 18px;padding:2px 2px 6px}.mostrar button{flex:none;margin:0;font-size:14px;padding-inline:15px}.mostrar b{font-weight:750;opacity:.7}
 @media (min-width:1024px){.mostrar{flex-wrap:wrap;overflow:visible}}
 .duvidas{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:8px}.duvidas li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;padding:11px 14px;border-radius:12px;background:#fff6e2;border:1px solid #f3dca4;color:#5f4300;font-size:14px;line-height:1.45}

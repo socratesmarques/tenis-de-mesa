@@ -23,6 +23,7 @@
   <form data-acao="refazer"><button>Analisar de novo</button></form></section>
 {% elif not antiga %}<section class="folha pontos-do-video"><p class="recado">Não achei pontos neste vídeo. Confira se a mesa está certa: tudo é medido a partir dela.</p>
   {% include "jogo/faltou_ponto.html" with titulo="Marcar um ponto à mão" %}</section>{% endif %}
+{% if qualidade %}{% include "jogo/qualidade.html" with q=qualidade %}{% endif %}
 <div class="resultado {{ video.formato }}">
   <div class="assistir"><video src="{% url 'arquivo_video' video.pk 'pronto' %}?v={{ video.pronto_em|date:'U' }}"{% if capa %} poster="{% url 'arquivo_video' video.pk 'capa' %}?v={{ video.pronto_em|date:'U' }}"{% endif %} controls playsinline preload="metadata"></video>
     {% if velho %}<form class="recado" data-acao="formato"><input type="hidden" name="formato" value="{{ video.formato }}">

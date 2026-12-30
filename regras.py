@@ -63,14 +63,15 @@ def ler(pontos, comeco=0):
     sobra = [CERTO if p.get("certo") else DEVOLVIDA if p.get("devolvida") else POUCOS if poucos_toques(p) else NAO_VALEU for p in pontos]
     sobra = [c + (DE_QUEM_SACA * (de_quem == s) if s is not None else 0.0) for c, s in zip(sobra, saques)]
     passar = [passagem(bool(a.get("trocado")) != bool(b.get("trocado")), visto) for a, b in zip(pontos, pontos[1:])]
+    vem_de = np.where(depois == np.arange(S)[:, None], 0.0, np.inf)        # quem leva a cada estado contando um ponto
     antes, volta = [np.array([0.0 if n == comeco else NO_MEIO for n in range(PONTOS) for _ in (0, 1)])], []
     for i in range(len(pontos)):
-        fim, veio = antes[i] + sobra[i], [(s, False) for s in range(S)]
-        for s in range(S):
-            c = antes[i][s] + errado[i][s]
-            if c < fim[depois[s]]:
-                fim[depois[s]], veio[depois[s]] = c, (s, True)
-        volta.append((veio, fim))
+        como_nada, chegando = antes[i] + sobra[i], antes[i] + errado[i] + vem_de
+        melhor = chegando.argmin(axis=1)
+        como_ponto = chegando[np.arange(S), melhor]
+        ponto = como_ponto < como_nada
+        fim = np.where(ponto, como_ponto, como_nada)
+        volta.append((np.where(ponto, melhor, np.arange(S)), ponto, fim))
         if i < len(passar):
             antes.append((fim[:, None] + passar[i]).min(axis=0))
     dali = [np.zeros(S)]                                   # o menor custo do que ainda vem, de trás para a frente
@@ -79,13 +80,13 @@ def ler(pontos, comeco=0):
         dali.insert(0, (passar[i - 1] + aqui[None]).min(axis=1))
     saida, s = [None] * len(pontos), None
     for i in range(len(pontos) - 1, -1, -1):
-        veio, fim = volta[i]
+        veio, foi_ponto, fim = volta[i]
         s = int(np.argmin(fim)) if s is None else s
-        de, ponto = veio[s]
+        de, ponto = int(veio[s]), bool(foi_ponto[s])
         como_ponto, como_nada = (antes[i] + errado[i] + dali[i][depois]).min(), (antes[i] + sobra[i] + dali[i]).min()
         saida[i] = {"esperado": int(de_quem[de]), "ponto": ponto, "folga": round(float(abs(como_ponto - como_nada)), 2), "faltaram": 0, "no_set": de // 2}
         if i:
-            custos = volta[i - 1][1] + passar[i - 1][:, de]
+            custos = volta[i - 1][2] + passar[i - 1][:, de]
             s = int(np.argmin(custos))
             mesmo_set = de // 2 >= s // 2
             saida[i]["faltaram"] = max(0, de // 2 - s // 2) if mesmo_set else de // 2

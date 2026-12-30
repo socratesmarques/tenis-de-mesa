@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
 from django.conf import settings
+from django.db.models import Q
 from django.utils import timezone
 
 from rastrear import ffmpeg
@@ -67,10 +68,15 @@ def recortar(ponto):
     return True
 
 
+def com_recorte(video):
+    """Os pontos que a pessoa pode querer ver: os que valem e os que a análise deixou fora da conta e ela ainda não decidiu."""
+    return video.pontos.filter(Q(vale=True) | Q(vale_dito=False))
+
+
 def recortar_todos(video, andar=lambda feito, total: True):
     """Corta os que faltam. `andar` recebe o andamento e devolve False para parar."""
     faltam = []
-    for p in video.pontos.filter(vale=True):
+    for p in com_recorte(video):
         p.video = video                                # o resumo desta análise pode ainda não estar no banco
         if not p.clipe.is_file():
             faltam.append(p)
@@ -86,7 +92,7 @@ def apagar_originais():
     limite = timezone.now() - timedelta(days=settings.DIAS_DO_ORIGINAL)
     for video in Video.objects.filter(situacao="pronto", original_apagado=None, criado__lt=limite):
         pontos = list(video.pontos.filter(vale=True))
-        if not pontos or not all(p.clipe.is_file() for p in pontos):
+        if not pontos or not all(p.clipe.is_file() for p in com_recorte(video)):
             continue
         if Video.objects.filter(pk=video.pk, situacao="pronto").update(original_apagado=timezone.now()):
             for caminho in (video.original, video.pasta / "clip.mp4", video.pasta / "fonte.mp4", *video.pasta.glob("momento_*.jpg"), *video.pasta.glob("jogo_*.jpg")):

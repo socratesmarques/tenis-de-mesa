@@ -13,31 +13,54 @@ def guardar(video):
         achado = json.loads((video.pasta / "pontos.json").read_text())
     except (OSError, ValueError):                      # análise feita sem as manchas da bola: não há pontos separados
         return recontar(video)
-    fps, livres = achado["fps"], list(video.pontos.all())
+    fps, livres = achado["fps"], [p for p in video.pontos.all() if p.descarte not in Ponto.TROCADOS]
     s = lambda quadro: round(quadro / fps, 3)
     with transaction.atomic():
-        for a in achado["pontos"]:
+        trechos = sorted([*achado["pontos"], *achado.get("descartados", [])], key=lambda a: a["ini"])
+        marcados = [p for p in livres if p.a_mao]          # a pessoa disse onde começam e acabam: a análise só os preenche
+        for p in marcados:
+            livres.remove(p)
+            preencher(p, trechos, s)
+        for a in trechos:
             ini, fim = s(a["ini"]), s(a["fim"])
             junto = lambda p: (min(fim, p.fim) - max(ini, p.ini)) / max(0.1, min(fim - ini, p.fim - p.ini))
             p = max(livres, key=junto, default=None)
             if p and junto(p) > 0.5:
                 livres.remove(p)
+            elif any(junto(m) > 0.5 for m in marcados):    # já faz parte de um ponto que a pessoa marcou, uniu ou dividiu
+                continue
             else:
                 p = Ponto(video=video)
-            if not p.a_mao:
-                if p.pk and abs(p.ini - ini) + abs(p.fim - fim) > 0.2:         # o recorte antigo já não serve
-                    p.clipe.unlink(missing_ok=True)
-                p.ini, p.fim = ini, fim
+            if p.pk and abs(p.ini - ini) + abs(p.fim - fim) > 0.2:             # o recorte antigo já não serve
+                p.clipe.unlink(missing_ok=True)
+            p.ini, p.fim = ini, fim
+            p.descarte = a.get("descarte", "")
+            if not p.mexido:
+                p.vale = not p.descarte
             p.saca, p.perdeu, p.como_visto, p.certeza, p.trocado = a["saca"], a["perdeu"], a["como"] or "", a["certeza"], a.get("trocado")
             p.golpes = [[s(f), lado] for f, lado in a["batidas"]]
             p.quiques = [{"t": s(q["quadro"]), "lado": q["lado"], "u": q["u"], "v": q["v"], "visto": q["visto"]} for q in a["quiques"]]
             p.save()
         for p in livres:                               # sumiu na análise nova: só fica se a pessoa mexeu nele
-            if not (p.a_mao or p.conferido or p.lugar or p.abre_set or p.saque_dito):
+            if not p.mexido:
                 p.clipe.unlink(missing_ok=True)
                 p.capa.unlink(missing_ok=True)
                 p.delete()
     recontar(video)
+
+
+def preencher(p, trechos, s):
+    """Um ponto marcado, unido ou dividido pela pessoa recebe o que a análise viu dentro dele: o saque do trecho que começa ali, o fim do que
+    acaba ali. O começo, o fim e o que ela disse não mudam."""
+    dentro = [a for a in trechos if min(p.fim, s(a["fim"])) - max(p.ini, s(a["ini"])) > 0]
+    cabe = lambda t: p.ini - 0.5 <= t <= p.fim + 0.5
+    p.golpes = [[s(f), lado] for a in dentro for f, lado in a["batidas"] if cabe(s(f))]
+    p.quiques = [{"t": s(q["quadro"]), "lado": q["lado"], "u": q["u"], "v": q["v"], "visto": q["visto"]} for a in dentro for q in a["quiques"] if cabe(s(q["quadro"]))]
+    comeca, acaba = [a for a in dentro if abs(s(a["ini"]) - p.ini) <= 1.5], [a for a in dentro if abs(s(a["fim"]) - p.fim) <= 1.5]
+    p.saca = comeca[0]["saca"] if comeca else None
+    p.trocado = next((a["trocado"] for a in dentro if a.get("trocado") is not None), None)
+    p.perdeu, p.como_visto, p.certeza = (acaba[-1]["perdeu"], acaba[-1]["como"] or "", acaba[-1]["certeza"]) if acaba else (None, "", 0)
+    p.save()
 
 
 def acabou_o_set(numero, meus, dele, jogados):

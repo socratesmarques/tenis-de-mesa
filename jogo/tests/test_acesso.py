@@ -33,6 +33,7 @@ class Acesso(Caso):
             "estado_video": ([self.filme.pk], False), "confirmar_mesa": ([self.filme.pk], True), "acao_video": ([self.filme.pk], True),
             "apagar_video": ([self.filme.pk], False), "arquivo_video": ([self.filme.pk, "pronto"], False), "foto": ([self.ana.pk], False),
             "conferir_pontos": ([self.filme.pk], False), "novo_ponto": ([self.filme.pk], True), "salvar_ponto": ([self.ponto.pk], True),
+            "desfazer": ([self.filme.pk], True), "unir_pontos": ([self.ponto.pk], True), "dividir_ponto": ([self.ponto.pk], True),
             "clipe_do_ponto": ([self.ponto.pk], False), "capa_do_ponto": ([self.ponto.pk], False),
         }
 
@@ -133,7 +134,7 @@ class Acesso(Caso):
         c.force_login(self.ana)
         for nome in ("apagar_partida", "editar_partida", "criar_video"):
             self.assertEqual(c.post(reverse(nome, args=[self.jogo.pk])).status_code, 403, nome)
-        for nome in ("receber_parte", "confirmar_mesa", "acao_video", "apagar_video", "novo_ponto"):
+        for nome in ("receber_parte", "confirmar_mesa", "acao_video", "apagar_video", "novo_ponto", "desfazer"):
             self.assertEqual(c.post(reverse(nome, args=[self.filme.pk])).status_code, 403, nome)
 
     def test_convites_so_para_a_conta_dona(self):

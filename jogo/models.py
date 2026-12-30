@@ -255,6 +255,9 @@ class Ponto(models.Model):
     fundo ou direita. A segunda é o que a pessoa disse. As duas ficam separadas para dar para medir o acerto dos palpites."""
     COMO = [("rede", "Rede"), ("fora", "Fora"), ("nao_alcancou", "Não alcançou"), ("winner", "Winner")]
     SACOU = [("eu", "Eu"), ("ele", "Adversário"), ("nao_sei", "Não sei")]
+    DESCARTES = [("devolvida", "Bola devolvida a quem ia sacar"), ("quicada", "Bola quicada na mão, antes do saque"), ("repetido", "O mesmo rali de novo, por edição do vídeo"),
+                 ("unido", "Virou parte de um ponto maior"), ("dividido", "Foi separado em dois pontos")]
+    TROCADOS = ("unido", "dividido")                        # a pessoa pôs outro ponto no lugar: fica guardado só para dar para desfazer
     CERTEZA_MINIMA = 0.4                                    # abaixo disso o palpite erra mais do que acerta: melhor não dar
     video = models.ForeignKey(Video, models.CASCADE, related_name="pontos")
     ini = models.FloatField()                               # segundos, no vídeo já estabilizado
@@ -266,12 +269,14 @@ class Ponto(models.Model):
     trocado = models.BooleanField(null=True)                # pela roupa: os dois já trocaram de lado desde o começo do vídeo? None: não deu para ver (trocas.py)
     como_visto = models.CharField(max_length=12, blank=True)
     certeza = models.FloatField(default=0)
+    descarte = models.CharField(max_length=12, choices=DESCARTES, blank=True)   # por que ficou fora da conta sem a pessoa pedir (pontos.py)
     # o que a pessoa disse
     ganhei = models.BooleanField(null=True)
     como = models.CharField(max_length=12, choices=COMO, blank=True)
     lugar = models.JSONField(null=True, blank=True)         # {u, v, de}: onde caiu a última bola, no lado de quem perdeu. de: "eu" ou "ele", quem tinha perdido quando a pessoa marcou
     saque_dito = models.CharField(max_length=8, choices=SACOU, blank=True)      # quem sacou, pela pessoa e não pelo lado da mesa: assim a troca de lado não muda a resposta
     vale = models.BooleanField(default=True)                # False: não foi ponto
+    vale_dito = models.BooleanField(default=False)          # quem decidiu se vale foi a pessoa: a análise não muda mais
     a_mao = models.BooleanField(default=False)              # a pessoa marcou o começo e o fim
     abre_set = models.BooleanField(default=False)           # a pessoa disse que um set começa aqui
     # calculado com todos os pontos do vídeo (contagem.py)
@@ -280,6 +285,11 @@ class Ponto(models.Model):
 
     class Meta:
         ordering = ["video", "ini"]
+
+    @property
+    def mexido(self):
+        """A pessoa já disse alguma coisa deste ponto? Então nenhuma análise nova o apaga nem o tira da conta."""
+        return bool(self.a_mao or self.conferido or self.como or self.lugar or self.abre_set or self.saque_dito or self.vale_dito)
 
     @property
     def conferido(self):
@@ -353,6 +363,18 @@ class Ponto(models.Model):
     @property
     def capa(self):
         return self.clipe.with_suffix(".jpg")
+
+
+class Correcao(models.Model):
+    """Como os pontos estavam antes de cada toque da pessoa, para ela poder desfazer."""
+    GUARDADAS = 50
+    video = models.ForeignKey(Video, models.CASCADE, related_name="correcoes")
+    quando = models.DateTimeField(auto_now_add=True)
+    antes = models.JSONField(default=dict)                  # {id do ponto: {campo: valor}}
+    criados = models.JSONField(default=list)                # ids dos pontos que nasceram nesse toque
+
+    class Meta:
+        ordering = ["-pk"]
 
 
 class Treino(models.Model):

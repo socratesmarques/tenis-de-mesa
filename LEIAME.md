@@ -341,18 +341,23 @@ cliques em `montador/montador-de-raquete.html`. As contas, as fontes dos dados e
 
 ## O desenho do site
 Tudo está em `jogo/static/jogo/estilo.css`, com os valores no começo do arquivo. O montador segue o mesmo desenho em `montador/src/estilo.css`.
-- **O produto aparece, a interface some.** O produto aqui é a mesa, o vídeo e a raquete. O azul da mesa e o dourado da bola só existem
-  dentro dele, iguais aos dos vídeos.
-- **Azul (`--acao`) é só o que se toca.** Não há segunda cor de destaque: eu sou a cor forte do texto, o adversário é o cinza.
-- **Faixas de beirada a beirada**, claras e escuras. A troca de cor separa uma da outra: sem linha, sombra ou degradê.
-- **Uma sombra só**, a da mesa em cima da faixa. Cartão, botão e texto não têm sombra.
-- **Formas:** pílula para a ação e as opções, 18 px nos cartões, 8 px nos campos e nas imagens dentro deles, nada nas faixas.
-- **Letras do aparelho**, com peso 600 nos títulos e 400 no texto, que tem 17 px.
-- **Um cabeçalho claro no alto**, com a marca, os lugares do site, a ação principal e o perfil, tudo grande o bastante para tocar. Até
-  1023 px, os lugares vão para o menu de dois traços, e a ação desce para uma barra com o nome do lugar.
+- **Fundo claro e cartões brancos** (`--fundo`, `--branco`), com um fio fino e uma sombra quase invisível. Conteúdo com até 1180 px.
+- **Azul (`--acao`) é o que se toca.** Eu também sou o azul nos gráficos e nos placares; o adversário é o cinza (`--um` e `--dois`).
+- **Azul-marinho (`.noite`) é a leitura do jogo:** o placar, a frase que resume e a mesa que a comprova. Uma ou duas por tela.
+- **Dourado só em cima do escuro:** a ação principal ali e a linha pequena do título. Em qualquer fundo, dourado também é a bola.
+- **Palpite nunca parece certeza:** tracejado ou só o contorno, sempre com o texto dizendo. Vitória e derrota têm cor e palavra.
+- **Letras:** Manrope em tudo; Barlow Condensed nos títulos da página inicial e no placar em sets. Vêm do próprio site, sem buscar fora.
+- **Ícones:** `icones.svg`, usados com `{% include "jogo/icone.html" with i="nome" %}`. A linha pequena em cima do título é `jogo/olho.html`.
+- **Cantos:** 18 px nos cartões, 10 px nos botões, nas opções e nos campos.
+- **Um cabeçalho de 76 px** com a marca, os lugares, a ação principal e o perfil. Até 1023 px, os lugares vão para o menu de dois traços, e a
+  ação desce para uma barra com o nome do lugar.
+- **As fotos** (`capa.webp`, `quadra.webp`) são ilustrações feitas por IA. Ficam só na página inicial, no acesso e na orientação de como gravar:
+  partida de verdade mostra a própria imagem, ou diz que não tem vídeo.
 
 ## Créditos
 tracknet.py segue a arquitetura TrackNetV3 do projeto RacketVision (https://github.com/OrcustD/RacketVision, licença MIT). Os pesos não fazem parte deste repositório.
 O navegador usa o onnxruntime-web, da Microsoft (licença MIT), baixado pelo programa na primeira vez e usado quando o placa.js não serve.
 As matrizes do método de Winograd no placa.js são as que o ncnn, da Tencent (licença BSD), documenta.
-Letras dos vídeos: Barlow Condensed, de Jeremy Tribby (licença OFL, em fontes/OFL.txt). O site usa as letras do próprio aparelho.
+Letras dos vídeos: Barlow Condensed, de Jeremy Tribby (licença OFL, em fontes/OFL.txt). O site usa a
+mesma letra na página inicial e a Manrope no resto, do Manrope Project (licença OFL, em fontes/OFL-Manrope.txt). Os ícones são do Lucide (licença
+ISC, em fontes/LICENCA-Lucide.txt).

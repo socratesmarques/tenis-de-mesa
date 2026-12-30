@@ -1,8 +1,9 @@
 {% extends "jogo/base.html" %}{% load static %}
 {% block titulo %}{% if partida %}Editar partida{% else %}Nova partida{% endif %}{% endblock %}
 {% block conteudo %}
-<h1>{% if partida %}Editar partida{% else %}Nova partida{% endif %}</h1>
-<form method="post" class="ficha" id="form-partida">{% csrf_token %}
+<div class="cabeca"><div>{% include "jogo/olho.html" with i="swords" t="Partidas" %}<h1>{% if partida %}Editar partida{% else %}Nova partida{% endif %}</h1></div></div>
+<div class="com-guia">
+<form method="post" class="folha ficha" id="form-partida">{% csrf_token %}
   {{ form.non_field_errors }}
   {% include "jogo/campo.html" with c=form.adversario_nome %}
   <datalist id="conhecidos">{% for a in conhecidos %}<option value="{{ a }}">{% endfor %}</datalist>
@@ -21,5 +22,10 @@
   <button>{% if partida %}Salvar{% else %}Registrar partida{% endif %}</button>
   {% if partida %}<a class="botao fraco" href="{% url 'partida' partida.pk %}">Voltar sem salvar</a>{% endif %}
 </form>
+<aside class="folha guia"><img src="{% static 'jogo/quadra-menor.webp' %}" alt="Exemplo de gravação: a mesa inteira no quadro, vista de lado" width="900" height="507" loading="lazy">
+  <div>{% include "jogo/olho.html" with i="video" t="Próxima etapa" %}<h2>Análise em vídeo</h2>
+  <p>Depois de salvar a partida, envie a gravação para conferir cada ponto.</p>
+  <ul><li>{% include "jogo/icone.html" with i="check" %}Mostre a mesa inteira.</li><li>{% include "jogo/icone.html" with i="check" %}Mantenha a câmera fixa.</li><li>{% include "jogo/icone.html" with i="check" %}Avise os jogadores antes de gravar.</li></ul></div></aside>
+</div>
 {% endblock %}
 {% block programas %}<script src="{% static 'jogo/geral.js' %}" defer></script>{% endblock %}

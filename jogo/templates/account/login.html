@@ -1,7 +1,8 @@
 {% extends "allauth/layouts/base.html" %}
 {% block head_title %}Entrar{% endblock %}
-{% block content %}<h1>Entrar</h1>
+{% block olho %}{% include "jogo/olho.html" with i="log-in" t="Acesso à plataforma" %}{% endblock %}
+{% block content %}<h1>Boas-vindas!</h1><p class="chamada">Entre para acompanhar suas partidas.</p>
 <form method="post" action="{% url 'account_login' %}">{% csrf_token %}{{ form.non_field_errors }}{{ redirect_field }}
 {% include "jogo/campo.html" with c=form.login rotulo="E-mail" %}{% include "jogo/campo.html" with c=form.password sem_ajuda=1 %}
-<button>Entrar</button></form>
+<button>Entrar {% include "jogo/icone.html" with i="arrow-right" %}</button></form>
 <p class="nota"><a href="{% url 'account_reset_password' %}">Esqueci a senha</a></p>{% endblock %}

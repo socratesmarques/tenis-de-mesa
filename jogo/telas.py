@@ -1,5 +1,7 @@
 """As telas da conta, do perfil, das partidas e dos adversários.
 Regra de todas: a busca sempre começa pelo que é da pessoa (dono=request.user). O que é de outro dá 404."""
+from datetime import timedelta
+
 from allauth.account.decorators import reauthentication_required
 from django.conf import settings
 from django.contrib import messages
@@ -8,6 +10,7 @@ from django.contrib.auth.decorators import login_required, user_passes_test
 from django.db.models import Count, F, Max, Prefetch
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.gzip import gzip_page
 from django.views.decorators.http import require_POST
 
@@ -20,7 +23,7 @@ from .telas_pontos import listar, por_set
 def apresentacao(request):
     if request.user.is_authenticated:
         return redirect("partidas")
-    return render(request, "jogo/apresentacao.html", {"primeira_conta": not Conta.objects.exists(), "exemplo": mapa.EXEMPLO, "com_video": vitrine.versao()})
+    return render(request, "jogo/apresentacao.html", {"primeira_conta": not Conta.objects.exists(), "com_video": vitrine.versao()})
 
 
 def privacidade(request):
@@ -108,7 +111,7 @@ def minhas_partidas(conta):
 
 def contas_de(partidas):
     """Vitórias, sets e pontos somados de uma lista de partidas."""
-    soma = {"partidas": 0, "vitorias": 0, "derrotas": 0, "sets_meus": 0, "sets_dele": 0, "pontos_meus": 0, "pontos_dele": 0}
+    soma = {"partidas": 0, "com_placar": 0, "vitorias": 0, "derrotas": 0, "sets_meus": 0, "sets_dele": 0, "pontos_meus": 0, "pontos_dele": 0}
     for p in partidas:
         meus, dele = p.placar
         soma["partidas"] += 1
@@ -118,21 +121,31 @@ def contas_de(partidas):
         soma["sets_dele"] += dele
         soma["pontos_meus"] += sum(s.meus for s in p.sets.all())
         soma["pontos_dele"] += sum(s.dele for s in p.sets.all())
+        soma["com_placar"] += bool(p.sets.all())
+    soma["decididas"] = soma["vitorias"] + soma["derrotas"]            # partida parada no meio tem placar, mas ninguém ganhou ainda
+    soma["aproveitamento"] = f"{100 * soma['vitorias'] / soma['decididas']:.1f}".replace(".", ",").removesuffix(",0") if soma["decididas"] else None
     return soma
 
 
 def faixa_do_treino(conta):
     t = treino.atual(conta)
-    return t and {"nome": treino.nome_do(t.foco, conta.perfil.mao), **treino.andamento(t)}
+    if not t:
+        return None
+    semana = treino.andamento(t)
+    return {"nome": treino.nome_do(t.foco, conta.perfil.mao), **semana, "faltam": max(0, semana["sessoes"] - semana["feitos"]), "pct": min(100, 100 * semana["feitos"] // semana["sessoes"])}
 
 
 @login_required
 def partidas(request):
-    lista = list(minhas_partidas(request.user))
+    """A lista e o resumo do período escolhido. Os avisos de vídeo valem para a conta toda: não somem por causa do período."""
+    todas = list(minhas_partidas(request.user))
+    dias = int(request.GET["dias"]) if request.GET.get("dias") in dict(mapa.PERIODOS) else None
+    lista = [p for p in todas if not dias or p.data >= timezone.localdate() - timedelta(days=dias)]
     # o que foi cancelado já foi decidido: continua na partida, mas não vira aviso
-    pendentes = [v for p in lista for v in p.videos.all() if v.situacao not in ("pronto", "cancelado") and not v.aviso_fechado]
-    perdi = mapa.so_perdi(request.user, request.user.perfil.mao)
+    pendentes = [v for p in todas for v in p.videos.all() if v.situacao not in ("pronto", "cancelado") and not v.aviso_fechado]
+    perdi = mapa.so_perdi(request.user, request.user.perfil.mao, dias=dias)
     return render(request, "jogo/partidas.html", {
+        "tem_partidas": bool(todas), "dias": dias, "periodos": mapa.PERIODOS, "quantos": perdi["situacoes"][0]["n"] if perdi["manchete"]["zona"] else 0,
         "partidas": lista, "contas": contas_de(lista), "pendentes": pendentes, "frente": perdi["manchete"], "calor": mapa.miniatura(perdi), "treino": faixa_do_treino(request.user),
         "com_video": any(v.situacao == "pronto" for p in lista for v in p.videos.all())})
 

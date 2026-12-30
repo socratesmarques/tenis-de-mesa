@@ -319,9 +319,3 @@ def antes_e_agora(conta, mao):
         p["calor"]["zona"] = z
     return {"partes": partes, "titulo": f"{nome}: de {era}% para {ficou}%",
             "texto": f"Era {era}% dos pontos que você perdia e hoje é {ficou}%. " + ("Essa parte das suas perdas diminuiu." if ficou < era else "Essa parte das suas perdas cresceu.")}
-
-
-# a mesa da página de apresentação: pontos inventados, e a página diz que é um exemplo
-EXEMPLO = {"zona": "longa-esquerda", "lugares": [{"u": u, "v": v} for u, v in (
-    (.13, .84), (.19, .9), (.24, .79), (.1, .74), (.27, .88), (.17, .8), (.22, .94), (.3, .82), (.14, .91), (.2, .72), (.08, .86),
-    (.45, .7), (.55, .84), (.5, .52), (.72, .3), (.8, .24), (.76, .42), (.4, .4), (.62, .6), (.85, .7), (.3, .5), (.9, .5), (.6, .2), (.2, .25))]}

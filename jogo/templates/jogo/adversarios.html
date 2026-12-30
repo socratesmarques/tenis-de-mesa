@@ -1,14 +1,16 @@
 {% extends "jogo/base.html" %}{% load static %}
 {% block titulo %}Adversários{% endblock %}
 {% block conteudo %}
-{% if adversarios %}<h1>Adversários</h1>
+{% if adversarios %}{% include "jogo/olho.html" with i="users" t="Adversários" %}<h1>Meus confrontos</h1>
+<div class="barra-de-busca" style="margin-top:14px"><label class="busca" id="busca" hidden>{% include "jogo/icone.html" with i="search" %}<input type="search" id="procurar" placeholder="Buscar adversário" aria-label="Buscar adversário"></label><output id="quantos">{{ adversarios|length }} adversário{{ adversarios|length|pluralize }}</output></div>
 <ul class="rivais">{% for a, c in adversarios %}
-<li><a href="{% url 'adversario' a.pk %}">{% include "jogo/rosto.html" %}<b>{{ a }}</b>{% if a.mao_atual %}<small>{{ a.mao_atual }}{% if a.estilo_atual %}, {{ a.estilo_atual|lower }}{% endif %}</small>{% endif %}
-<span class="duelo" aria-label="{{ c.vitorias }} vitória{{ c.vitorias|pluralize }} sua{{ c.vitorias|pluralize }}, {{ c.derrotas }} dele ou dela"><i class="um">{{ c.vitorias }}</i><i class="dois">{{ c.derrotas }}</i></span></a></li>{% endfor %}</ul>
-{% else %}<section class="frente noite"><div class="fala"><h1>Ninguém do outro lado da mesa ainda</h1>
+<li data-busca="{{ a }}"><a href="{% url 'adversario' a.pk %}">{% include "jogo/rosto.html" %}<span class="quem-e"><b>{{ a }}</b>{% if a.mao_atual %}<small>{{ a.mao_atual }}{% if a.estilo_atual %}, {{ a.estilo_atual|lower }}{% endif %}</small>{% endif %}</span>
+<span class="duelo" role="img" aria-label="{{ c.vitorias }} vitória{{ c.vitorias|pluralize }} sua{{ c.vitorias|pluralize }}, {{ c.derrotas }} dele ou dela"><i class="um">{{ c.vitorias }}</i><i class="dois">{{ c.derrotas }}</i></span>
+<meter min="0" max="{% if c.decididas %}{{ c.decididas }}{% else %}1{% endif %}" value="{{ c.vitorias }}" aria-hidden="true"></meter><small class="soma" aria-hidden="true">{{ c.vitorias }} vitória{{ c.vitorias|pluralize }} · {{ c.derrotas }} derrota{{ c.derrotas|pluralize }}</small></a></li>{% endfor %}</ul>
+{% else %}<section class="frente noite"><div class="fala">{% include "jogo/olho.html" with i="circle-play" t="Adversários" %}<h1>Ninguém do outro lado da mesa ainda</h1>
   <p class="chamada">Quem você colocar numa partida aparece aqui, com as vitórias, as derrotas e onde você perde pontos contra essa pessoa.</p>
   <a class="botao" href="{% url 'nova_partida' %}">Registrar uma partida</a></div>
   <div class="palco" aria-hidden="true">{% include "jogo/mesao.html" with calor="calor" lado="ganhei" %}</div></section>
 <script id="calor" type="application/json">{"lugares": [], "zona": null}</script>{% endif %}
 {% endblock %}
-{% block programas %}{% if not adversarios %}<script src="{% static 'jogo/mesao.js' %}" defer></script>{% endif %}{% endblock %}
+{% block programas %}<script src="{% if adversarios %}{% static 'jogo/rivais.js' %}{% else %}{% static 'jogo/mesao.js' %}{% endif %}" defer></script>{% endblock %}

@@ -13,11 +13,11 @@ function pintar() {
     if (p.ganhou === false) {
       const d = raio * .72;
       c.moveTo(x * L - d, y * A - d); c.lineTo(x * L + d, y * A + d); c.moveTo(x * L + d, y * A - d); c.lineTo(x * L - d, y * A + d);
-      c.strokeStyle = "#f6f4f1"; c.lineWidth = raio * .42; c.lineCap = "round"; c.stroke();
+      c.strokeStyle = "#f6f9ff"; c.lineWidth = raio * .42; c.lineCap = "round"; c.stroke();
     } else {
       c.arc(x * L, y * A, p.ganhou ? raio : raio * .35, 0, 7);
-      c.fillStyle = p.ganhou ? "#ffb000" : "#b4bccf"; c.fill();
-      if (p.ganhou) { c.strokeStyle = "#26386e"; c.lineWidth = raio * .2; c.stroke(); }
+      c.fillStyle = p.ganhou ? "#ffb000" : "#c5d3f0"; c.fill();
+      if (p.ganhou) { c.strokeStyle = "#1646bd"; c.lineWidth = raio * .2; c.stroke(); }
     }
   }
   c.globalAlpha = 1;

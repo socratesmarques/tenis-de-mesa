@@ -102,14 +102,14 @@ function desenharManchas(calor, L, A, metade) {
   return tela;
 }
 // as bolas uma a uma: cheia é a que a pessoa conferiu, só o contorno é palpite
-function pintarBolas(c, L, A, bolas, raio, cor = "#f6f4f1") {
+function pintarBolas(c, L, A, bolas, raio, cor = "#f6f9ff") {
   for (const b of bolas) {
     const [x, y] = noTampo(b.lugar, b.meu);
     c.beginPath();
     c.arc(x * L, y * A, raio, 0, 7);
     c.lineWidth = raio * .42;
-    c.strokeStyle = "#f6f4f1";
-    c.fillStyle = b.conferido ? cor : "#26386e";
+    c.strokeStyle = "#f6f9ff";
+    c.fillStyle = b.conferido ? cor : "#1646bd";
     c.fill();
     c.stroke();
   }

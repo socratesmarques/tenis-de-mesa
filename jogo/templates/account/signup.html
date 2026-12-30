@@ -1,5 +1,6 @@
 {% extends "allauth/layouts/base.html" %}
 {% block head_title %}Criar conta{% endblock %}
+{% block olho %}{% include "jogo/olho.html" with i="user-plus" t="Acesso à plataforma" %}{% endblock %}
 {% block content %}<h1>Criar conta</h1><p class="chamada">Só o essencial. O resto do perfil você completa depois, se quiser.</p>
 <form method="post" action="{% url 'account_signup' %}">{% csrf_token %}{{ form.non_field_errors }}{{ redirect_field }}
 {% include "jogo/campo.html" with c=form.nome %}{% include "jogo/escolha.html" with c=form.mao %}

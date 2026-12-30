@@ -1,11 +1,11 @@
-// O rali da página inicial: por cima do vídeo, o que a análise viu nele. Sem vídeo escolhido, desenha também a mesa.
+// O rali da página inicial. Parado, é só uma foto; o botão toca um rali de verdade com o que a análise viu nele. Sem vídeo escolhido, desenha
+// também a mesa. Só busca o rali quando alguém pede para ver.
 const vitrine = document.querySelector("[data-rali]");
 const OURO = "255,176,0", CLARO = "246,244,241", RASTRO = .5;
 
 async function ligar(caixa) {
   const rali = await (await fetch(caixa.dataset.rali)).json(), video = caixa.querySelector("video"), tela = caixa.querySelector("canvas"), c = tela.getContext("2d");
   const mesinha = caixa.querySelector(".mesinha"), conta = caixa.querySelector("[data-golpes]"), palavra = caixa.querySelector("[data-palavra]"), pausa = caixa.querySelector(".pausa");
-  const pausado = localStorage.vitrine === "parada";      // a escolha de quem pausou vale na próxima visita
   const bolinhas = rali.quiques.map((q, n) => {
     const i = document.createElement("i");
     i.textContent = n + 1;
@@ -15,7 +15,7 @@ async function ligar(caixa) {
     mesinha.append(i);
     return i;
   });
-  let L = 0, A = 0, escala = 1, dx = 0, dy = 0, andando = !pausado, comeco = performance.now(), guardado = 0;
+  let L = 0, A = 0, escala = 1, dx = 0, dy = 0, andando = false, comeco = performance.now(), guardado = 0;
 
   // o vídeo cobre a caixa cortando o que sobra; o desenho precisa cair no mesmo lugar
   function medir() {
@@ -31,10 +31,10 @@ async function ligar(caixa) {
 
   function mesa() {
     const [a, b, d, e, r1, r2] = rali.mesa, perna = (p, h) => { c.beginPath(); c.moveTo(...p); c.lineTo(p[0], p[1] + h); c.stroke(); };
-    c.strokeStyle = "#7a7a7a"; c.lineWidth = 5;
+    c.strokeStyle = "#51617b"; c.lineWidth = 5;
     perna([a[0] - 24, a[1] + 8], 150); perna([e[0] + 26, e[1] + 8], 140); perna([b[0] - 14, b[1] + 8], 100);
     c.beginPath(); for (const p of [a, b, d, e]) c.lineTo(...p); c.closePath();
-    c.fillStyle = "#26386e"; c.fill();
+    c.fillStyle = "#1c51cd"; c.fill();
     c.strokeStyle = `rgb(${CLARO})`; c.lineWidth = 4; c.lineJoin = "round"; c.stroke();
     const meio = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
     c.lineWidth = 1.5; c.beginPath(); c.moveTo(...meio(a, b)); c.lineTo(...meio(d, e)); c.stroke();
@@ -84,23 +84,23 @@ async function ligar(caixa) {
     if (sim) { guardado = agora(); video?.pause(); }
     else { comeco = performance.now() - guardado * 1000; video?.play().catch(() => {}); }
     andando = !sim;
-    pausa.setAttribute("aria-label", sim ? "Tocar o vídeo" : "Pausar o vídeo");
-    pausa.classList.toggle("parada", sim);
+    pausa.setAttribute("aria-label", sim ? "Continuar o rali" : "Pausar o rali");
+    caixa.classList.toggle("tocando", !sim);
     if (!sim && !video?.requestVideoFrameCallback) seguir();
   }
+  caixa.classList.add("ligado");
   medir();
   addEventListener("resize", () => { medir(); desenhar(agora()); });
-  pausa.hidden = false;
-  pausa.onclick = () => { parar(andando); if (andando) delete localStorage.vitrine; else localStorage.vitrine = "parada"; };
+  pausa.onclick = () => parar(andando);
   if (video?.requestVideoFrameCallback) video.requestVideoFrameCallback(seguirVideo);
-  if (pausado) {                                       // parado, mostra o fim do rali
-    guardado = rali.golpes.at(-1);
-    if (video) { video.autoplay = false; video.pause(); video.currentTime = guardado; video.addEventListener("seeked", () => desenhar(guardado), {once: true}); }
-    parar(true);
-    desenhar(guardado);
-  } else {
-    video?.play().catch(() => parar(true));            // celular economizando bateria não deixa tocar sozinho
-    if (!video?.requestVideoFrameCallback) seguir();
-  }
+  parar(false);
 }
-if (vitrine) ligar(vitrine);
+if (vitrine) {
+  const botao = vitrine.querySelector(".pausa");
+  botao.hidden = false;
+  botao.onclick = async () => {
+    botao.disabled = true;
+    try { await ligar(vitrine); } catch { /* sem conexão: a foto continua, e dá para tentar de novo */ }
+    botao.disabled = false;
+  };
+}

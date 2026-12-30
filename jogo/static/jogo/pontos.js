@@ -19,6 +19,8 @@ function mostrar(id, novo = true) {
     if (p.tem_clipe) { $("clipe").poster = p.capa; $("clipe").src = p.clipe; $("clipe").playbackRate = $("lento").ariaPressed === "true" ? .4 : 1; $("clipe").play().catch(() => {}); }
     history.replaceState(null, "", `?ponto=${id}`);
   }
+  const valem = pontos.filter(q => q.vale);
+  $("quantos-conferidos").textContent = `${valem.filter(q => q.conferido).length} de ${valem.length} conferidos`;
   $("conferencia").hidden = false;
   $("acabou").hidden = true;
   $("onde").textContent = p.vale ? `Set ${p.set}, ${p.placar[0]} a ${p.placar[1]}. Ponto ${n + 1} de ${pontos.filter(q => q.vale).length}` : "Fora da conta";
@@ -120,7 +122,7 @@ $("antes").onclick = () => mostrar(pontos[indice() - 1].id);
 $("depois").onclick = () => mostrar(pontos[indice() + 1].id);
 $("lento").onclick = () => { const l = $("lento").ariaPressed !== "true"; $("lento").ariaPressed = l; $("clipe").playbackRate = l ? .4 : 1; };
 $("clipe").onloadeddata = () => { $("clipe").playbackRate = $("lento").ariaPressed === "true" ? .4 : 1; };
-$("fita").onclick = e => { const a = e.target.closest("a"); if (a) { e.preventDefault(); mostrar(+a.dataset.id); $("conferencia").scrollIntoView({block: "start"}); } };
+$("fita").onclick = e => { const a = e.target.closest("a"); if (a) { e.preventDefault(); mostrar(+a.dataset.id); document.querySelector(".tela").scrollIntoView({block: "start"}); } };
 
 // pelo teclado: a mão não sai do lugar numa partida de cem pontos
 const TECLAS = {

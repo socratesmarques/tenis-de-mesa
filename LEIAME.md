@@ -24,6 +24,10 @@ mais custam pontos, o vídeo de cada um deles, qual saque seu rende mais e um tr
    Se as roupas forem diferentes, o programa vê sozinho quando os dois trocam de lado e propõe em quantos sets o vídeo se divide.
    Mudar o placar da partida ou os sets do vídeo refaz a conta dos pontos na hora, e a página avisa se o vídeo montado ficou velho. No computador, dá para fazer tudo pelo teclado: Enter confirma o palpite e passa
    ao próximo, 1 e 2 dizem de quem foi, R, F, N e W como terminou (a lista completa está na tela).
+   **Revisar pontos suspeitos** leva direto aos que mais precisam do seu olho, e cada um diz por quê: a ordem dos saques, o placar que você
+   informou, a troca de lado, um palpite fraco. Há filtros, sugestões de um toque, **Unir** (o rali veio em dois pedaços), **Dividir** (dois pontos num
+   trecho só) e **Desfazer**, que volta até 50 toques. Nada muda sem você tocar. O que a análise deixou fora da conta também está ali, com o motivo,
+   e um toque devolve. Na página do vídeo, **Qualidade da análise** separa o acerto comprovado, que só conta o que você conferiu, da confiança estimada.
 9. **Mapa**: onde a última bola caiu nos pontos perdidos e ganhos, com filtros por adversário, período, saque ou recepção
    e set. Escolha o desenho (bolas, bolinhas ou manchas) e toque numa zona para ver os vídeos daqueles pontos. Ao lado, as 3 situações que mais custam pontos.
 10. **Saque** (dentro do Mapa): cada saque seu no lugar em que quicou na mesa do adversário, com os pontos que ele rendeu. A lista vai do
@@ -69,6 +73,24 @@ cada mudança de lado (`trocas.py` agora vê isso pela roupa). Os outros 18 trec
 dono quando o programa passou a ver que a bola parou na rede: a mesa deixa a bola seguir em frente, a rede não. Os limites dessas regras
 saíram desta mesma partida, então o ganho em outra pode ser menor; na partida de TV, que ficou de fora do ajuste, nada mudou. O vídeo e o gabarito
 não estão no repositório.
+
+**Depois, com a ordem dos saques (`regras.py`)**, na mesma partida e com duas ligações erradas do gabarito corrigidas nas imagens (a mesma régua para as duas colunas):
+
+| | Antes | Agora |
+|---|---|---|
+| Trechos separados (os pontos eram 91) | 103 | 92 |
+| Precisão, revocação e F1 | 82,5%, 93,4% e 87,6% | 93,5%, 94,5% e 94,0% |
+| Trechos a mais e pontos perdidos | 18 e 6 | 6 e 5 |
+| Quem sacou, quando há palpite | 81 de 81 | 82 de 82 |
+| Quem ganhou, quando há palpite | 74 de 80 | 75 de 81 |
+
+As regras foram pensadas olhando esta partida. **Fora dela**: em 288 pontos simulados que só entraram na medida final, com bola devolvida entre os pontos,
+o F1 foi de 83,3% para 88,4%; na partida de TV **nada mudou** (precisão 82,0%, revocação 93,2%), porque lá a ordem dos saques bate em 81% e o
+programa só confia nela a partir de 85%. A revisão pôs 26 dos 92 pontos na fila de suspeitos, e neles estavam 9 dos 17 que tinham erro: ajuda, mas
+**quem quer tudo certo ainda precisa conferir todos**.
+
+O que foi tentado e não ajudou: deixar a bola sumir por mais ou menos tempo atrás do jogador (de 0,25 a 0,7 s, o resultado é o mesmo) e contar como
+ponto um saque sozinho que para na rede (4 achados na partida, nenhum era um ponto perdido). Um saque direto na rede continua podendo escapar.
 
 ### O que é medido e o que é palpite
 A tela sempre separa o que você conferiu (cheio) do que é palpite (contorno), e diz o grau de certeza. Abaixo de um
@@ -152,6 +174,10 @@ Medido em 23/12/2026 num i5-9400F com uma RX 6600, do envio ao vídeo pronto, pe
 As duas primeiras colunas somam etapas medidas uma a uma; a última é uma análise inteira, do começo ao fim. Usa cerca de 0,7 GB
 de memória e 0,5 GB de disco no pico. Numa partida simulada de 15 min a 60 quadros/s, separar os 130 pontos levou 5 min e meio.
 
+Em 30/12/2026, na partida de 30 minutos, separar os pontos caiu de 102 para 61 segundos, com o arquivo igual byte a byte e perto de 390 MB de memória.
+Num trecho de 2 minutos em AV1, preparar leva 107 s e achar os jogadores 37 s: juntos usam 4,3 dos 6 núcleos e 0,9 GB. Pedir à placa de vídeo para abrir o AV1
+foi testado e descartado: a imagem saiu diferente e o tempo não caiu.
+
 Vídeo de TV demora mais para preparar, porque a câmera anda e dá zoom. Num trecho de 90 s a 50 quadros/s, em 1080p, a preparação caiu de 1.017
 para 345 segundos de processador (a soma dos núcleos), com o alinhamento um pouco mais certeiro. Vídeo que já chega em H.264, sem precisar girar nem diminuir,
 não é mais gravado de novo antes de começar. Seguir a bola em metade dos quadros também foi testado, e descartado: achava 35 pontos em vez de 40. Pular os trechos em que a bola não corre
@@ -210,6 +236,14 @@ ponto. Ela guarda tudo em `saida/` e não conversa com as contas.
   quiques, separa os pontos e diz quem sacou e quem perdeu. `jogo/contagem.py` transforma isso nos pontos da partida, com
   set e lado; `jogo/mapa.py` faz as contas do mapa e escreve a frase que abre as telas. `jogo/saque.py` faz as do saque,
   `jogo/momentos.py` as do tamanho do ponto e da altura do set, `jogo/relatorio.py` junta tudo no relatório e no "como jogar", e `jogo/treino.py` tem os exercícios, a escolha do ponto fraco e a medida de quanto mudou.
+- `regras.py` lê a partida pela ordem dos saques e diz que trecho sobra, onde falta ponto e que saque foi mal visto. O `pontos.py` só tira um trecho por
+  ela se a ordem bate em 85% de pelo menos 10 saques, e nunca um rali com troca de bola. `jogo/duvidas.py` usa a mesma leitura para explicar as dúvidas.
+- O que a análise tira fica no banco com `vale=False` e o motivo em `descarte`. `vale_dito` marca que a decisão foi da pessoa: a análise nova não muda mais. Unir e
+  dividir criam pontos novos e guardam os antigos, que voltam com o Desfazer (`Correcao`: fica fora do "Baixar os meus dados", porque só repete o que já está nos pontos).
+- `movimento.py` é **experimental**: distância da mesa, deslocamento e volta ao lugar, tirados das caixas que já existem, em um segundo por partida. As distâncias
+  ainda não foram comparadas com medida de verdade. `python movimento.py --postura`, na pasta do vídeo, mede também joelho e tronco com o YOLO de pose
+  (baixa 6 MB na primeira vez; 1 min 22 s na partida de 30 min). Comparado em 154 recortes: MediaPipe Pose, 26 ms de processador por jogador e achou 149;
+  YOLO11n-pose a 256 pontos, 85 ms e achou os 154. Ficou o YOLO porque não pede biblioteca nova; se a postura passar a ser sempre medida, o MediaPipe é mais barato.
 - `video.py` monta o vídeo e `arte.py` desenha a mesa, o placar, a abertura e o resumo, com as mesmas cores e o mesmo calor
   de `jogo/static/jogo/mesao.js`: mudou num, mude no outro. `som.py` põe o som do jogo nos pontos e os efeitos, todos feitos por conta
   (nenhum arquivo de fora), nos instantes que o `video.py` anotou.
@@ -250,6 +284,8 @@ ponto. Ela guarda tudo em `saida/` e não conversa com as contas.
     python teste_placar.py              (saque, placar e o nome que acompanha o jogador)
     python teste_pontos.py              (bola, golpes, quiques e pontos: 2 amostras reais e partidas simuladas)
     python teste_trocas.py              (a troca de lado pela cor da roupa: acha quando houve e não inventa)
+    python teste_regras.py              (a ordem dos saques: acha o que sobra e o que falta, e não tira rali de verdade)
+    python teste_movimento.py           (o movimento dos jogadores, com pessoas em lugares conhecidos)
     python teste_avaliar.py             (a régua que mede os pontos, em casos inventados; como cadastrar partidas: exemplos/AVALIAR.md)
     python teste_partida.py             (quanto acerta num jogo de verdade, com o placar da TV como gabarito)
     python teste_velocidade.py          (velocidade da bola, comparada com a verdadeira em partidas simuladas)

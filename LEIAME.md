@@ -62,10 +62,11 @@ Uma partida inteira de 5 sets, de 30 minutos, com a câmera de lado e a placa do
 |---|---|---|
 | Trechos separados (os pontos eram 91) | 121 | 103 |
 | De que lado cada um estava | 41 de 85 | 85 de 85 |
-| Quem ganhou o ponto, quando há palpite | 45 de 80 | 68 de 80 |
+| Quem ganhou o ponto, quando há palpite | 45 de 80 | 73 de 80 |
 
 Entram os 85 pontos em que dá para ligar o trecho à placa sem dúvida. Antes, sem saber que o vídeo tinha 5 sets, o programa trocava as pessoas a
-cada mudança de lado (`trocas.py` agora vê isso pela roupa). Os outros 18 trechos tirados eram a bola devolvida a quem ia sacar. Os limites dessa regra
+cada mudança de lado (`trocas.py` agora vê isso pela roupa). Os outros 18 trechos tirados eram a bola devolvida a quem ia sacar. E 5 pontos trocaram de
+dono quando o programa passou a ver que a bola parou na rede: a mesa deixa a bola seguir em frente, a rede não. Os limites dessas regras
 saíram desta mesma partida, então o ganho em outra pode ser menor; na partida de TV, que ficou de fora do ajuste, nada mudou. O vídeo e o gabarito
 não estão no repositório.
 

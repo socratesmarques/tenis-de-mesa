@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from partida_falsa import conferir, partida
-from pontos import achar_pontos, desatualizados, sem_bola_devolvida, ligar, notas_dos_quadros
+from pontos import FREOU, achar_pontos, desatualizados, freada, sem_bola_devolvida, ligar, notas_dos_quadros
 from trajeto import Camera, escolher
 
 AQUI = Path(__file__).resolve().parent
@@ -36,6 +36,21 @@ def simular_saques(caso):
         p = max(achados, key=lambda p: min(fim, p["fim"]) - max(ini, p["ini"]))
         saida.append((p["saca"] == v["saca"], (p["batidas"][0][0] - ini) / fps))
     return saida
+
+
+class Rede(unittest.TestCase):
+    def test_a_rede_para_a_bola_e_a_mesa_nao(self):
+        d, camera, _ = exemplo("ginasio")
+        fps, passo = 30, 5 / 30                            # 5 m/s
+        for lado in (0, 1):
+            for resta, parou in ((0.8, False), (0.5, False), (0.1, True), (-0.2, True)):
+                # da outra metade até 30 cm depois da rede; dali em diante sobra só uma parte da velocidade
+                anda = [0.3 + passo * n * (1 if n < 0 else resta) for n in range(-5, 5)]
+                pos = {100 + n: camera.ver([[1.37 + a * (1 if lado else -1), 0.7, 0.02 + 0.02 * abs(n)]])[0] for n, a in zip(range(-5, 5), anda)}
+                sobrou = freada(camera, pos, fps, 95, {"quadro": 100, "lado": lado, "y": 0.7})
+                self.assertAlmostEqual(sobrou, resta, delta=0.1)
+                self.assertEqual(sobrou < FREOU, parou)
+        self.assertIsNone(freada(camera, {f: p for f, p in pos.items() if f <= 100}, fps, 95, {"quadro": 100, "lado": 1, "y": 0.7}))    # sumiu logo depois
 
 
 class Reais(unittest.TestCase):

@@ -10,7 +10,7 @@ import numpy as np
 import trocas
 from trajeto import COMP, LARG, Camera, escolher
 
-VERSAO = 3                                # muda quando a separação dos pontos melhora: quem foi analisado antes é separado de novo ao refazer o vídeo
+VERSAO = 4                                # muda quando a separação dos pontos melhora: quem foi analisado antes é separado de novo ao refazer o vídeo
 G, RAIO, ARRASTO = 9.81, 0.02, 0.12       # gravidade, raio da bola (m) e freio do ar (1/m)
 
 # O que se espera de uma bola de tênis de mesa: (pesos das incógnitas, valor, folga). Segura o ajuste quando a câmera não
@@ -364,6 +364,27 @@ def parou_na_rede(camera, pos, vistos, fps, h, batida, v, sigma):
     return False
 
 
+PERTO_DA_REDE, FREOU = 0.8, 0.35           # metros até a rede, e quanto da velocidade sobra. Num quique de verdade sobrou sempre mais de 0,4
+
+
+def freada(camera, pos, fps, batida, q):
+    """Quanto da velocidade ao longo da mesa sobrou no último quique, de 0 a 1 ou mais; negativo se a bola voltou. A mesa quase não segura a
+    bola; a rede segura. None se não deu para ver a bola vindo do outro lado e saindo dali."""
+    para_la, centro = 1 if q["lado"] == 1 else -1, camera.lugar
+
+    def andou(quadros):
+        raios = np.column_stack([np.float64([pos[f] for f in quadros]), np.ones(len(quadros))]) @ np.linalg.inv(camera.K).T @ camera.R
+        return (centro[0] + raios[:, 0] / raios[:, 1] * (q["y"] - centro[1]) - COMP / 2) * para_la      # no plano em que a bola voava, ao longo da mesa
+
+    antes = [f for f in range(int(np.ceil(max(batida, q["quadro"] - 0.2 * fps))), int(q["quadro"])) if f in pos]
+    depois = [f for f in range(int(np.ceil(q["quadro"])), int(q["quadro"] + 0.1 * fps) + 1) if f in pos]
+    if len(antes) < 3 or len(depois) < 3:
+        return None
+    x = andou(antes)
+    vinha, saiu = np.polyfit(antes, x, 1)[0], np.polyfit(depois, andou(depois), 1)[0]
+    return float(saiu / vinha) if x[0] < 0.1 and vinha > 0 else None
+
+
 def fim_do_ponto(camera, pos, fps, q, limite, sigma):
     """O que aconteceu depois do último quique. Quem perdeu é quem estava desse lado: se a devolução
     dele tivesse caído na mesa, haveria mais um quique. Devolve (quadro do golpe ou None, como terminou, certeza)."""
@@ -457,10 +478,14 @@ def achar_pontos(candidatas, camera, fps, cortes=(), tempos=()):
             quiques.append(q)
         # o último "quique" perto da rede pode ser só a bola que bateu nela e caiu
         bateu_na_rede = False
-        if len(quiques) > 1 and corrente[-1]["como"] == "troca" and abs(quiques[-1]["x"] - COMP / 2) < 0.6:
+        if len(quiques) > 1 and corrente[-1]["como"] == "troca" and abs(quiques[-1]["x"] - COMP / 2) < PERTO_DA_REDE:
             meio = [f for f in range(int(batidas[-1][0]) + 2, int(quiques[-1]["quadro"])) if f in pos]
-            if len(meio) >= 3 and chegando(camera, pos, meio, fps, quiques[-1], sigma)[0] > 5 * len(meio):
+            if abs(quiques[-1]["x"] - COMP / 2) < 0.6 and len(meio) >= 3 and chegando(camera, pos, meio, fps, quiques[-1], sigma)[0] > 5 * len(meio):
                 bateu_na_rede = True
+            # ou a bola parou ali de repente: a mesa deixa seguir em frente, a rede não
+            sobrou = freada(camera, pos, fps, batidas[-1][0], quiques[-1])
+            bateu_na_rede = bateu_na_rede or sobrou is not None and sobrou < FREOU
+            if bateu_na_rede:
                 quiques.pop()
         saque_visto = not corrente[0]["chega"]
         if not saque_visto:                                # o começo não foi visto: quem bateu a primeira bola vista foi o outro lado

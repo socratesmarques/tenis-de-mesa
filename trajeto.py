@@ -77,7 +77,7 @@ def escolher(candidatas, camera, fps, cortes=(), some=0.4):
             for g in recentes:
                 dt = f - g
                 for j, (a, b, _, _) in enumerate(por_quadro[g]):
-                    d = np.hypot(x - a, y - b)
+                    d = abs(complex(x - a, y - b))        # o mesmo que np.hypot, muito mais rápido para um número só
                     if d > pulo * dt:
                         continue
                     v, melhor = ((x - a) / dt, (y - b) / dt), None
@@ -85,7 +85,7 @@ def escolher(candidatas, camera, fps, cortes=(), some=0.4):
                         if va is None:
                             custo = 0.25 * min(1.0, d / dt / (6 * folga))
                         else:
-                            desvio = np.hypot(v[0] - va[0], v[1] - va[1])      # golpe e quique mudam o rumo: o custo tem teto
+                            desvio = abs(complex(v[0] - va[0], v[1] - va[1]))      # golpe e quique mudam o rumo: o custo tem teto
                             custo = 0.8 * min(1.0, max(0.0, desvio - folga) / (5 * folga))
                         n = nota + vale - custo - 0.04 * (dt - 1)
                         if melhor is None or n > melhor[0]:

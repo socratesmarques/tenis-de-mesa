@@ -100,6 +100,8 @@ def salvar_ponto(request, pk):
     Devolve só o ponto quando nada mais depende dele, e a lista inteira quando o placar é outro."""
     ponto = meu_ponto(request, pk)
     veio, muda, viradas = request.POST, {}, []
+    if ponto.descarte in Ponto.TROCADOS:
+        return negar("Este pedaço já faz parte de outro ponto. Recarregue a página.", 409)
     if "ganhei" in veio:
         if veio["ganhei"] not in ("1", "0", ""):
             return negar("Diga quem ganhou o ponto.")

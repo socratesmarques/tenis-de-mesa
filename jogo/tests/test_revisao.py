@@ -178,6 +178,7 @@ class Corrigir(Revisao):
         novo = Ponto.objects.get(pk=r["foco"])
         self.assertEqual((novo.ini, novo.fim, novo.saca, novo.perdeu, novo.ganhei, novo.como, novo.saque_dito, novo.vale), (a.ini, b.fim, 0, 0, False, "rede", "eu", True))
         self.assertEqual(([p["id"] for p in r["pontos"]], len(novo.golpes), novo.clipe.is_file()), ([novo.pk, c.pk], 4, True))
+        self.assertEqual(self.mandar("salvar_ponto", a.pk, vale=1).status_code, 409)                 # o pedaço antigo já não se mexe sozinho
         clipe = novo.clipe
         self.assertEqual(self.mandar("desfazer", self.filme.pk).status_code, 200)
         self.assertEqual((self.estado(), clipe.exists(), a.clipe.read_bytes()), (antes, False, b"velho"))

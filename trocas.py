@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 
 OLHADAS, MINIMO = 5, 8         # imagens por ponto, e com quantos pontos vistos dá para falar
+PERTO = 45                     # quadros
 SEPARADOS, TROCAR = 3.0, 12.0  # quantos desvios entre um jeito e o outro, e quanto custa supor uma troca
 
 
@@ -24,13 +25,18 @@ def diferencas(video, pontos, jogadores, lados):
     def de_um_trecho(quais):
         cap, saida = cv2.VideoCapture(video), []
         for p in quais:
-            vistas = []
+            vistas, onde = [], None
             for f in np.linspace(p["ini"], p["fim"], OLHADAS).round().astype(int):
                 os_dois = jogadores.get(str(f), {})
                 if not all(l in os_dois for l in lados):
                     continue
-                cap.set(cv2.CAP_PROP_POS_FRAMES, int(f))
+                if onde is None or not 0 <= f - onde <= PERTO:
+                    cap.set(cv2.CAP_PROP_POS_FRAMES, int(f))
+                else:                                      # ir passando os quadros é mais rápido do que um salto, que volta até a última imagem inteira
+                    for _ in range(int(f) - onde):
+                        cap.grab()
                 ok, imagem = cap.read()
+                onde = int(f) + 1
                 cores = [cor_da_camisa(imagem, os_dois[l]["caixa"]) for l in lados] if ok else [None]
                 if all(c is not None for c in cores):
                     vistas.append(cores[0] - cores[1])

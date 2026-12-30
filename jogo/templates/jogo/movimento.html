@@ -1,0 +1,13 @@
+{# medido nas caixas dos jogadores (movimento.py): aproximado, e por isso sempre com o aviso #}
+<section class="folha movimento">{% include "jogo/olho.html" with i="route" t="Experimental" %}
+  <h2>Movimento dos jogadores</h2>
+  <p>Medido durante os pontos, por onde os pés tocam o chão na imagem. São distâncias aproximadas, ainda sem comparação com medida de verdade.</p>
+  <table class="contas"><tr><td></td>{% for j in movimento %}<th scope="col" class="{% cycle 'um' 'dois' %}">{{ j.nome }}</th>{% endfor %}</tr>
+    <tr><th scope="row">Aparece na imagem</th>{% for j in movimento %}<td>{{ j.presenca }}%</td>{% endfor %}</tr>
+    <tr><th scope="row">Distância da mesa</th>{% for j in movimento %}<td>{% if j.distancia is None %}sem medida{% else %}{{ j.distancia|floatformat:1 }} m{% endif %}</td>{% endfor %}</tr>
+    <tr><th scope="row">Vai de um lado ao outro, por ponto</th>{% for j in movimento %}<td>{% if j.lateral is None %}sem medida{% else %}{{ j.lateral|floatformat:1 }} m{% endif %}</td>{% endfor %}</tr>
+    <tr><th scope="row">Volta ao lugar depois de sair dele</th>{% for j in movimento %}<td>{% if j.saiu %}{{ j.voltou }} de {{ j.saiu }}{% else %}sem medida{% endif %}</td>{% endfor %}</tr>
+    <tr><th scope="row">Tempo para voltar</th>{% for j in movimento %}<td>{% if j.tempo_de_volta is None %}sem medida{% else %}{{ j.tempo_de_volta|floatformat:1 }} s{% endif %}</td>{% endfor %}</tr>
+    {% if movimento.0.postura or movimento.1.postura %}<tr><th scope="row">Joelho (180° é a perna esticada)</th>{% for j in movimento %}<td>{% if j.postura %}{{ j.postura.joelho }}°{% else %}sem medida{% endif %}</td>{% endfor %}</tr>
+    <tr><th scope="row">Tronco inclinado</th>{% for j in movimento %}<td>{% if j.postura %}{{ j.postura.tronco }}°{% else %}sem medida{% endif %}</td>{% endfor %}</tr>{% endif %}</table>
+</section>

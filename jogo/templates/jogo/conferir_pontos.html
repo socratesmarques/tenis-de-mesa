@@ -3,6 +3,8 @@
 {% block conteudo %}
 <div class="cabeca"><div>{% with t="Partida com "|add:partida.adversario.nome_atual %}{% include "jogo/olho.html" with i="video" %}{% endwith %}<h1>Conferir os pontos</h1></div>
   <p class="conferidos" role="status">{% include "jogo/icone.html" with i="circle-check" %}<span id="quantos-conferidos"></span></p></div>
+<div class="revisao"><button type="button" id="revisar">Revisar pontos suspeitos <b></b></button><button type="button" class="fraco" id="desfazer" data-ir="{% url 'desfazer' video.pk %}"{% if not desfaz %} disabled{% endif %}>Desfazer</button></div>
+<div class="abas mostrar" id="filtros" role="group" aria-label="Mostrar"><button type="button" data-filtro="todos">Todos os pontos <b></b></button><button type="button" data-filtro="pendentes">Pendentes <b></b></button><button type="button" data-filtro="confianca">Baixa confiança <b></b></button><button type="button" data-filtro="deteccao">Possíveis erros de detecção <b></b></button><button type="button" data-filtro="placar">Divergências com o placar <b></b></button><button type="button" data-filtro="conferidos">Já conferidos <b></b></button></div>
 <div class="conferencia">
 <section id="conferencia">
   <div class="tela">
@@ -13,18 +15,20 @@
   <div class="resposta folha">
     <p id="onde" class="onde"></p>
     <div aria-live="polite"><h2 id="pergunta"></h2><p id="porque"></p></div>
+    <ul class="duvidas" id="duvidas" aria-label="Por que olhar este ponto" hidden></ul>
     <div class="quem"><button type="button" class="um" data-ganhei="1"><b>Ponto meu</b><small></small></button><button type="button" class="dois" data-ganhei="0"><b>Ponto de {{ partida.adversario }}</b><small></small></button></div>
     <fieldset class="fins"><legend>Como terminou</legend><div id="fins"></div></fieldset>
     <fieldset class="fins"><legend>Quem sacou</legend><div id="sacou"><button type="button" data-sacou="eu">Eu</button><button type="button" data-sacou="ele">Adversário</button><button type="button" data-sacou="nao_sei">Não sei</button><button type="button" data-sacou="">Usar detecção</button></div><p class="nota" id="ajuda-saque"></p></fieldset>
     <div class="caiu"><div><h3 id="titulo-lugar">Onde a última bola caiu</h3><p id="ajuda-lugar"></p></div>{% include "jogo/mesao.html" %}</div>
-    <div class="mais"><button type="button" class="fraco" id="vale">Não foi ponto</button><button type="button" class="fraco" id="abre">Um set novo começa aqui</button></div>
+    <div class="mais"><button type="button" class="fraco" id="vale">Não foi ponto</button><button type="button" class="fraco" id="abre">Um set novo começa aqui</button>{% if corta %}<button type="button" class="fraco" id="unir">Unir com o próximo</button><button type="button" class="fraco" id="dividir">Dividir onde o vídeo está</button>{% endif %}</div>
     <details class="teclado"><summary>Conferir pelo teclado</summary><dl>
       <div><dt><kbd>Enter</kbd></dt><dd>confirma o palpite e passa ao próximo</dd></div><div><dt><kbd>1</kbd></dt><dd>ponto meu</dd></div><div><dt><kbd>2</kbd></dt><dd>ponto de {{ partida.adversario }}</dd></div>
       <div><dt><kbd>R</kbd> <kbd>F</kbd> <kbd>N</kbd> <kbd>W</kbd></dt><dd>rede, fora, não alcançou, winner</dd></div><div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>anterior e próximo</dd></div>
-      <div><dt><kbd>Espaço</kbd></dt><dd>para e toca o vídeo</dd></div><div><dt><kbd>L</kbd></dt><dd>câmera lenta</dd></div><div><dt><kbd>X</kbd></dt><dd>não foi ponto</dd></div></dl></details>
+      <div><dt><kbd>Espaço</kbd></dt><dd>para e toca o vídeo</dd></div><div><dt><kbd>L</kbd></dt><dd>câmera lenta</dd></div><div><dt><kbd>X</kbd></dt><dd>não foi ponto</dd></div><div><dt><kbd>Z</kbd></dt><dd>desfaz o último toque</dd></div></dl></details>
   </div>
 </section>
-<section id="acabou" class="folha" hidden><h2>Tudo conferido</h2><p>O mapa já usa o que você disse.</p>
+<section id="acabou" class="folha" hidden><h2 id="acabou-o-que">Tudo conferido</h2><p>O mapa já usa o que você disse.</p>
+  <button type="button" id="faltam" hidden></button>
   <a class="botao" href="{% url 'mapa' %}?partida={{ partida.pk }}">Ver onde perdi pontos</a><a class="botao fraco" href="{% url 'video' video.pk %}">Voltar ao vídeo</a></section>
 <p class="recado ruim" id="problema" role="alert" hidden></p>
 <section class="fita-inteira folha"><h2>Todos os pontos</h2><p class="chaves"><span class="conferido">Conferido por você</span><span class="palpite">Palpite</span></p><div id="fita">{% include "jogo/fita_de_pontos.html" %}</div></section>

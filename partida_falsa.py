@@ -124,8 +124,8 @@ def um_ponto(sorte, saca, alto=None):
     return caminho + c, golpes, quiques, lado, "nao_alcancou"
 
 
-def partida(semente, vista="diagonal", pontos=20, fps=30, tremor=1.2, some=0.06, vizinhos=True, alto=None):
-    """Devolve (câmera achada pelos cantos, manchas por quadro, pontos de verdade, total de quadros)."""
+def partida(semente, vista="diagonal", pontos=20, fps=30, tremor=1.2, some=0.06, vizinhos=True, alto=None, devolve=0.0):
+    """`devolve`: em que parte das vezes a bola fica com quem não saca, que a manda por cima da mesa antes do ponto. Devolve (câmera achada pelos cantos, manchas por quadro, pontos de verdade, total de quadros)."""
     sorte = np.random.default_rng(semente)
     cam, cantos = camera(vista)
     caminho, verdade = [], []
@@ -140,6 +140,14 @@ def partida(semente, vista="diagonal", pontos=20, fps=30, tremor=1.2, some=0.06,
             for _ in range(sorte.integers(2, 5)):
                 c, v = voar(dentro, [0, 0, -1.5], 0, lambda p, v: p[2] < 0.02)
                 caminho += c + voar(c[-1], [0, 0, 2.0], 0, lambda p, v: v[2] < 0 and p[2] < 0.15)[0]
+        if devolve and sorte.random() < devolve:
+            de, para = 1 - saca, 1 if saca == 1 else -1       # quica no próprio lado e no outro, como um saque, só que devagar
+            p = np.float64([-0.2 if de == 0 else COMP + 0.2, sorte.uniform(0.3, 1.2), sorte.uniform(0.2, 0.4)])
+            c, v = voar(p, mirar(p, (COMP / 2 - para * sorte.uniform(0.6, 1.0), p[1]), sorte.uniform(0.2, 0.3), 0), 0, lambda p, v: v[2] < 0 and p[2] < 0.02)
+            caminho += c
+            c, v = voar(caminho[-1], mirar(caminho[-1], (COMP / 2 + para * sorte.uniform(0.3, 1.1), sorte.uniform(0.4, 1.1)), sorte.uniform(0.45, 0.7), 0), 0, lambda p, v: v[2] < 0 and p[2] < 0.02)
+            caminho += c + voar(c[-1], quicar(v, sorte), 0, Contador(sorte.uniform(0.2, 0.4)))[0]
+            caminho += [None] * round(sorte.uniform(2, 9) / DT)
         caminho += [parado] * round(sorte.uniform(0.4, 1.0) / DT)
         c, golpes, quiques, perde, como = um_ponto(sorte, saca, alto) if alto else um_ponto(sorte, saca)
         base = len(caminho) * DT

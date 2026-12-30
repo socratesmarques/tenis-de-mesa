@@ -52,7 +52,7 @@ class Guardar(ComPontos):
     def test_analisar_de_novo_mantem_o_que_a_pessoa_disse(self):
         a, b, c = self.analisar([achado(0), achado(1), achado(2)])
         Ponto.objects.filter(pk=a.pk).update(ganhei=False, como="rede")
-        Ponto.objects.filter(pk=b.pk).update(vale=False)
+        Ponto.objects.filter(pk=b.pk).update(vale=False, vale_dito=True)
         c.clipe.write_bytes(b"x")
         novo = achado(0, perdeu=0)
         novo["ini"] += 6                                     # a mesa mudou um pouco e o começo também
@@ -61,8 +61,7 @@ class Guardar(ComPontos):
         self.assertEqual((depois[0].ganhei, depois[0].como, depois[0].perdeu, depois[0].ini), (False, "rede", 0, 2.2))
         self.assertFalse(depois[1].vale)
         self.assertFalse(c.clipe.exists())
-        self.assertEqual(len(self.analisar([])), 1)                       # o conferido fica mesmo que a análise nova não o ache
-        self.assertEqual(self.filme.pontos.get().pk, a.pk)
+        self.assertEqual([p.pk for p in self.analisar([])], [a.pk, b.pk])  # o que a pessoa decidiu fica mesmo que a análise nova não ache
 
     def test_ponto_corrigido_perde_o_lugar_que_a_imagem_deu(self):
         p = self.analisar([achado(0, saca=0, perdeu=1)])[0]

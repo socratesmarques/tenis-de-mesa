@@ -2,9 +2,15 @@
 const $ = id => document.getElementById(id), ler = id => JSON.parse($(id).textContent);
 const COMO = {rede: "Rede", fora: "Fora", nao_alcancou: "Não alcançou", winner: "Winner"}, dele = ler("adversario");
 const cabecalhos = {"X-CSRFToken": document.querySelector("meta[name=csrf]").content};
-let pontos = ler("pontos"), atual = null, como = "", ocupado = false, espera = null, depois = null;
+let pontos = ler("pontos"), atual = null, como = "", ocupado = false, espera = null, depois = null, filtro = "todos";
 
-const falta = p => p.vale && !p.conferido, indice = () => pontos.findIndex(p => p.id === atual);
+const falta = p => p.vale && !p.conferido, indice = () => pontos.findIndex(p => p.id === atual), duvida = tipo => p => p.motivos.some(m => m.tipo === tipo);
+// o que cada filtro mostra. "suspeitos" é o botão de revisar: começa pelo que tem mais motivo de dúvida
+const FILTROS = {todos: p => p.vale || p.vale_dito, pendentes: falta, confianca: duvida("confianca"), deteccao: duvida("deteccao"), placar: duvida("placar"), conferidos: p => p.conferido || !p.vale && p.vale_dito, suspeitos: p => p.suspeito};
+const peso = p => p.motivos.reduce((s, m) => s + m.peso, 0);
+const fila = () => { const l = pontos.filter(FILTROS[filtro]); return filtro === "suspeitos" ? l.sort((a, b) => peso(b) - peso(a) || a.ini - b.ini) : l; };
+// o ponto na tela continua no caminho mesmo depois que a resposta o tirou do filtro
+const caminho = () => { const l = fila(); return l.some(p => p.id === atual) ? l : [...l, pontos[indice()]].filter(Boolean).sort((a, b) => a.ini - b.ini); };
 const botoes = [...document.querySelectorAll("[data-ganhei]")], mesa = document.querySelector(".mesao");
 for (const c in COMO) { const b = document.createElement("button"); b.type = "button"; b.dataset.como = c; b.textContent = COMO[c]; $("fins").append(b); }
 
@@ -17,16 +23,29 @@ function mostrar(id, novo = true) {
     $("clipe").hidden = !p.tem_clipe;
     $("sem-clipe").hidden = p.tem_clipe;
     if (p.tem_clipe) { $("clipe").poster = p.capa; $("clipe").src = p.clipe; $("clipe").playbackRate = $("lento").ariaPressed === "true" ? .4 : 1; $("clipe").play().catch(() => {}); }
-    history.replaceState(null, "", `?ponto=${id}`);
+    const url = new URL(location); url.searchParams.set("ponto", id); history.replaceState(null, "", url);
   }
   const valem = pontos.filter(q => q.vale);
   $("quantos-conferidos").textContent = `${valem.filter(q => q.conferido).length} de ${valem.length} conferidos`;
+  for (const b of $("filtros").children) { b.lastElementChild.textContent = pontos.filter(FILTROS[b.dataset.filtro]).length; b.setAttribute("aria-pressed", b.dataset.filtro === filtro); }
+  const suspeitos = pontos.filter(FILTROS.suspeitos).length;
+  $("revisar").lastElementChild.textContent = suspeitos || "";
+  $("revisar").disabled = !suspeitos;
+  $("revisar").setAttribute("aria-pressed", filtro === "suspeitos");
   $("conferencia").hidden = false;
   $("acabou").hidden = true;
-  $("onde").textContent = p.vale ? `Set ${p.set}, ${p.placar[0]} a ${p.placar[1]}. Ponto ${n + 1} de ${pontos.filter(q => q.vale).length}` : "Fora da conta";
+  $("onde").textContent = p.vale ? `Set ${p.set}, ${p.placar[0]} a ${p.placar[1]}. Ponto ${n + 1} de ${pontos.filter(q => q.vale).length}` : `Fora da conta, aos ${Math.floor(p.ini / 60)}:${String(Math.floor(p.ini % 60)).padStart(2, "0")}`;
   const eu = p.ganhou, mostra = como || p.terminou;
-  $("pergunta").textContent = !p.vale ? "Você disse que não foi ponto" : p.conferido ? (eu ? "Ponto seu" : `Ponto de ${dele}`) : eu === null ? "Quem fez este ponto?" : eu ? "Parece ponto seu" : `Parece ponto de ${dele}`;
+  $("pergunta").textContent = !p.vale ? (p.vale_dito ? "Você disse que não foi ponto" : "Acho que não foi ponto") : p.conferido ? (eu ? "Ponto seu" : `Ponto de ${dele}`) : eu === null ? "Quem fez este ponto?" : eu ? "Parece ponto seu" : `Parece ponto de ${dele}`;
   $("porque").textContent = !p.vale ? "Ele não entra no mapa nem no placar." : p.conferido ? (p.terminou ? `${p.frase}. Conferido por você.` : "Falta dizer como terminou. Se não souber, siga para o próximo.") : eu === null ? "A imagem não deixou dizer quem ganhou." : `${p.frase}. Palpite com certeza ${p.certeza}.`;
+  $("duvidas").replaceChildren(...p.motivos.map(m => {
+    const li = document.createElement("li"), t = document.createElement("span");
+    t.textContent = m.texto;
+    li.append(t);
+    if (m.sugestao && (!m.sugestao.acao || $("unir"))) { const b = document.createElement("button"); b.type = "button"; b.className = "fraco"; b.textContent = m.sugestao.rotulo; b.onclick = () => aceitar(m.sugestao); li.append(b); }
+    return li;
+  }));
+  $("duvidas").hidden = !p.motivos.length;
   for (const b of botoes) {
     const meu = b.dataset.ganhei === "1";
     b.setAttribute("aria-pressed", p.conferido && p.ganhei === meu);
@@ -59,26 +78,32 @@ function mostrar(id, novo = true) {
   $("vale").textContent = p.vale ? "Não foi ponto" : "Foi ponto, sim";
   $("abre").textContent = p.abre_set ? "O set não começa aqui" : "Um set novo começa aqui";
   $("abre").hidden = !p.vale || n === 0;
-  $("antes").disabled = indice() === 0;
-  $("depois").disabled = indice() === pontos.length - 1;
-  for (const a of document.querySelectorAll("#fita a")) a.toggleAttribute("aria-current", +a.dataset.id === id);
+  if ($("unir")) { $("unir").hidden = !p.vale || n === valem.length - 1; $("dividir").hidden = !p.vale; }
+  const l = caminho(), i = l.findIndex(q => q.id === id), mostrados = new Set(fila().map(q => q.id));
+  $("antes").disabled = i <= 0;
+  $("depois").disabled = i === l.length - 1;
+  for (const a of document.querySelectorAll("#fita a")) { a.toggleAttribute("aria-current", +a.dataset.id === id); a.classList.toggle("de-fora", !mostrados.has(+a.dataset.id)); }
 }
 
-async function salvar(campos) {
+async function salvar(campos, para = pontos.find(q => q.id === atual).salvar) {
   if (ocupado) return false;
   ocupado = true;
+  clearTimeout(espera);
   const p = pontos.find(q => q.id === atual), dados = new FormData();
   for (const k in campos) dados.set(k, campos[k]);
   try {
-    const r = await fetch(p.salvar, {method: "POST", headers: cabecalhos, body: dados}), t = await r.json();
+    const r = await fetch(para, {method: "POST", headers: cabecalhos, body: dados}), t = await r.json();
     if (!r.ok) throw new Error(t.erro);
     if (t.ponto) {                                               // só este mudou: o placar e os outros continuam iguais
       const novo = {...p, ...t.ponto}, a = $("fita").querySelector(`[data-id="${p.id}"]`);
       pontos = pontos.map(q => q.id === p.id ? novo : q);
       if (a) a.ariaLabel = `${a.ariaLabel.split(":")[0]}: ${novo.frase}${novo.conferido ? "" : ", sem conferir"}`;
     } else { pontos = t.pontos; $("fita").innerHTML = t.fita; }
+    $("desfazer").disabled = t.desfaz === false;
     $("problema").hidden = true;
-    mostrar(atual, false);
+    const outro = t.foco && t.foco !== atual || !pontos.some(q => q.id === atual);
+    if (outro) mostrar((pontos.find(q => q.id === t.foco) || pontos[Math.min(pontos.length - 1, pontos.findIndex(q => q.ini >= p.ini))] || pontos[0]).id);
+    else mostrar(atual, false);
     return true;
   } catch (e) {
     $("problema").textContent = e instanceof TypeError || e instanceof SyntaxError || !e.message ? "Não consegui guardar. Confira a conexão e toque de novo." : e.message;
@@ -90,14 +115,33 @@ async function salvar(campos) {
   }
 }
 function seguir() {
-  const i = indice(), resto = [...pontos.slice(i + 1), ...pontos.slice(0, i)].find(falta);
-  if (resto) return mostrar(resto.id);
+  const i = indice(), depois = p => pontos.indexOf(p) > i, resto = (filtro === "todos" || filtro === "conferidos" ? pontos.filter(falta) : fila()).filter(p => p.id !== atual && (falta(p) || !p.vale && !p.vale_dito));
+  const proximo = filtro === "suspeitos" ? resto[0] : resto.find(depois) || resto[0];
+  if (proximo) return mostrar(proximo.id);
+  const faltam = pontos.filter(falta).length;
+  $("acabou-o-que").textContent = !faltam ? "Tudo conferido" : filtro === "suspeitos" ? "Nenhum suspeito por conferir" : "Este filtro acabou";
+  $("faltam").hidden = !faltam;
+  $("faltam").textContent = `Conferir os ${faltam} pendentes`;
   $("conferencia").hidden = true;
   $("clipe").pause();
   $("acabou").hidden = false;
   $("acabou").scrollIntoView({block: "center"});
 }
 
+// uma sugestão só vale quando a pessoa toca nela
+async function aceitar(s) {
+  if (s.acao === "unir") return salvar({}, pontos.find(q => q.id === s.de).unir);
+  if (s.acao === "dividir") return salvar({t: s.t}, pontos.find(q => q.id === atual).dividir);
+  if (await salvar(s.campos) && s.campos.vale === 0) espera = setTimeout(seguir, 650);
+}
+function filtrar(qual) {
+  filtro = qual;
+  const l = fila();
+  const url = new URL(location);
+  if (qual === "suspeitos") url.searchParams.set("revisar", "suspeitos"); else url.searchParams.delete("revisar");
+  history.replaceState(null, "", url);
+  mostrar(l.length && (qual === "suspeitos" || !l.some(p => p.id === atual)) ? l[0].id : atual, l.length > 0);
+}
 // `sem_foco`: veio do dedo, do mouse ou de um atalho. Quem anda pela tela com o Tab é levado ao próximo passo
 async function dizer(meu, sem_foco) {
   const p = pontos.find(q => q.id === atual);
@@ -118,8 +162,17 @@ for (const b of $("sacou").children) b.onclick = () => salvar({saque_dito: b.dat
 montarZonas(mesa, ({meu, lugar}) => { if (meu !== pontos.find(q => q.id === atual).ganhou) salvar({u: lugar.u.toFixed(3), v: lugar.v.toFixed(3)}); });
 $("vale").onclick = async () => { const tira = pontos.find(q => q.id === atual).vale; if (await salvar({vale: tira ? 0 : 1}) && tira) espera = setTimeout(seguir, 650); };
 $("abre").onclick = () => salvar({abre_set: pontos.find(q => q.id === atual).abre_set ? 0 : 1});
-$("antes").onclick = () => mostrar(pontos[indice() - 1].id);
-$("depois").onclick = () => mostrar(pontos[indice() + 1].id);
+for (const b of $("filtros").children) b.onclick = () => filtrar(b.dataset.filtro);
+$("revisar").onclick = () => filtrar("suspeitos");
+$("faltam").onclick = () => { $("acabou").hidden = true; filtrar("pendentes"); };
+$("desfazer").onclick = () => salvar({}, $("desfazer").dataset.ir);
+if ($("unir")) {
+  $("unir").onclick = () => salvar({}, pontos.find(q => q.id === atual).unir);
+  $("dividir").onclick = () => { const p = pontos.find(q => q.id === atual); $("clipe").pause(); salvar({t: (p.comeco + $("clipe").currentTime).toFixed(2)}, p.dividir); };
+}
+const andar = passo => { const l = caminho(), p = l[l.findIndex(q => q.id === atual) + passo]; if (p) mostrar(p.id); };
+$("antes").onclick = () => andar(-1);
+$("depois").onclick = () => andar(1);
 $("lento").onclick = () => { const l = $("lento").ariaPressed !== "true"; $("lento").ariaPressed = l; $("clipe").playbackRate = l ? .4 : 1; };
 $("clipe").onloadeddata = () => { $("clipe").playbackRate = $("lento").ariaPressed === "true" ? .4 : 1; };
 $("fita").onclick = e => { const a = e.target.closest("a"); if (a) { e.preventDefault(); mostrar(+a.dataset.id); document.querySelector(".tela").scrollIntoView({block: "start"}); } };
@@ -130,7 +183,7 @@ const TECLAS = {
   Enter: () => { const p = pontos.find(q => q.id === atual); if (p.conferido || !p.vale) seguir(); else if (p.palpite !== null) dizer(p.palpite, true); },
   ArrowLeft: () => $("antes").click(), ArrowRight: () => $("depois").click(),
   " ": () => { const v = $("clipe"); if (v.paused) v.play().catch(() => {}); else v.pause(); },
-  l: () => $("lento").click(), x: () => $("vale").click(),
+  l: () => $("lento").click(), x: () => $("vale").click(), z: () => $("desfazer").click(),
   r: () => terminou("rede"), f: () => terminou("fora"), n: () => terminou("nao_alcancou"), w: () => terminou("winner"),
 };
 const terminou = fim => $("fins").querySelector(`[data-como=${fim}]`).click();
@@ -145,5 +198,6 @@ addEventListener("keydown", e => {
   if (ocupado) depois = acao; else acao();
 });
 
-const pedido = +new URLSearchParams(location.search).get("ponto");
-mostrar((pontos.find(p => p.id === pedido) || pontos.find(falta) || pontos[0]).id);
+const url = new URLSearchParams(location.search), pedido = +url.get("ponto");
+if (url.get("revisar") === "suspeitos" && pontos.some(FILTROS.suspeitos)) filtro = "suspeitos";
+mostrar((pontos.find(p => p.id === pedido) || filtro === "suspeitos" && fila()[0] || pontos.find(falta) || pontos[0]).id);

@@ -271,3 +271,19 @@ class Painel(Revisao):
         Video.objects.filter(pk=self.filme.pk).update(medidas={"Montando": 75.2, "disco_mb": 900})
         q = self.quadro()
         self.assertEqual((q["cobertura"], [(e["nome"], e["tempo"]) for e in q["etapas"]]), (None, [("Montando", "1 min 15 s")]))
+
+    def test_movimento_experimental(self):
+        self.analisar(self.em_ordem(2))
+        dois = [{"presenca": 0.9, "distancia": 0.8, "distancia_faixa": [0, 1], "lateral": 0.5, "saiu": 3, "voltou": 2, "tempo_de_volta": 0.6}, {"presenca": 0.0}]
+        guardar = lambda trocas: (self.filme.pasta / "movimento.json").write_text(json.dumps({"trocas_vistas": trocas, "jogadores": dois}))
+        tela, video = reverse("video", args=[self.filme.pk]), lambda: Video.objects.get(pk=self.filme.pk)
+        self.assertNotContains(self.client.get(tela), "Movimento dos jogadores")
+        guardar(False)
+        self.assertContains(self.client.get(tela), "Movimento dos jogadores")
+        self.assertEqual([j["nome"] for j in duvidas.movimento(video())], ["Você", "Pedro"])
+        Video.objects.filter(pk=self.filme.pk).update(ate_set=3, meu_lado=2)                       # três sets sem ver as trocas: os dois podem estar misturados
+        self.assertIsNone(duvidas.movimento(video()))
+        guardar(True)
+        self.assertEqual([(j["nome"], j["presenca"]) for j in duvidas.movimento(video())], [("Você", 0), ("Pedro", 90)])
+        (self.filme.pasta / "movimento.json").write_text("[]")
+        self.assertIsNone(duvidas.movimento(video()))

@@ -7,6 +7,7 @@ from bisect import bisect_left
 from concurrent.futures import ProcessPoolExecutor
 import cv2
 import numpy as np
+import movimento
 import regras
 import trocas
 from trajeto import COMP, LARG, Camera, escolher
@@ -607,6 +608,11 @@ def main():
         json.dump({"versao": VERSAO, "fps": fps, "posicoes": pos, "pontos": pontos, "descartados": descartados}, f)
     os.replace("pontos.json.part", "pontos.json")
     print(f"{len(pontos)} ponto(s) encontrado(s); {len(descartados)} trecho(s) sem jeito de ponto.")
+    if os.path.isfile("jogadores.json"):
+        try:
+            movimento.gravar()
+        except Exception as e:                             # é experimental: se falhar, os pontos continuam valendo
+            print(f"Sem o movimento dos jogadores ({type(e).__name__}: {e})")
 
 
 if __name__ == "__main__":

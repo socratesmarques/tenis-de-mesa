@@ -189,7 +189,7 @@ def tela(request, pk):
     jogados = video.partida.sets.count()
     return render(request, "jogo/conferir_mesa.html" if olhar else "jogo/video.html", {
         "total_de_momentos": len(olhar.get("momentos", [])) + olhar.get("de_fora", 0), "jogo_em": "{}:{:02}".format(*divmod(int(olhar.get("jogo_em", 0)), 60)),
-        "video": video, "partida": video.partida, "imagem": video.tem("resumo.png"), "capa": video.tem("previa.png"), "olhar": olhar, "jogados": jogados, "pontos": lista, "por_set": sets, "fora": [p for p in lista if not p["vale"] and not p["vale_dito"]], "qualidade": duvidas.qualidade(video, lista, sets) if lista else None,
+        "video": video, "partida": video.partida, "imagem": video.tem("resumo.png"), "capa": video.tem("previa.png"), "olhar": olhar, "jogados": jogados, "pontos": lista, "por_set": sets, "fora": [p for p in lista if not p["vale"] and not p["vale_dito"]], "qualidade": duvidas.qualidade(video, lista, sets) if lista else None, "movimento": duvidas.movimento(video) if lista else None,
         "faltam": sum(p["vale"] and not p["conferido"] for p in lista), "valem": any(p["vale"] for p in lista), "velho": video.situacao == "pronto" and ficou_velho(video), "sets_vistos": sets_vistos(video), "antiga": not video.tem("pontos.json"), "inteiro": video.tem("fonte.mp4") and video.tem("clip.mp4"),
         "sai_em": video.criado + timedelta(days=settings.DIAS_DO_ORIGINAL) if lista and not video.original_apagado else None,
         "sets": range(1, video.partida.melhor_de + 1), "sets_do_video": range(1, max(video.partida.melhor_de, video.ate_set) + 1), "formatos": Video.FORMATOS, "ate_sugerido": video.ate_set if video.cantos else max(jogados, 1)})

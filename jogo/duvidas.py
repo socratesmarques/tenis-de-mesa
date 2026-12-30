@@ -127,6 +127,23 @@ def por_extenso(segundos):
     return f"{h} h {m} min" if h else f"{m} min {s} s" if m else f"{s} s"
 
 
+def movimento(video):
+    """O que o movimento.py mediu, com a pessoa primeiro. None se não há, ou se eles podem ter trocado de lado sem a imagem mostrar."""
+    try:
+        achado = json.loads((video.pasta / "movimento.json").read_text())
+        dois = [{**dict.fromkeys(("distancia", "lateral", "saiu", "voltou", "tempo_de_volta")), **j, "presenca": round(100 * j["presenca"])} for j in achado["jogadores"]]
+        um_lado_so = achado["trocas_vistas"] or video.do_set == video.ate_set < video.partida.melhor_de
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    if not video.meu_lado or not um_lado_so or not any(j["distancia"] for j in dois):
+        return None
+    for j, postura in zip(dois, achado.get("postura") or (None, None)):
+        j["postura"] = postura
+    eu = video.meu_lado - 1
+    dois[eu]["nome"], dois[1 - eu]["nome"] = "Você", video.partida.adversario.nome_atual
+    return [dois[eu], dois[1 - eu]]
+
+
 def qualidade(video, lista, sets):
     """Os números do painel. O que é estimativa da análise vem separado do que a pessoa conferiu: só o segundo prova acerto. `lista`: telas_pontos.listar."""
     todos = [p for p in video.pontos.all() if p.descarte not in p.TROCADOS]

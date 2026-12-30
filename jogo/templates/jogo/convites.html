@@ -1,8 +1,9 @@
 {% extends "jogo/base.html" %}{% load static %}
+{% block corpo %}tela-estreita{% endblock %}
 {% block titulo %}Convites{% endblock %}
 {% block conteudo %}
-<h1>Convites</h1>
-<p class="chamada">Cada link cria uma conta só e vale por 14 dias. Mande só para maiores de 18 anos.</p>
+<div>{% include "jogo/olho.html" with i="circle-user-round" t="Minha conta" %}<h1>Convites</h1>
+<p class="chamada">Cada link cria uma conta só e vale por 14 dias. Mande só para maiores de 18 anos.</p></div>
 <form method="post" class="folha em-linha">{% csrf_token %}
   {% include "jogo/campo.html" with c=form.para ajuda="Só para você se lembrar. A pessoa não vê." %}
   <button>Criar convite</button>

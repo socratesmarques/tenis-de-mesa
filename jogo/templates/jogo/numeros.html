@@ -1,0 +1,7 @@
+{# os 4 números da conta. O aproveitamento só conta partida que acabou #}
+<dl class="numeros">
+  <div class="numero"><span>{% include "jogo/icone.html" with i="swords" %}</span><div><dt>Com placar</dt><dd>{{ contas.com_placar }}</dd></div></div>
+  <div class="numero ganhas"><span>{% include "jogo/icone.html" with i="trophy" %}</span><div><dt>Vitórias</dt><dd>{{ contas.vitorias }}</dd></div></div>
+  <div class="numero perdidas"><span>{% include "jogo/icone.html" with i="flag" %}</span><div><dt>Derrotas</dt><dd>{{ contas.derrotas }}</dd></div></div>
+  <div class="numero taxa"><span>{% include "jogo/icone.html" with i="chart-pie" %}</span><div><dt>Aproveitamento</dt><dd>{% if contas.aproveitamento is None %}<span class="so-leitor">Sem partida terminada</span><span aria-hidden="true">—</span>{% else %}{{ contas.aproveitamento }}%{% endif %}</dd></div></div>
+</dl>

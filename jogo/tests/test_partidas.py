@@ -1,9 +1,12 @@
 """Placar, confronto direto e troca de lado."""
+from datetime import timedelta
+
 from django.test import SimpleTestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from jogo.lados import meu_lado, trocas
-from jogo.models import Adversario, Partida, Vinculo
+from jogo.models import Adversario, Partida, Ponto, Vinculo
 
 from .apoio import Caso
 
@@ -100,3 +103,73 @@ class Placar(Caso):
         self.registrar(adversario_nome="<script>alert(1)</script>")
         for url in (reverse("partidas"), reverse("adversarios"), reverse("partida", args=[Partida.objects.get().pk])):
             self.assertNotContains(self.client.get(url), "<script>alert")
+
+
+class VisaoGeral(Caso):
+    """Os números de Minhas partidas e o período que muda a tela inteira."""
+    def setUp(self):
+        super().setUp()
+        self.ana = self.conta("ana@teste.com", "Ana")
+        self.entrar(self.ana)
+        self.hoje = timezone.localdate()
+
+    def ver(self, **filtro):
+        return self.client.get(reverse("partidas"), filtro)
+
+    def jogar(self, ha_dias, sets, contra="Pedro", dono=None):
+        return self.partida(dono or self.ana, contra, sets, data=self.hoje - timedelta(days=ha_dias))
+
+    def test_so_partida_terminada_entra_no_aproveitamento(self):
+        ganhei, perdi = ((11, 5),) * 3, ((5, 11),) * 3
+        for sets in (ganhei, ganhei, perdi, ((11, 5),), ()):               # a quarta parou no meio e a quinta não tem placar
+            self.jogar(1, sets)
+        r = self.ver()
+        contas = r.context["contas"]
+        self.assertEqual([contas[k] for k in ("partidas", "com_placar", "vitorias", "derrotas", "aproveitamento")], [5, 4, 2, 1, "66,7"])
+        for texto in ("5 partidas", "66,7%", "Em aberto", "Sem placar"):
+            self.assertContains(r, texto)
+
+    def test_sem_partida_terminada_nao_divide_por_zero(self):
+        self.jogar(1, ())
+        for tela in ("partidas", "evolucao"):
+            self.assertIsNone(self.client.get(reverse(tela)).context["contas"]["aproveitamento"])
+        self.assertContains(self.ver(), "Sem partida terminada")
+        self.jogar(1, ((11, 5),) * 3)
+        self.assertEqual(self.ver().context["contas"]["aproveitamento"], "100")
+
+    def test_o_periodo_muda_a_lista_e_os_numeros(self):
+        self.jogar(2, ((11, 5),) * 3)
+        antiga = self.jogar(200, ((5, 11),) * 3, "Rui")
+        self.video(antiga, "erro")
+        r = self.ver(dias=30)
+        self.assertEqual([str(p.adversario) for p in r.context["partidas"]], ["Pedro"])
+        self.assertEqual((r.context["contas"]["derrotas"], r.context["contas"]["aproveitamento"]), (0, "100"))
+        self.assertEqual(len(r.context["pendentes"]), 1)                    # o aviso do vídeo não some com o período
+        self.assertEqual(len(self.ver(dias=365).context["partidas"]), 2)
+        for errado in ("7", "abc", "-1", ""):
+            self.assertEqual(len(self.ver(dias=errado).context["partidas"]), 2, errado)
+
+    def test_periodo_sem_partida_nao_parece_conta_vazia(self):
+        self.jogar(200, ((11, 5),) * 3)
+        r = self.ver(dias=30)
+        self.assertContains(r, "Nenhuma partida neste período")
+        self.assertNotContains(r, "Falta a sua primeira partida")
+
+    def test_o_destaque_so_conta_os_meus_pontos_do_periodo(self):
+        beto = self.conta("beto@teste.com", "Beto")
+        for dono, ha_dias, quantos in ((self.ana, 2, 13), (self.ana, 200, 9), (beto, 2, 20)):
+            filme = self.video(self.jogar(ha_dias, ((11, 5),) * 3, dono=dono), "pronto", meu_lado=1)
+            Ponto.objects.bulk_create(Ponto(video=filme, ini=n, fim=n + 1, meu_lado=0, ganhei=False, como="fora", perdeu=0, certeza=1,
+                                            quiques=[{"t": n, "lado": 0, "u": 0.1, "v": 0.9, "visto": True}]) for n in range(quantos))
+        self.assertContains(self.ver(), "Rever os 22 pontos")
+        r = self.ver(dias=30)
+        self.assertContains(r, "Rever os 13 pontos")
+        self.assertContains(r, "?zona=longa-esquerda&amp;dias=30")
+        self.assertContains(self.client.get(reverse("mapa"), {"zona": "longa-esquerda", "dias": 30}), "13 dos 13 pontos")
+
+    def test_adversarios_mostram_a_conta_de_cada_um(self):
+        self.jogar(1, ((11, 5),) * 3)
+        self.jogar(2, ((5, 11),) * 3)
+        r = self.client.get(reverse("adversarios"))
+        self.assertContains(r, 'max="2" value="1"')
+        self.assertContains(r, "1 vitória · 1 derrota")

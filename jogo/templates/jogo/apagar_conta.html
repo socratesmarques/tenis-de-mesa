@@ -1,7 +1,7 @@
 {% extends "jogo/base.html" %}
 {% block titulo %}Apagar a conta{% endblock %}
 {% block conteudo %}
-<section class="estreita"><h1>Apagar a conta?</h1>
+<section class="estreita"><span class="simbolo-da-tela ruim">{% include "jogo/icone.html" with i="trash-2" %}</span><h1>Apagar a conta?</h1>
 <p class="chamada">Somem de vez: seu perfil{% if partidas %}, {{ partidas }} partida{{ partidas|pluralize }}{% endif %}{% if videos %}, {{ videos }} vídeo{{ videos|pluralize }} e tudo o que saiu dele{{ videos|pluralize }}{% endif %}. Não dá para desfazer.</p>
 <p>Quer guardar uma cópia? <a href="{% url 'baixar_dados' %}" download>Baixe os seus dados</a> antes.</p>
 {% if user.is_staff %}<p class="recado ruim">Esta é a conta que faz convites. Sem ela, ninguém novo entra enquanto houver outras contas.</p>{% endif %}

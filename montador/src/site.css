@@ -1,4 +1,4 @@
 /* só o que muda dentro do site: o cabeçalho do site fica por cima da barra das abas, e o fundo é o da página */
-:host{display:block;--topo:120px}.app{background:none}
-.da-conta{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-top:20px}.da-conta p{font-size:14px;line-height:1.43;letter-spacing:-.224px}
+:host{display:block;--topo:128px}.app{background:none}
+.da-conta{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-top:20px}.da-conta p{font-size:14px;line-height:1.5;width:100%}
 @media (max-width:1023px){:host{--topo:52px}}

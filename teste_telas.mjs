@@ -36,6 +36,25 @@ try {
   const ate = async (codigo, limite = 5000) => { for (const fim = Date.now() + limite; Date.now() < fim; await espera(60)) if (await rodar(`return ${codigo}`)) return true; return false; };
   await Promise.all(["Page", "Runtime", "Log", "DOM", "Network"].map(d => mandar(`${d}.enable`)));
 
+  // 0. antes de entrar: a página inicial toca o rali quando se pede, e nada sai pelo lado
+  for (const [nome, width] of [["computador", 1440], ["celular pequeno", 320]]) {
+    await mandar("Emulation.setDeviceMetricsOverride", {width, height: 800, deviceScaleFactor: 1, mobile: width < 600});
+    const largas = [];
+    erros.length = 0;
+    for (const rota of ["/", "/conta/login/", "/conta/signup/", "/conta/password/reset/", "/privacidade/"]) {
+      await ir(rota);
+      if (await rodar(`return document.documentElement.scrollWidth>innerWidth+1`)) largas.push(rota);
+      if (fotos) writeFileSync(join(fotos, `${nome}-fora${rota.replaceAll("/", "-")}.png`), Buffer.from((await mandar("Page.captureScreenshot", {format: "png", captureBeyondViewport: true})).data, "base64"));
+    }
+    conferir(!erros.length && !largas.length, `as telas de quem não entrou, ${nome}`, [...erros, ...largas].join(" | "));
+  }
+  await ir("/");
+  await rodar(`document.querySelector(".pausa").click()`);
+  conferir(await ate(`document.querySelector(".filme.ligado.tocando")&&+document.querySelector("[data-golpes]").textContent>0`, 8000), "o botão da página inicial toca o rali analisado");
+  await rodar(`document.querySelector(".pausa").click()`);
+  conferir(await rodar(`return !document.querySelector(".filme.tocando")&&document.querySelector(".pausa").ariaLabel==="Continuar o rali"`), "e pausa");
+  await mandar("Emulation.setDeviceMetricsOverride", {width: 1280, height: 860, deviceScaleFactor: 1, mobile: false});
+
   await ir("/conta/login/");
   await rodar(`document.querySelector("[name=login]").value=${JSON.stringify(email)};document.querySelector("[name=password]").value=${JSON.stringify(senha)};document.querySelector("main form button").click()`);
   conferir(await ate(`location.pathname==="/partidas/" && document.readyState==="complete"`), "entrar na conta");
@@ -60,6 +79,23 @@ try {
     conferir(!largas.length, `nada sai pelo lado, ${nome}`, largas.join(" "));
   }
   await mandar("Emulation.setDeviceMetricsOverride", {width: 1280, height: 860, deviceScaleFactor: 1, mobile: false});
+
+  // o período recarrega a tela, e a busca de adversário não liga para acento nem maiúscula
+  await ir("/partidas/");
+  await rodar(`const s=document.querySelector("#periodo select");s.value="30";s.dispatchEvent(new Event("change",{bubbles:true}))`);
+  conferir(await ate(`location.search==="?dias=30"&&document.readyState==="complete"&&document.querySelectorAll("#jogos .jogo").length===2`), "o período muda a lista de partidas");
+  await ir("/adversarios/");
+  conferir(await rodar(`const c=document.getElementById("procurar");c.value="RÚI";c.dispatchEvent(new Event("input"));const a=[...document.querySelectorAll(".rivais li:not([hidden])")];return a.length===1&&a[0].textContent.includes("Rui")&&document.getElementById("quantos").textContent==="1 adversário"`), "a busca de adversário acha pelo nome");
+
+  // a mesa inteira continua respondendo ao toque depois de mudar de tamanho: o toque cai na zona que está debaixo do dedo
+  for (const width of [390, 1280]) {
+    await ir("/mapa/");
+    await mandar("Emulation.setDeviceMetricsOverride", {width, height: 860, deviceScaleFactor: 1, mobile: width < 600});
+    await espera(700);
+    const onde = await rodar(`const b=document.querySelector(".minha button:not(:disabled)");b.scrollIntoView({block:"center",behavior:"instant"});const r=b.getBoundingClientRect();return {x:r.x+r.width*.6,y:r.y+r.height*.6,zona:b.dataset.zona}`);
+    for (const type of ["mousePressed", "mouseReleased"]) await mandar("Input.dispatchMouseEvent", {type, x: onde.x, y: onde.y, button: "left", clickCount: 1});
+    conferir(await ate(`document.querySelector(".minha button[aria-pressed=true]")?.dataset.zona===${JSON.stringify(onde.zona)}`), `tocar na mesa abre a zona certa em ${width} px`);
+  }
 
   // 2. os mapas abrem os vídeos daqueles pontos
   await ir("/mapa/");

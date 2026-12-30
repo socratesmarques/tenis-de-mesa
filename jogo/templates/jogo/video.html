@@ -1,13 +1,13 @@
 {% extends "jogo/base.html" %}{% load static %}
 {% block titulo %}Vídeo contra {{ partida.adversario }}{% endblock %}
 {% block conteudo %}
-<div class="cabeca"><div><h1>Contra <a href="{% url 'partida' partida.pk %}">{{ partida.adversario }}</a></h1>
+<div class="cabeca"><div>{% include "jogo/olho.html" with i="swords" t="Partidas" %}<h1>Contra <a href="{% url 'partida' partida.pk %}">{{ partida.adversario }}</a></h1>
 <p class="chamada">{% if video.cantos %}{% if video.do_set == video.ate_set %}Set {{ video.do_set }}{% else %}Sets {{ video.do_set }} a {{ video.ate_set }}{% endif %}, {% endif %}{{ partida.data|date:"j \d\e F \d\e Y"|lower }}</p></div></div>
 {% if video.sobra_de_sets %}<p class="recado ruim">{{ video.sobra_de_sets }}</p>{% endif %}
 {% if sets_vistos %}<form class="recado" data-acao="sets"><input type="hidden" name="do_set" value="{{ video.do_set }}"><input type="hidden" name="ate_set" value="{{ sets_vistos }}"><input type="hidden" name="comeca_meus" value="{{ video.comeca_meus }}"><input type="hidden" name="comeca_dele" value="{{ video.comeca_dele }}">
   <p>Vocês trocaram de lado durante o vídeo. Parece que ele vai do set {{ video.do_set }} ao {{ sets_vistos }}, e não só até o {{ video.ate_set }}.</p><button>Separar em sets</button></form>{% endif %}
 {% if video.situacao == 'pronto' %}
-{% if pontos %}<section class="pontos-do-video">
+{% if pontos %}<section class="folha pontos-do-video">{% include "jogo/olho.html" with i="list-checks" t="Revisão do jogo" %}
   {% if not valem %}<h2>Nenhum ponto está valendo</h2>
   <p>Você tirou da conta todos os pontos deste vídeo. Dá para devolver algum ou marcar outro.</p>
   <div class="lado-a-lado"><a class="botao" href="{% url 'conferir_pontos' video.pk %}">Rever os pontos</a></div>
@@ -21,7 +21,7 @@
 </section>{% elif antiga and not video.original_apagado %}<section class="folha pontos-do-video"><h2>Os pontos ainda não foram separados</h2>
   <p>Este vídeo passou pela versão antiga da análise. Analise de novo para conferir cada ponto e ver o mapa. A mesa que você marcou continua valendo.</p>
   <form data-acao="refazer"><button>Analisar de novo</button></form></section>
-{% elif not antiga %}<section class="pontos-do-video"><p class="recado">Não achei pontos neste vídeo. Confira se a mesa está certa: tudo é medido a partir dela.</p>
+{% elif not antiga %}<section class="folha pontos-do-video"><p class="recado">Não achei pontos neste vídeo. Confira se a mesa está certa: tudo é medido a partir dela.</p>
   {% include "jogo/faltou_ponto.html" with titulo="Marcar um ponto à mão" %}</section>{% endif %}
 <div class="resultado {{ video.formato }}">
   <div class="assistir"><video src="{% url 'arquivo_video' video.pk 'pronto' %}?v={{ video.pronto_em|date:'U' }}"{% if capa %} poster="{% url 'arquivo_video' video.pk 'capa' %}?v={{ video.pronto_em|date:'U' }}"{% endif %} controls playsinline preload="metadata"></video>
@@ -73,7 +73,7 @@
   <div class="telao"><canvas id="palco" role="img" aria-label="O que a análise está olhando agora"></canvas>
     <button type="button" class="animar" id="animar"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="ir" d="M8 5v14l11-7z"/><path class="parar" d="M7 5h3.500v14H7zm6.500 0H17v14h-3.500z"/></svg><span></span></button>
     <div class="travessia baixa sem" aria-hidden="true"><span></span></div><progress id="barra" aria-label="Andamento da análise"></progress></div>
-  <div class="contando">
+  <div class="contando">{% include "jogo/olho.html" with i="activity" t="Análise de vídeo" %}
   <div class="agora-em"><div aria-live="polite"><h2 id="etapa">{{ video.get_situacao_display }}</h2></div><b id="quanto" aria-hidden="true"></b></div>
   <p id="detalhe">Um instante.</p>
   <ol class="etapas" id="passos" hidden><li>Preparar o vídeo</li><li>Analisar o jogo</li><li>Seguir a bola</li><li>Separar os pontos</li><li>Montar o vídeo</li><li>Recortar cada ponto</li></ol>

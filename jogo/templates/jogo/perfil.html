@@ -1,11 +1,12 @@
 {% extends "jogo/base.html" %}{% load static %}
+{% block corpo %}tela-estreita{% endblock %}
 {% block titulo %}Perfil{% endblock %}
 {% block conteudo %}
-<div class="eu">
+<div>{% include "jogo/olho.html" with i="circle-user-round" t="Minha conta" %}<div class="eu">
   {% if perfil.foto %}<img src="{% url 'foto' user.pk %}?v={{ perfil.foto|slice:':8' }}" alt="" width="112" height="112">{% else %}<span class="sem-foto" aria-hidden="true">{{ perfil.nome|first|upper }}</span>{% endif %}
   <div><h1>{{ perfil.nome }}</h1><p>{{ perfil.get_mao_display }}{% if perfil.estilo %}, {{ perfil.get_estilo_display|lower }}{% endif %}{% if perfil.clube %}, {{ perfil.clube }}{% endif %}</p></div>
-</div>
-<section class="folha minha-raquete"><h2>Sua raquete</h2>
+</div></div>
+<section class="folha minha-raquete noite"><svg class="desenho" viewBox="0 0 190 190" aria-hidden="true"><path d="m112 122 34-14 46 76-34 16z" fill="#ffbe60"/><ellipse cx="86" cy="72" rx="66" ry="70" fill="#0a0d14" transform="rotate(-24 86 72)"/><ellipse cx="80" cy="69" rx="66" ry="70" fill="#ffbe60" transform="rotate(-24 80 69)"/><ellipse cx="76" cy="68" rx="64" ry="69" fill="#ef4430" transform="rotate(-24 76 68)"/></svg><h2>Sua raquete</h2>
   {% if raquete %}<dl>{% for peca, nome in raquete %}<div><dt>{{ peca }}</dt><dd>{{ nome }}</dd></div>{% endfor %}</dl><a class="botao" href="{% url 'raquete' %}">Abrir no montador</a>
   {% else %}<p>Monte a sua em 3D, veja como ela joga e ache trocas para o que falta no seu jogo.</p><a class="botao" href="{% url 'raquete' %}">Montar a minha raquete</a>{% endif %}</section>
 {% for v in pedidos %}

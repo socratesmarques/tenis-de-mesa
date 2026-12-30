@@ -6,7 +6,7 @@
 <title>{% block titulo %}AI Table Tennis{% endblock %}</title>
 <meta name="theme-color" content="#ffffff">
 <meta name="csrf" content="{{ csrf_token }}">
-<link rel="icon" href="{% static 'jogo/bola.svg' %}" type="image/svg+xml">
+<link rel="icon" href="{% static 'jogo/simbolo.svg' %}" type="image/svg+xml">
 <link rel="stylesheet" href="{% static 'jogo/estilo.css' %}">
 </head>
 <body class="{% if user.is_authenticated %}dentro{% else %}fora-de-casa{% endif %} {% block corpo %}{% endblock %}">
@@ -17,15 +17,16 @@
   <a class="marca" href="{% url 'apresentacao' %}">{% include "jogo/marca.html" %}AI Table Tennis</a>
   {% if user.is_authenticated %}
   <nav class="links" aria-label="Principal">{% include "jogo/menu.html" %}</nav>
-  {% if u != 'nova_partida' %}<a class="botao nova" href="{% url 'nova_partida' %}">Nova partida</a>{% endif %}
-  <a class="retrato" href="{% url 'perfil' %}" aria-label="Perfil de {{ user.perfil.nome }}{% if pedidos_abertos %}, {{ pedidos_abertos }} pedido{{ pedidos_abertos|pluralize }} esperando resposta{% endif %}"{% if u == 'perfil' or u == 'convites' or u == 'apagar_conta' %} aria-current="page"{% endif %}>{% if user.perfil.foto %}<img src="{% url 'foto' user.pk %}?v={{ user.perfil.foto|slice:':8' }}" alt="" width="40" height="40">{% else %}<span aria-hidden="true">{{ user.perfil.nome|first|upper }}</span>{% endif %}{% if pedidos_abertos %}<b class="conta" aria-hidden="true">{{ pedidos_abertos }}</b>{% endif %}<em aria-hidden="true">{{ user.perfil.nome }}</em></a>
-  {% elif u != 'account_login' %}
-  <a class="botao entrar" href="{% url 'account_login' %}">Entrar</a>
+  {% if u != 'nova_partida' %}<a class="botao nova" href="{% url 'nova_partida' %}">{% include "jogo/icone.html" with i="plus" %}Nova partida</a>{% endif %}
+  <a class="retrato" href="{% url 'perfil' %}" aria-label="Perfil de {{ user.perfil.nome }}{% if pedidos_abertos %}, {{ pedidos_abertos }} pedido{{ pedidos_abertos|pluralize }} esperando resposta{% endif %}"{% if u == 'perfil' or u == 'convites' or u == 'apagar_conta' %} aria-current="page"{% endif %}>{% if user.perfil.foto %}<img src="{% url 'foto' user.pk %}?v={{ user.perfil.foto|slice:':8' }}" alt="" width="40" height="40">{% else %}<span aria-hidden="true">{{ user.perfil.nome|first|upper }}</span>{% endif %}{% if pedidos_abertos %}<b class="conta" aria-hidden="true">{{ pedidos_abertos }}</b>{% endif %}</a>
+  <details class="da-conta"><summary aria-label="Mais da conta">{% include "jogo/icone.html" with i="chevron-down" %}</summary><nav aria-label="Conta"><a href="{% url 'perfil' %}">Meu perfil</a>{% if user.is_staff %}<a href="{% url 'convites' %}">Convidar pessoas</a>{% endif %}<a href="{% url 'account_logout' %}">Sair</a></nav></details>
+  {% else %}<span class="lema">Análise de desempenho</span>{% if u != 'account_login' %}
+  <a class="botao entrar" href="{% url 'account_login' %}">Entrar</a>{% endif %}
   {% endif %}
 </div></header>
 {% if user.is_authenticated %}{% block barra_do_lugar %}<div class="barra-do-lugar" role="region" aria-label="Onde você está"><div>
   <strong>{% if u == 'mapa' or u == 'saque' or u == 'momentos' %}Mapa{% elif u == 'treino' %}Treino{% elif u == 'evolucao' %}Evolução{% elif u == 'adversarios' or u == 'adversario' %}Adversários{% elif u == 'perfil' or u == 'convites' or u == 'apagar_conta' %}Perfil{% elif u == 'partidas' or u == 'partida' or u == 'relatorio' or u == 'nova_partida' or u == 'editar_partida' or u == 'video' or u == 'conferir_pontos' or u == 'apagar_partida' or u == 'apagar_video' %}Partidas{% elif u|slice:':8' == 'account_' %}Conta{% else %}AI Table Tennis{% endif %}</strong>
-  {% if u != 'nova_partida' %}<a class="botao" href="{% url 'nova_partida' %}">Nova partida</a>{% endif %}
+  {% if u != 'nova_partida' %}<a class="botao" href="{% url 'nova_partida' %}">{% include "jogo/icone.html" with i="plus" %}Nova partida</a>{% endif %}
 </div></div>{% endblock %}{% endif %}
 {% endwith %}
 <main id="conteudo" tabindex="-1">

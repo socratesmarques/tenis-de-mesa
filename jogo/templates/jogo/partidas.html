@@ -4,27 +4,36 @@
 {% if pendentes %}<ul class="avisos">{% for v in pendentes %}
   <li><a href="{% if v.situacao == 'enviando' %}{% url 'partida' v.partida_id %}{% else %}{% url 'video' v.pk %}{% endif %}"><i class="bola" aria-hidden="true"></i><span><b>{{ v.get_situacao_display }}</b> {{ v.partida.adversario }}, {{ v.nome }}</span></a>
     {% if v.situacao in v.ESPERAM_A_PESSOA %}<button type="button" data-fechar="{% url 'acao_video' v.pk %}" aria-label="Fechar o aviso de {{ v.nome }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>{% endif %}</li>{% endfor %}</ul>{% endif %}
-{% if partidas %}
-<section class="frente noite">
-  <div class="fala"><h1>{{ frente.titulo }}</h1><p class="chamada">{{ frente.texto }}</p>
-  {% if calor.lugares %}<a class="botao" href="{% url 'mapa' %}{% if frente.zona %}?zona={{ frente.zona }}{% endif %}">{% if frente.zona %}Rever esses pontos{% else %}Abrir o mapa{% endif %}</a>
-  {% elif com_video %}<a class="botao" href="{% url 'mapa' %}">Abrir o mapa</a>{% else %}<a class="botao" href="{% url 'partida' partidas.0.pk %}">Enviar o vídeo da última</a>{% endif %}</div>
-  <a class="palco" href="{% url 'mapa' %}" tabindex="-1" aria-hidden="true">{% include "jogo/mesao.html" with calor="calor" %}</a>
+{% if tem_partidas %}
+<div class="cabeca dos-titulos"><div>{% include "jogo/olho.html" with i="layout-dashboard" t="Visão geral" %}<h1>Minhas partidas</h1></div>
+  <form method="get" class="escolher-periodo{% if dias %} ligado{% endif %}" id="periodo">{% include "jogo/icone.html" with i="calendar-days" %}<select name="dias" aria-label="Período"><option value="">Todo o período</option>{% for valor, nome in periodos %}<option value="{{ valor }}"{% if dias|stringformat:"s" == valor %} selected{% endif %}>{{ nome }}</option>{% endfor %}</select><noscript><button>Filtrar</button></noscript></form></div>
+{% include "jogo/numeros.html" %}
+<div class="resumo-do-jogo">
+<section class="destaque noite">
+  <div class="fala">{% include "jogo/olho.html" with i="crosshair" t="Destaque do mapa" %}<h2>{{ frente.titulo }}</h2><p class="chamada">{{ frente.texto }}</p>
+  {% if calor.lugares %}<a class="botao" href="{% url 'mapa' %}{% if frente.zona %}?zona={{ frente.zona }}{% if dias %}&amp;dias={{ dias }}{% endif %}{% elif dias %}?dias={{ dias }}{% endif %}">{% if frente.zona %}Rever {{ quantos|pluralize:"o,os" }} {{ quantos }} ponto{{ quantos|pluralize }}{% else %}Abrir o mapa{% endif %} {% include "jogo/icone.html" with i="arrow-right" %}</a>
+  {% elif com_video %}<a class="botao" href="{% url 'mapa' %}">Abrir o mapa {% include "jogo/icone.html" with i="arrow-right" %}</a>{% elif partidas %}<a class="botao" href="{% url 'partida' partidas.0.pk %}">Enviar o vídeo da última {% include "jogo/icone.html" with i="arrow-right" %}</a>{% endif %}</div>
+  <a class="palco" href="{% url 'mapa' %}{% if dias %}?dias={{ dias }}{% endif %}" tabindex="-1" aria-hidden="true">{% include "jogo/mesao.html" with calor="calor" %}</a>
 </section>
 {{ calor|json_script:"calor" }}
-{% if treino %}<a class="faixa-do-treino" href="{% url 'treino' %}"><span><b>{% if treino.acabou %}A semana de treino acabou{% else %}Treino da semana{% endif %}</b>{{ treino.nome }}</span><span class="dias-de-treino" role="img" aria-label="{{ treino.feitos }} de {{ treino.sessoes }} dias treinados">{% for feita in treino.bolas %}<i{% if feita %} class="feita"{% endif %}></i>{% endfor %}</span></a>
-{% elif frente.zona %}<a class="faixa-do-treino" href="{% url 'treino' %}"><span><b>Treinar esse ponto fraco</b>Um exercício para esta semana, e a conta de quanto mudou depois</span></a>{% endif %}
-<section class="historico largo">
-  <div class="cabeca"><div><h2>Minhas partidas</h2><p>{{ contas.partidas }} partida{{ contas.partidas|pluralize }}, {{ contas.vitorias }} vitória{{ contas.vitorias|pluralize }} e {{ contas.derrotas }} derrota{{ contas.derrotas|pluralize }}.</p></div></div>
-  {% if partidas|length > 3 %}<div class="peneira-rapida" id="peneira" hidden>
-    <div class="abas" role="group" aria-label="Quais partidas"><button type="button" aria-pressed="true" data-so="">Todas</button><button type="button" aria-pressed="false" data-so="vitoria">Vitórias</button><button type="button" aria-pressed="false" data-so="derrota">Derrotas</button><button type="button" aria-pressed="false" data-so="video">Com vídeo</button></div>
-    <input type="search" id="procurar" placeholder="Procurar adversário" aria-label="Procurar adversário ou local"></div>{% endif %}
-  <div class="jogos" id="jogos">{% for p in partidas %}{% include "jogo/linha_de_partida.html" %}{% endfor %}</div>
+<section class="semana">{% if treino %}{% include "jogo/olho.html" with i="target" t="Treino da semana" %}
+  <div><span class="anel" role="img" style="--p:{{ treino.pct }}" aria-label="{{ treino.feitos }} de {{ treino.sessoes }} dias treinados"><span aria-hidden="true"><b>{{ treino.feitos }}</b> <small>/ {{ treino.sessoes }}</small></span></span>
+    <div><h3>{{ treino.nome }}</h3><p>{% if treino.acabou %}A semana de treino acabou.{% elif treino.faltam %}Falta{{ treino.faltam|pluralize:",m" }} {{ treino.faltam }} dia{{ treino.faltam|pluralize }} de treino para concluir a meta.{% else %}Meta da semana concluída.{% endif %}</p></div></div>
+  <a href="{% url 'treino' %}">Abrir treino {% include "jogo/icone.html" with i="arrow-up-right" %}</a>
+  {% else %}{% include "jogo/olho.html" with i="target" t="Meta da semana" %}
+  <div><span class="anel" aria-hidden="true"><span><b>0</b></span></span><div><h3>{% if frente.zona %}Treinar esse ponto fraco{% else %}Nenhum treino marcado{% endif %}</h3><p>Um exercício para esta semana, e a conta de quanto mudou depois.</p></div></div>
+  <a href="{% url 'treino' %}">Escolher um treino {% include "jogo/icone.html" with i="arrow-up-right" %}</a>{% endif %}</section>
+</div>
+<section class="historico">
+  <div class="cabeca"><div><h2>Histórico</h2><span>{{ contas.partidas }} partida{{ contas.partidas|pluralize }}</span></div>
+  {% if partidas|length > 3 %}<label class="busca" id="busca" hidden>{% include "jogo/icone.html" with i="search" %}<input type="search" id="procurar" placeholder="Buscar adversário" aria-label="Buscar adversário ou local"></label>{% endif %}</div>
+  {% if partidas|length > 3 %}<div class="abas-de-linha" id="peneira" role="group" aria-label="Quais partidas" hidden><button type="button" aria-pressed="true" data-so="">Todas</button><button type="button" aria-pressed="false" data-so="vitoria">Vitórias</button><button type="button" aria-pressed="false" data-so="derrota">Derrotas</button><button type="button" aria-pressed="false" data-so="video">Com vídeo</button></div>{% endif %}
+  <div class="jogos" id="jogos">{% for p in partidas %}{% include "jogo/linha_de_partida.html" %}{% empty %}<p class="recado">Nenhuma partida neste período. <a href="{% url 'partidas' %}">Ver todas</a></p>{% endfor %}</div>
   <p id="nada" role="status" hidden>Nenhuma partida assim. <button type="button" class="fraco" id="limpar">Mostrar todas</button></p>
 </section>
 {% else %}
 <section class="frente noite">
-  <div class="fala"><h1>A mesa está pronta. Falta a sua primeira partida</h1>
+  <div class="fala">{% include "jogo/olho.html" with i="circle-play" t="Partidas" %}<h1>A mesa está pronta. Falta a sua primeira partida</h1>
   <p class="chamada">Diga contra quem você jogou e como foi o placar. O vídeo pode vir depois: é ele que mostra aqui onde você perde pontos.</p>
   <a class="botao" href="{% url 'nova_partida' %}">Registrar uma partida</a></div>
   <div class="palco" aria-hidden="true">{% include "jogo/mesao.html" with calor="calor" %}</div>

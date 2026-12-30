@@ -1,8 +1,12 @@
-{# o placar em cima da mesa: eu acima da rede, o adversário abaixo #}
+{# o placar da partida: eu à esquerda, o adversário à direita e os sets embaixo #}
 {% with sets=p.sets.all %}
-<table class="placar {{ p.resultado }}">
-  <caption class="so-leitor">Placar contra {{ p.adversario }}{% if p.resultado == 'vitoria' %}, vitória{% elif p.resultado == 'derrota' %}, derrota{% endif %}</caption>
-  <tr class="um"><th scope="row"><span>Você</span></th>{% for s in sets %}<td{% if s.meus > s.dele %} class="ganhou"{% endif %}>{{ s.meus }}</td>{% endfor %}<td class="total">{{ p.placar.0 }}</td></tr>
-  <tr class="dois"><th scope="row"><span>{{ p.adversario }}</span></th>{% for s in sets %}<td{% if s.dele > s.meus %} class="ganhou"{% endif %}>{{ s.dele }}</td>{% endfor %}<td class="total">{{ p.placar.1 }}</td></tr>
-</table>
+<section class="placar noite" aria-label="Placar contra {{ p.adversario }}{% if p.resultado == 'vitoria' %}, vitória{% elif p.resultado == 'derrota' %}, derrota{% endif %}">
+  <div class="lados">
+    <div class="lado"><span class="rosto" aria-hidden="true">{{ user.perfil.nome|first|upper }}</span><b>Você</b></div>
+    <div><p class="olho">{% if p.resultado == 'vitoria' %}Vitória{% elif p.resultado == 'derrota' %}Derrota{% else %}Em aberto{% endif %} · sets</p>
+      <p class="total" role="img" aria-label="{{ p.placar.0 }} a {{ p.placar.1 }} em sets">{{ p.placar.0 }}<i>×</i>{{ p.placar.1 }}</p></div>
+    <div class="lado dele"><span class="rosto" aria-hidden="true">{{ p.adversario.nome_atual|first|upper }}</span><b>{{ p.adversario }}</b></div>
+  </div>
+  <ol class="por-set">{% for s in sets %}<li><span>Set {{ s.numero }}</span>{{ s.meus }} – {{ s.dele }}</li>{% endfor %}</ol>
+</section>
 {% endwith %}

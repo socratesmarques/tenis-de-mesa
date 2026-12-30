@@ -168,7 +168,7 @@ function pintarJogadores() {
   const minha = escolhida(), de = pontaDe();
   caixas.forEach((b, i) => {
     const eu = minha === de[i];
-    b.className = "jogador" + (minha === null ? "" : eu ? " eu" : " outro");
+    b.className = "jogador" + (b.offsetLeft > b.parentNode.clientWidth / 2 ? " da-direita" : "") + (minha === null ? "" : eu ? " eu" : " outro");
     b.firstChild.textContent = minha === null ? "Sou eu" : eu ? "Você" : adversario;
     b.setAttribute("aria-pressed", String(minha !== null && eu));
   });

@@ -1,5 +1,5 @@
 """O desenho dos vídeos: a mesa em três dimensões, a velocidade da bola, o placar, a abertura, a passagem de um ponto para o outro
-e o resumo. As cores e as formas são as mesmas do site (estilo.css e mesao.js). As imagens são numpy, em RGB."""
+e o resumo. As formas são as mesmas do site (mesao.js); as cores são só dos vídeos. As imagens são numpy, em RGB."""
 import math
 import os
 from functools import lru_cache

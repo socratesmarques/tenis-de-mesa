@@ -1,6 +1,7 @@
 {% extends "jogo/base.html" %}{% load static %}
 {% block titulo %}Você e {{ adversario }}{% endblock %}
 {% block conteudo %}
+{% include "jogo/olho.html" with i="users" t="Adversários" %}
 <div class="cabeca"><div class="pessoa">{% include "jogo/rosto.html" with a=adversario tamanho="grande" %}
   <div><h1>{{ adversario }}</h1><p>{% if adversario.mao_atual %}{{ adversario.mao_atual }}{% if adversario.estilo_atual %}, {{ adversario.estilo_atual|lower }}{% endif %}{% else %}Você ainda não disse a mão nem o estilo{% endif %}</p></div></div>
   <a class="botao fraco" href="{% url 'nova_partida' %}?contra={{ adversario.nome_atual|urlencode }}">Nova partida</a></div>
@@ -8,14 +9,14 @@
 <div data-abas{% if form.errors %} data-abrir="dados"{% endif %}>
 <section id="resumo" data-aba="Resumo">
   <h2 class="so-leitor">Confronto direto</h2>
-  <div class="confronto"><div class="um"><b>{{ contas.vitorias }}</b><span>Você</span></div><div class="dois"><b>{{ contas.derrotas }}</b><span>{{ adversario }}</span></div></div>
+  <div class="confronto noite"><div class="um"><b>{{ contas.vitorias }}</b><span>Você</span></div><div class="dois"><b>{{ contas.derrotas }}</b><span>{{ adversario }}</span></div></div>
   <div class="folha somando"><h2>Somando tudo</h2>{% include "jogo/contas.html" with outro=adversario.nome_atual %}</div>
 </section>
 <section id="plano" data-aba="Como jogar"><h2 class="secao">Como jogar contra {{ adversario }}</h2>
 {% if plano %}{% include "jogo/plano.html" %}{% if plano.por_conferir %}<p class="nota">{{ plano.por_conferir }} de {{ plano.todos }} pontos ainda são palpite. Quanto mais você confere, mais certo isto fica.</p>{% endif %}
 {% else %}<div class="folha"><h2>Ainda não há pontos em vídeo contra {{ adversario }}</h2><p>Envie o vídeo de uma partida e aqui aparece onde jogar a bola, qual saque usar e o que proteger.</p></div>{% endif %}</section>
 <section id="partidas" data-aba="Partidas"><h2 class="secao">Partidas</h2>
-  <div class="jogos">{% for p in partidas %}{% include "jogo/linha_de_partida.html" with so_data=1 %}{% empty %}<p>Nenhuma partida registrada.</p>{% endfor %}</div></section>
+  <div class="jogos cartoes">{% for p in partidas %}{% include "jogo/linha_de_partida.html" with so_data=1 %}{% empty %}<p>Nenhuma partida registrada.</p>{% endfor %}</div></section>
 <section id="onde" data-aba="Mapa">
 {% if perdi.total %}<div class="frente noite">
   <div class="fala"><h2>{{ perdi.manchete.titulo }}</h2><p class="chamada">{{ perdi.manchete.texto }}</p>

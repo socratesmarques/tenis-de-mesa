@@ -74,6 +74,9 @@ function situacoes(d, perdi) {
     const li = document.createElement("li"), b = document.createElement("button"), t = (tag, texto) => { const e = document.createElement(tag); e.textContent = texto; return e; };
     b.type = "button";
     b.append(t("b", s.titulo), t("span", `${plural(s.n, "ponto", "pontos")}, ${s.pct}% dos que você ${perdi ? "perdeu" : "ganhou"}`), t("small", s.detalhe + (s.bolas > s.acabaram ? `${s.detalhe ? ". " : ""}Das ${s.bolas} bolas vistas ali, ${s.acabaram} ${s.acabaram === 1 ? "acabou" : "acabaram"} em ponto ${perdi ? "perdido" : "ganho"}` : "")));
+    const barra = Object.assign(document.createElement("meter"), {min: 0, max: 100, value: s.pct});      // a mesma porcentagem da frase
+    barra.ariaHidden = "true";
+    b.append(barra);
     b.onclick = () => abrir(s.zona);
     b.dataset.zona = s.zona;
     li.append(b);

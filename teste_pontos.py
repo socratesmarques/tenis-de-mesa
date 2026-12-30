@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from partida_falsa import conferir, partida
-from pontos import FREOU, achar_pontos, desatualizados, freada, sem_bola_devolvida, ligar, notas_dos_quadros
+from pontos import FREOU, achar_pontos, desatualizados, devolvidas, freada, iguais, julgar, ligar, notas_dos_quadros
 from trajeto import Camera, escolher
 
 AQUI = Path(__file__).resolve().parent
@@ -92,7 +92,7 @@ class Reais(unittest.TestCase):
         def trecho(ini, saca, lenta=True, quiques=2, golpes=1):
             q = ini + (24 if lenta else 14)
             return {"ini": ini, "fim": ini + 40, "saca": saca, "batidas": [[ini, saca]] * golpes, "quiques": [{"quadro": ini + 5}, {"quadro": q}, {"quadro": q + 10}][:quiques]}
-        fica = lambda *l, **k: [p["ini"] for p in sem_bola_devolvida(list(l), lambda f: f / 30, **k)]
+        fica = lambda *l, **k: [p["ini"] for p in l if not any(p is d for d in devolvidas(list(l), lambda f: f / 30, **k))]
         ponto = trecho(200, 1, golpes=5)
         self.assertEqual(fica(trecho(100, 0), ponto), [200])
         self.assertEqual(fica(trecho(100, 0, lenta=False), ponto), [100, 200])          # saque de verdade que ninguém devolveu

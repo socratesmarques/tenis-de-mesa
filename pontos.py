@@ -7,10 +7,11 @@ from bisect import bisect_left
 from concurrent.futures import ProcessPoolExecutor
 import cv2
 import numpy as np
+import regras
 import trocas
 from trajeto import COMP, LARG, Camera, escolher
 
-VERSAO = 4                                # muda quando a separação dos pontos melhora: quem foi analisado antes é separado de novo ao refazer o vídeo
+VERSAO = 5                                # muda quando a separação dos pontos melhora: quem foi analisado antes é separado de novo ao refazer o vídeo
 G, RAIO, ARRASTO = 9.81, 0.02, 0.12       # gravidade, raio da bola (m) e freio do ar (1/m)
 
 # O que se espera de uma bola de tênis de mesa: (pesos das incógnitas, valor, folga). Segura o ajuste quando a câmera não
@@ -510,20 +511,73 @@ def achar_pontos(candidatas, camera, fps, cortes=(), tempos=()):
 DEVOLVIDA, DEVAGAR = 6.0, 0.57     # segundos: até o saque seguinte, e da batida ao segundo quique. Medidos num jogo com a placa do juiz à vista
 
 
-def pontos_do_jogo(candidatas, camera, fps, cortes=(), tempos=()):
-    """Os pontos de achar_pontos, sem as bolas que só foram devolvidas a quem ia sacar."""
+def pontos_do_jogo(candidatas, camera, fps, cortes=(), tempos=(), marcar=None):
+    """Os pontos de achar_pontos, sem o que não foi ponto."""
+    pos, pontos = achar_e_julgar(candidatas, camera, fps, cortes, tempos, marcar)
+    return pos, [p for p in pontos if not p["descarte"]]
+
+
+def achar_e_julgar(candidatas, camera, fps, cortes=(), tempos=(), marcar=None):
+    """Todos os trechos achados, cada um com "descarte": vazio se foi ponto; senão, por que não foi. `marcar`: põe em cada trecho se os dois já
+    trocaram de lado (trocas.py), que a ordem dos saques precisa saber."""
     pos, pontos = achar_pontos(candidatas, camera, fps, cortes, tempos)
-    return pos, sem_bola_devolvida(pontos, lambda f: np.interp(f, np.arange(len(tempos)), tempos) if len(tempos) else f / fps, cortes)
+    if marcar:
+        marcar(pontos)
+    return pos, julgar(pontos, fps, lambda f: np.interp(f, np.arange(len(tempos)), tempos) if len(tempos) else f / fps, cortes)
 
 
-def sem_bola_devolvida(pontos, segundo, cortes=()):
-    """Entre um ponto e outro, quem ficou com a bola a manda por cima da mesa para quem vai sacar, e isso parece um saque: poucos toques, bola
-    lenta, e logo depois saca quem estava do lado para onde ela foi. Tira esses. Se a câmera cortou no meio, não se sabe quanto tempo passou: fica."""
+def julgar(pontos, fps, segundo, cortes=()):
+    """Entre um ponto e outro a bola também anda: alguém a quica antes de sacar, ou a manda de volta a quem vai sacar. E um vídeo editado pode
+    passar o mesmo rali duas vezes. Quem desempata é a ordem dos saques na partida inteira (regras.py); se nela não dá para confiar, fica a regra
+    antiga, da bola lenta. Um rali de verdade, com três toques ou mais, nunca sai por causa da ordem: a pessoa é que decide."""
+    for p, seguinte in zip(pontos, pontos[1:] + [None]):
+        p["descarte"] = "quicada" if so_quicando(p) else "repetido" if seguinte and iguais(p, seguinte, fps) >= REPETIDOS else ""
+        p.pop("devolvida", None)
+    restam = [p for p in pontos if not p["descarte"]]
+    for p in devolvidas(restam, segundo, cortes):
+        p["devolvida"] = True
+    ordem = regras.ler(restam)
+    parte, quantos = regras.confianca(restam, ordem)
+    confio = parte >= regras.CONFIAVEL and quantos >= regras.MINIMO
+    for p, o in zip(restam, ordem):
+        tirar = not o["ponto"] and o["folga"] >= FOLGA if confio else p.get("devolvida")
+        if tirar and regras.poucos_toques(p):              # no empate o trecho fica: perder um ponto é pior do que sobrar um, e a revisão mostra a dúvida
+            p["descarte"] = "devolvida"
+    return pontos
+
+
+FOLGA = 1.0                                                # quanto a mais precisa custar a explicação contrária para um trecho sair
+REPETIDOS = 4                                              # tantos quiques seguidos no mesmo lugar e no mesmo compasso não acontecem duas vezes
+
+
+def so_quicando(p):
+    """Todos os quiques vistos são do mesmo lado: é alguém batendo a bola na mesa antes de sacar."""
+    vistos = [q["lado"] for q in p["quiques"] if q["visto"]]
+    return len(vistos) >= 2 and len(set(vistos)) == 1
+
+
+def iguais(a, b, fps):
+    """Quantos quiques seguidos os dois trechos têm em comum: mesmo lado, a menos de 15 cm e com o mesmo tempo entre eles."""
+    qa, qb = ([q for q in p["quiques"] if q["x"] is not None] for p in (a, b))
+    melhor = 0
+    for i in range(len(qa)):
+        for j in range(len(qb)):
+            k = 0
+            while (i + k < len(qa) and j + k < len(qb) and qa[i + k]["lado"] == qb[j + k]["lado"] and np.hypot(qa[i + k]["x"] - qb[j + k]["x"], qa[i + k]["y"] - qb[j + k]["y"]) < 0.15
+                   and abs(qa[i + k]["quadro"] - qa[i]["quadro"] - qb[j + k]["quadro"] + qb[j]["quadro"]) <= 0.07 * fps * max(1, k)):
+                k += 1
+            melhor = max(melhor, k)
+    return melhor
+
+
+def devolvidas(pontos, segundo, cortes=()):
+    """Os trechos com jeito de bola mandada por cima da mesa para quem vai sacar: poucos toques, bola lenta, e logo depois saca quem estava do
+    lado para onde ela foi. Se a câmera cortou no meio, não se sabe quanto tempo passou: não conta."""
     def devolvida(p, seguinte):
         return (p["saca"] is not None and seguinte["saca"] is not None and p["saca"] != seguinte["saca"] and len(p["batidas"]) <= 2 and 2 <= len(p["quiques"]) <= 3
                 and segundo(p["quiques"][1]["quadro"]) - segundo(p["batidas"][0][0]) >= DEVAGAR
                 and segundo(seguinte["ini"]) - segundo(p["fim"]) <= DEVOLVIDA and not any(p["ini"] < c <= seguinte["fim"] for c in cortes))
-    return [p for p, seguinte in zip(pontos, pontos[1:]) if not devolvida(p, seguinte)] + pontos[-1:]
+    return [p for p, seguinte in zip(pontos, pontos[1:]) if devolvida(p, seguinte)]
 
 
 def desatualizados(caminho):
@@ -546,12 +600,13 @@ def main():
     cap = cv2.VideoCapture("clip.mp4")
     fps, largura, altura = cap.get(cv2.CAP_PROP_FPS) or 30, int(cap.get(3)), int(cap.get(4))
     camera = Camera(mesa["pontos"], largura, altura)
-    pos, pontos = pontos_do_jogo({int(k): v for k, v in bola["candidatas"].items()}, camera, fps, cortes, tempos)
-    trocas.marcar(pontos)
+    pos, pontos = achar_e_julgar({int(k): v for k, v in bola["candidatas"].items()}, camera, fps, cortes, tempos, trocas.marcar)
+    descartados = [p for p in pontos if p["descarte"]]
+    pontos = [p for p in pontos if not p["descarte"]]
     with open("pontos.json.part", "w") as f:
-        json.dump({"versao": VERSAO, "fps": fps, "posicoes": pos, "pontos": pontos}, f)
+        json.dump({"versao": VERSAO, "fps": fps, "posicoes": pos, "pontos": pontos, "descartados": descartados}, f)
     os.replace("pontos.json.part", "pontos.json")
-    print(f"{len(pontos)} ponto(s) encontrado(s).")
+    print(f"{len(pontos)} ponto(s) encontrado(s); {len(descartados)} trecho(s) sem jeito de ponto.")
 
 
 if __name__ == "__main__":

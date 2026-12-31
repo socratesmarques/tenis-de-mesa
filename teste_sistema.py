@@ -119,7 +119,7 @@ def testar():
     ana.pedir(f"/videos/{v}/parte/?de={meio}", dados[meio:], "application/octet-stream", **{"X-Envio": de_novo["chave"]})
     esperar(ana, v, ("mesa",))
     conferir(ana.pedir(f"/videos/{v}/arquivo/mesa/")[1][:2] == b"\xff\xd8", "olhada rápida")
-    codigo, corpo, _ = ana.pedir(f"/videos/{v}/mesa/", {"cantos": "[[300,520],[340,440],[940,440],[980,520]]", "ponta": 1, "do_set": 1, "ate_set": 1, "formato": "horizontal"})
+    codigo, corpo, _ = ana.pedir(f"/videos/{v}/mesa/", {"cantos": "[[300,520],[340,440],[940,440],[980,520]]", "ponta": 1, "do_set": 1, "ate_set": 1})
     conferir(codigo == 200, "mesa conferida", corpo)
 
     esperar(ana, v, ("pede_bola",))
@@ -133,6 +133,11 @@ def testar():
     esperar(ana, v, ("pronto",))
     pagina = ana.pedir(f"/videos/{v}/")[1].decode()
     conferir("Bolas longas" in pagina and "Ana" in pagina, "resultado na tela", pagina)
+    pasta = os.path.join(DADOS, "videos", v)
+    conferir("Escolha o formato do vídeo" in pagina and not os.path.exists(os.path.join(pasta, "vertical.mp4")), "a análise acaba sem montar o vídeo e pergunta o formato", os.listdir(pasta))
+    ana.pedir(f"/videos/{v}/acao/", {"qual": "formato", "formato": "horizontal"})
+    esperar(ana, v, ("pronto",))
+    conferir("Baixar o vídeo" in ana.pedir(f"/videos/{v}/")[1].decode(), "escolhido o formato, o vídeo aparece")
     final = os.path.join(DADOS, "final.mp4")
     with open(final, "wb") as f:
         f.write(ana.pedir(f"/videos/{v}/arquivo/pronto/")[1])
@@ -141,7 +146,6 @@ def testar():
     imagem = ana.pedir(f"/videos/{v}/arquivo/resumo/")[1]
     conferir(imagem[:4] == b"\x89PNG" and struct.unpack(">II", imagem[16:24]) == (1920, 1080), "imagem do resumo para mandar")
     conferir(beto.pedir(f"/videos/{v}/arquivo/resumo/")[0] == 404, "outra pessoa não vê a imagem")
-    pasta = os.path.join(DADOS, "videos", v)
     conferir(os.path.isfile(os.path.join(pasta, "original.mp4")) and not os.path.exists(os.path.join(pasta, "fundo.raw")), "guardou o original e limpou as sobras", os.listdir(pasta))
     ana.pedir(f"/videos/{v}/acao/", {"qual": "formato", "formato": "quadrado"})
     esperar(ana, v, ("pronto",))

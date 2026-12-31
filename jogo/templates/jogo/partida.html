@@ -19,7 +19,7 @@
 {% for v in partida.videos.all %}
 <div class="fita {{ v.situacao }}">
   {% if v.situacao != 'enviando' %}<a href="{% url 'video' v.pk %}"><span class="capinha{% if not v.tem_imagem %} vazia{% endif %}">{% if v.tem_imagem %}<img src="{% url 'arquivo_video' v.pk 'jogo' %}" alt="" loading="lazy">{% endif %}{% if v.situacao == 'pronto' %}<i aria-hidden="true"></i>{% endif %}</span>
-    <span><b>{{ v.get_situacao_display }}</b>{% if v.cantos %}{% if v.do_set == v.ate_set %}Set {{ v.do_set }}{% else %}Sets {{ v.do_set }} a {{ v.ate_set }}{% endif %}, {% endif %}{{ v.nome }}</span></a>
+    <span><b>{% if v.falta_formato and not v.sumiu %}Analisado. Falta escolher o formato do vídeo{% else %}{{ v.get_situacao_display }}{% endif %}</b>{% if v.cantos %}{% if v.do_set == v.ate_set %}Set {{ v.do_set }}{% else %}Sets {{ v.do_set }} a {{ v.ate_set }}{% endif %}, {% endif %}{{ v.nome }}</span></a>
   {% else %}<div class="parado"><span class="capinha vazia" aria-hidden="true"></span><span><b>Envio parado em {% widthratio v.recebido v.tamanho 100 %}%</b>{{ v.nome }}. Escolha o mesmo arquivo de novo para continuar.</span></div>{% endif %}
   <a class="tirar" href="{% url 'apagar_video' v.pk %}">Apagar</a>
 </div>

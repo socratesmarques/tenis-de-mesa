@@ -27,7 +27,7 @@ def semear():
         jogo = Partida.objects.create(dono=ana, adversario=Adversario.objects.create(dono=ana, nome=nome, mao="D"), data=timezone.localdate() - timedelta(days=9 * n))
         for k, (meus, dele) in enumerate(((11, 8), (9, 11), (11, 7), (11, 9)), 1):
             SetJogado.objects.create(partida=jogo, numero=k, meus=meus, dele=dele)
-        filme = Video.objects.create(partida=jogo, nome="jogo.mp4", extensao=".mp4", tamanho=9, recebido=9, situacao="pronto", meu_lado=1, cantos=[[300, 520], [340, 440], [940, 440], [980, 520]], resumo={"fps": 30})
+        filme = Video.objects.create(partida=jogo, nome="jogo.mp4", extensao=".mp4", tamanho=9, recebido=9, situacao="pronto", formato="vertical", meu_lado=1, cantos=[[300, 520], [340, 440], [940, 440], [980, 520]], resumo={"fps": 30})
         filme.pasta.mkdir(parents=True)
         for final in ("vertical.mp4", "fonte.mp4", "clip.mp4"):
             shutil.copy(clipe, filme.pasta / final)
@@ -56,7 +56,7 @@ def semear_inteira(ana, clipe, capa):
     sets = ("ppppp" + "g" * 11, "gggg" + "p" * 11, "pg" * 9 + "gg", "g" * 11)
     for k, s in enumerate(sets, 1):
         SetJogado.objects.create(partida=jogo, numero=k, meus=s.count("g"), dele=s.count("p"))
-    filme = Video.objects.create(partida=jogo, nome="inteira.mp4", extensao=".mp4", tamanho=9, recebido=9, situacao="pronto", meu_lado=1, do_set=1, ate_set=len(sets), resumo={"fps": 30})
+    filme = Video.objects.create(partida=jogo, nome="inteira.mp4", extensao=".mp4", tamanho=9, recebido=9, situacao="pronto", formato="vertical", meu_lado=1, do_set=1, ate_set=len(sets), resumo={"fps": 30})
     filme.pasta.mkdir(parents=True)
     for n, (k, letra) in enumerate((k, letra) for k, s in enumerate(sets) for letra in s):
         eu, ganhei, meu_saque = k % 2, letra == "g", n // 2 % 2 == 0                      # troca-se de lado a cada set

@@ -430,6 +430,7 @@ def main():
     ap.add_argument("--vencedores", default="", help="quem fez cada ponto, ex.: 1,2,0 (0 = não sei)")
     ap.add_argument("--fora", default="", help="pontos que não entram no vídeo, ex.: 2,5")
     ap.add_argument("--trechos", default="", help='pontos marcados à mão, em segundos: "3.5-9,20-31"')
+    ap.add_argument("--sem-video", action="store_true", help="só os números, a imagem do resumo e as miniaturas: o vídeo fica para depois")
     ap.add_argument("--pedaco", default="", help="uso interno: monta só uma parte do vídeo, ex.: 2/6")
     a = ap.parse_args()
     formato = a.formato
@@ -873,7 +874,8 @@ def main():
             if (i - de) % 10 == 9:
                 print("feitos 10", flush=True)
         return saida.release()
-    montar(sys.argv[1:], len(dividir(pesos, max(1, min(os.cpu_count() or 1, 8)))), len(roteiro), fps, lambda: map(quadro_pronto, roteiro), (W, H))
+    if not a.sem_video:
+        montar(sys.argv[1:], len(dividir(pesos, max(1, min(os.cpu_count() or 1, 8)))), len(roteiro), fps, lambda: map(quadro_pronto, roteiro), (W, H))
 
     f = (ralis[faixas[0][2]]["ini"] + ralis[faixas[0][2]]["fim"]) // 2
     cv2.imwrite("previa.png", cv2.cvtColor(desenhar(f, leitor.ler(f), faixas[0][2]), cv2.COLOR_RGB2BGR))
@@ -893,7 +895,7 @@ def main():
                    "estatisticas": [{"nome": nomes[l], **numeros[l]} for l in ORDEM], "placar": bool(tem_placar),
                    "inteiro": escritos == total, "abertura": round(de_abertura / fps, 3), "som": anotar_o_som(),
                    "replays": [{"ponto": n + 1, "inicio": round(comeco / fps, 2)} for (tipo, n, _), comeco in zip(blocos, comecos) if tipo == "replay"]}, fh, ensure_ascii=False)
-    print(f"vertical.mp4 pronto ({len(dentro)} ponto(s), {escritos} quadros + resumo).")
+    print(f"{'Números prontos' if a.sem_video else 'vertical.mp4 pronto'} ({len(dentro)} ponto(s), {escritos} quadros + resumo).")
 
 
 if __name__ == "__main__":

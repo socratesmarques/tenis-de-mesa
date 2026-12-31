@@ -135,7 +135,7 @@ if (caixa) {
     return `Faltam cerca de ${s < 90 ? Math.ceil(s) + " s" : s < 5400 ? Math.ceil(s / 60) + " min" : (s / 3600).toFixed(1).replace(".", ",") + " h"} nesta etapa.`;
   }
   // em que passo está: o que já foi, o de agora e o que falta
-  const PASSOS = ["Preparando o vídeo", "Analisando o jogo", "Seguindo a bola neste aparelho", "Separando os pontos", "Montando o vídeo", "Recortando os pontos"];
+  const PASSOS = ["Preparando o vídeo", "Analisando o jogo", "Seguindo a bola neste aparelho", "Separando os pontos", "Montando o vídeo", "Recortando os pontos"].filter(p => p !== "Montando o vídeo" || caixa.dataset.monta);
   function marcarPassos(etapa) {
     const agora = PASSOS.indexOf(etapa);
     $("passos").hidden = agora < 0 && $("passos").hidden;

@@ -211,7 +211,7 @@ class Video(models.Model):
     ate_set = models.PositiveSmallIntegerField(default=1)
     comeca_meus = models.PositiveSmallIntegerField(default=0)
     comeca_dele = models.PositiveSmallIntegerField(default=0)
-    formato = models.CharField(max_length=12, choices=FORMATOS, default="vertical")
+    formato = models.CharField(max_length=12, choices=FORMATOS, blank=True)      # vazio: a análise vem primeiro, e o vídeo é montado quando a pessoa escolher
     resumo = models.JSONField(null=True, blank=True)        # os números que a análise devolveu
     medidas = models.JSONField(default=dict, blank=True)    # segundos por etapa e disco, para acompanhar o desempenho
     original_apagado = models.DateTimeField(null=True, blank=True)          # passou o prazo: ficaram os recortes e os números
@@ -234,6 +234,11 @@ class Video(models.Model):
 
     def tem(self, arquivo):
         return (self.pasta / arquivo).is_file()
+
+    @property
+    def falta_formato(self):
+        """Já foi analisado, e o vídeo do jogo espera a pessoa escolher o formato."""
+        return self.situacao == "pronto" and not self.formato
 
     @property
     def sumiu(self):

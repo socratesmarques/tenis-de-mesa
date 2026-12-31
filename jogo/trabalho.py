@@ -120,7 +120,7 @@ def comando(video):
     """Os argumentos do rastrear.py para este vídeo."""
     partida, varios = video.partida, video.ate_set > video.do_set
     cmd = [sys.executable, str(settings.AQUI / "rastrear.py"), str(video.original), f"--pasta={video.pasta}",
-           f"--formato={video.formato}", *escrito_no_video(video)]
+           f"--formato={video.formato}" if video.formato else "--sem-video", *escrito_no_video(video)]
     if video.cantos and (video.mesa_nova or not video.tem("mesa.json")):
         cmd += ["--mesa=" + " ".join(f"{x:.1f},{y:.1f}" for x, y in video.cantos), "--pontas", "--quadro-mesa=olhar_mesa.jpg"]
     placar = pontos_da_pessoa(video)

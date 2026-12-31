@@ -161,6 +161,7 @@ def main():
     ap.add_argument("--pontas", action="store_true", help="com --mesa: os 2 primeiros cantos são uma ponta da mesa (a rede é paralela a eles)")
     ap.add_argument("--quadro-mesa", help="imagem da pasta em que os cantos foram marcados, se não foi quadro.jpg")
     ap.add_argument("--formato", default="vertical", choices=["vertical", "horizontal", "transmissao", "quadrado"])
+    ap.add_argument("--sem-video", action="store_true", help="para depois de separar os pontos e fazer o resumo: o vídeo é montado quando houver um formato")
     ap.add_argument("--bola-fora", action="store_true",
                     help="não segue a bola aqui: prepara o vídeo para o navegador e sai com o código 4 se bola.json faltar")
     ap.add_argument("--refazer", action="store_true")
@@ -235,17 +236,18 @@ def main():
     if separar_de_novo(cam):
         etapa("Separando os pontos")
         rodar(pasta, "pontos.py")
-    etapa("Montando o vídeo")
+    etapa("Resumindo o jogo" if a.sem_video else "Montando o vídeo")
     quem = a.vencedores or (str(a.vencedor) if a.vencedor else "")
     extras = [f"--vencedores={quem}"] if quem else []
     if a.fora:
         extras.append(f"--fora={a.fora}")
     if a.trechos:
         extras.append(f"--trechos={a.trechos}")
-    rodar(pasta, "video.py", "clip.mp4", f"--formato={a.formato}", *extras)
-    juntar_som(pasta, video)
+    rodar(pasta, "video.py", "clip.mp4", f"--formato={a.formato}", *["--sem-video"] * a.sem_video, *extras)
+    if not a.sem_video:
+        juntar_som(pasta, video)
     previa_fonte(pasta)
-    print(f"\nPronto: {cam('vertical.mp4')}")
+    print(f"\nPronto: {cam('resumo.json' if a.sem_video else 'vertical.mp4')}")
 
 
 def separar_de_novo(cam):

@@ -7,6 +7,9 @@ from . import lados
 from .models import Ponto
 
 
+DA_ANALISE = ["saca", "perdeu", "como_visto", "certeza", "trocado", "golpes", "quiques"]
+
+
 def guardar(video):
     """Traz os pontos que a análise achou. Se ela rodou de novo, o ponto do mesmo momento mantém o que a pessoa disse."""
     try:
@@ -35,12 +38,14 @@ def guardar(video):
                 p.clipe.unlink(missing_ok=True)
             p.ini, p.fim = ini, fim
             p.descarte = a.get("descarte", "")
+            campos = [*DA_ANALISE, "ini", "fim", "descarte"]
             if not p.mexido:
                 p.vale = not p.descarte
+                campos.append("vale")
             p.saca, p.perdeu, p.como_visto, p.certeza, p.trocado = a["saca"], a["perdeu"], a["como"] or "", a["certeza"], a.get("trocado")
             p.golpes = [[s(f), lado] for f, lado in a["batidas"]]
             p.quiques = [{"t": s(q["quadro"]), "lado": q["lado"], "u": q["u"], "v": q["v"], "visto": q["visto"]} for q in a["quiques"]]
-            p.save()
+            p.save(update_fields=campos if p.pk else None)     # só o que é da análise: a pessoa pode estar respondendo neste instante
         for p in livres:                               # sumiu na análise nova: só fica se a pessoa mexeu nele
             if not p.mexido:
                 p.clipe.unlink(missing_ok=True)
@@ -60,7 +65,7 @@ def preencher(p, trechos, s):
     p.saca = comeca[0]["saca"] if comeca else None
     p.trocado = next((a["trocado"] for a in dentro if a.get("trocado") is not None), None)
     p.perdeu, p.como_visto, p.certeza = (acaba[-1]["perdeu"], acaba[-1]["como"] or "", acaba[-1]["certeza"]) if acaba else (None, "", 0)
-    p.save()
+    p.save(update_fields=DA_ANALISE)
 
 
 def acabou_o_set(numero, meus, dele, jogados):

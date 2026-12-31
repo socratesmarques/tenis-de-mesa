@@ -499,15 +499,18 @@ def de_uma_vez(video, saida, filtro, bola=False, se_mexer=False):
     miolo = lambda yuv: yuv[h // 7:h * 7 // 10, w // 4:w * 3 // 4]
     # amostra: a referência (a mesma escolha de escolher_referencia) e se há quadros repetidos
     amostras, novos, vistos = [], 0, 0
-    for k in (10, 4, 6, 7, 9, 11, 13, 14, 16):
+    with ThreadPoolExecutor(3) as varios:                  # cada uma abre o vídeo num lugar: esperar uma pela outra é perder tempo
+        olhadas = list(varios.map(lambda k: list(crus(ler("-ss", f"{dura * k / 20:.3f}"), 12)), (10, 4, 6, 7, 9, 11, 13, 14, 16)))
+    for olhada in olhadas:
         ant = None
-        for n, q in enumerate(crus(ler("-ss", f"{dura * k / 20:.3f}"), 12)):
+        for n, q in enumerate(olhada):
             if n == 0:
                 amostras.append(colorido(q))
             elif not repetida(miolo(q), ant):
                 novos += 1
             vistos += n > 0
             ant = miolo(q).copy()
+    del olhadas
     if len(amostras) < 3:
         raise SemPressa("vídeo curto")
     minis = np.array([pequeno(q) for q in amostras])

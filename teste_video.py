@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from fractions import Fraction
 from pathlib import Path
 
 import cv2
@@ -241,6 +242,56 @@ class DeUmaVez(NaPasta):
         with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(estabilizar.SemPressa):
             estabilizar.de_uma_vez("firme.mp4", "novo.mp4", rastrear.FILTRO, True, True)
         self.assertFalse([n for n in ("novo.mp4", "bola.h264", "bola.h264.part") if os.path.exists(n)])
+
+
+class LerAV1(NaPasta):
+    """O leitor rápido de AV1 só pode existir se entregar o que o ffmpeg entregaria, bit a bit."""
+    def setUp(self):
+        try:
+            import av  # noqa: F401
+        except ImportError:
+            self.skipTest("sem a biblioteca av")
+        super().setUp()
+
+    def gravar(self, nome, larg, alt, fps, cor=None, formato="yuv420p", quadros=20):
+        import av
+        sorte = np.random.default_rng(3)
+        fundo = cv2.resize(sorte.integers(0, 255, (alt // 40, larg // 40, 3), np.uint8), (larg, alt), interpolation=cv2.INTER_CUBIC)
+        with av.open(nome, "w") as saida:
+            v = saida.add_stream("libsvtav1", rate=fps, options={"preset": "10"})
+            v.codec_context.width, v.codec_context.height, v.codec_context.pix_fmt = larg, alt, formato
+            if cor:
+                v.codec_context.colorspace, v.codec_context.color_range = cor
+            for n in range(quadros):
+                q = av.VideoFrame.from_ndarray(np.roll(fundo, 6 * n, axis=1), "bgr24").reformat(format=formato)
+                for p in v.encode(q):
+                    saida.mux(p)
+            for p in v.encode():
+                saida.mux(p)
+        return nome
+
+    def dos_dois(self, nome):
+        cor = "out_color_matrix=bt601:out_range=tv"
+        rapido = estabilizar.ler_av1(nome, rastrear.FILTRO, f"flags={estabilizar.SUAVE}:{cor}")
+        cru = subprocess.run([rastrear.ffmpeg(), "-v", "error", "-i", nome, "-an", "-sws_flags", estabilizar.SUAVE, "-vf", f"{rastrear.FILTRO},scale={cor}", "-pix_fmt", "yuv420p", "-f", "rawvideo", "-"],
+                             capture_output=True, check=True).stdout
+        return rapido, cru
+
+    def test_igual_ao_ffmpeg_bit_a_bit(self):
+        for nome, larg, alt, fps, cor in (("do jogo.mp4", 1920, 1080, 60, (1, 1)), ("ção em pé.mp4", 720, 1280, 30, None), ("depressa.mp4", 1280, 720, 90, None), ("ntsc.mkv", 1280, 720, Fraction(30000, 1001), None)):
+            with self.subTest(nome):
+                rapido, cru = self.dos_dois(self.gravar(nome, larg, alt, fps, cor))
+                quadros = list(rapido)
+                self.assertGreater(len(quadros), 12)
+                self.assertEqual(b"".join(q.tobytes() for q in quadros), cru)
+
+    def test_no_que_nao_e_o_caso_fica_o_ffmpeg(self):
+        em_pe = self.gravar("base.mp4", 320, 240, 30)
+        subprocess.run([rastrear.ffmpeg(), "-v", "error", "-y", "-display_rotation", "90", "-i", em_pe, "-c", "copy", "girado.mp4"], check=True)
+        subprocess.run([rastrear.ffmpeg(), "-v", "error", "-y", "-i", em_pe, "-c:v", "libx264", "h264.mp4"], check=True)
+        Path("ruim.mp4").write_bytes(b"nada")
+        for nome in ("girado.mp4", "h264.mp4", "ruim.mp4", "nao_existe.mp4", self.gravar("grande.mp4", 2560, 1440, 30, quadros=3), self.gravar("dez.mp4", 320, 240, 30, formato="yuv420p10le")):
+            self.assertIsNone(estabilizar.ler_av1(nome, rastrear.FILTRO, "out_range=tv"), nome)
 
 
 class Montagem(NaPasta):

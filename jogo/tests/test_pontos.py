@@ -63,6 +63,20 @@ class Guardar(ComPontos):
         self.assertFalse(c.clipe.exists())
         self.assertEqual([p.pk for p in self.analisar([])], [a.pk, b.pk])  # o que a pessoa decidiu fica mesmo que a análise nova não ache
 
+    def test_resposta_dada_enquanto_a_analise_grava_nao_se_perde(self):
+        a, b = self.analisar([achado(0), achado(1)])
+        Ponto.objects.filter(pk=b.pk).update(a_mao=True)
+        gravar = Ponto.save
+
+        def no_mesmo_instante(ponto, *args, **mais):
+            Ponto.objects.filter(pk=ponto.pk).update(ganhei=True, como="rede", saque_dito="ele")
+            gravar(ponto, *args, **mais)
+
+        with mock.patch.object(Ponto, "save", autospec=True, side_effect=no_mesmo_instante):
+            self.analisar([achado(0, certeza=0.6), achado(1, certeza=0.6)])
+        for p in self.filme.pontos.all():
+            self.assertEqual((p.ganhei, p.como, p.saque_dito, p.certeza), (True, "rede", "ele", 0.6))
+
     def test_ponto_corrigido_perde_o_lugar_que_a_imagem_deu(self):
         p = self.analisar([achado(0, saca=0, perdeu=1)])[0]
         p.ganhei = False                                     # a última bola vista caiu do lado dele: a minha ninguém viu

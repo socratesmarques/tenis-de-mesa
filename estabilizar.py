@@ -379,6 +379,81 @@ def repetida(meio, ant):
     return ant is not None and cv2.countNonZero(cv2.compare(cv2.absdiff(meio, ant), 21, cv2.CMP_GT)) <= meio.size * 0.003
 
 
+SUAVE = "bicubic+accurate_rnd"
+
+
+def ler_av1(video, filtro, cor):
+    """Os quadros que o ffmpeg de linha de comando entregaria para um vídeo em AV1, bit a bit, em metade do tempo: ele vem com um decodificador
+    lento, e a biblioteca av traz o dav1d. A conta de cor, que ficava num núcleo só, é dividida. Devolve um gerador de quadros, ou None quando
+    não é o caso: outro formato, vídeo girado, de 10 bits ou que ainda precisa ser diminuído, ou computador sem a biblioteca. Aí vale o ffmpeg."""
+    try:
+        import av
+        with av.open(video) as c:
+            v = c.streams.video[0]
+            primeiro = next(c.decode(v))
+            if v.codec_context.codec.name != "libdav1d" or primeiro.format.name != "yuv420p" or primeiro.rotation or primeiro.pts\
+                    or max(primeiro.width, primeiro.height) > 1920 or (primeiro.width | primeiro.height) % 2:
+                return None
+    except (ImportError, OSError, ValueError, IndexError, StopIteration):      # arquivo ruim: o ffmpeg diz melhor o que houve
+        return None
+
+    def corrente(v, *filtros):
+        g = av.filter.Graph()
+        partes = [g.add_buffer(template=v), *(g.add(nome, valor) for nome, valor in filtros), g.add("buffersink")]
+        for a, b in zip(partes, partes[1:]):
+            a.link_to(b)
+        g.configure()
+        return g
+
+    def quadros_certos(c, v):
+        """No ritmo de `filtro`, na ordem."""
+        ritmo = re.search(r"fps=(.+)$", filtro)[1]
+        g = corrente(v, ("fps", ritmo.replace("source_fps", str(v.guessed_rate))))
+        for q in c.decode(v):
+            g.push(q)
+            yield from saiu(g)
+        g.push(None)
+        yield from saiu(g)
+
+    def saiu(g):
+        while True:
+            try:
+                yield g.pull()
+            except (BlockingIOError, EOFError):
+                return
+
+    def gerar():
+        cada = threading.local()
+
+        def converter(q):
+            if not hasattr(cada, "g"):
+                cada.g = corrente(v, ("scale", cor), ("format", "yuv420p"))
+            cada.g.push(q)
+            return em_um_so(cada.g.pull())
+
+        with av.open(video) as c, ThreadPoolExecutor(4) as varios:
+            v = c.streams.video[0]
+            v.codec_context.thread_type = "AUTO"
+            espera = deque()
+            for q in quadros_certos(c, v):
+                espera.append(varios.submit(converter, q))
+                if len(espera) > 8:
+                    yield espera.popleft().result()
+            while espera:
+                yield espera.popleft().result()
+    return gerar()
+
+
+def em_um_so(q):
+    """Os três planos da biblioteca av num quadro só, como o ffmpeg escreve."""
+    w, h = q.width, q.height
+    saida = np.empty((h * 3 // 2, w), np.uint8)
+    cores = saida[h:].reshape(2, h // 2, w // 2)
+    for destino, plano in zip((saida[:h], *cores), q.planes):
+        destino[:] = np.frombuffer(plano, np.uint8).reshape(-1, plano.line_size)[:destino.shape[0], :destino.shape[1]]
+    return saida
+
+
 def de_uma_vez(video, saida, filtro, bola=False, se_mexer=False):
     """Converte, alinha e grava numa passada só, direto do arquivo original, para o vídeo que teria de ser gravado de novo de qualquer jeito.
     Os quadros repetidos são pulados antes da conta pesada. `bola`: já deixa pronto o vídeo pequeno que o navegador usa.
@@ -389,9 +464,10 @@ def de_uma_vez(video, saida, filtro, bola=False, se_mexer=False):
     exe, cap = ffmpeg(), cv2.VideoCapture(video)
     if not exe:
         raise SemPressa("sem ffmpeg")
-    ler = lambda *mais: subprocess.Popen([exe, "-v", "error", *mais, "-i", video, "-map", "0:v:0", "-an", "-sws_flags", "bicubic+accurate_rnd", "-vf", filtro, "-pix_fmt", "yuv420p", "-f", "rawvideo", "-"],
+    ler = lambda *mais: subprocess.Popen([exe, "-v", "error", *mais, "-i", video, "-map", "0:v:0", "-an", "-sws_flags", SUAVE, "-vf", filtro, "-pix_fmt", "yuv420p", "-f", "rawvideo", "-"],
                                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
-    filtro += ",scale=out_color_matrix=bt601:out_range=tv"            # a conta de cor do OpenCV, que é a etiqueta que o Gravador põe
+    tamanho_e_ritmo, cor = filtro, "out_color_matrix=bt601:out_range=tv"
+    filtro += ",scale=" + cor                          # a conta de cor do OpenCV, que é a etiqueta que o Gravador põe
     # tamanho e quadros por segundo de depois do filtro, que gira, diminui e iguala o ritmo
     info = subprocess.run([exe, "-hide_banner", "-i", video, "-map", "0:v:0", "-vf", filtro, "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-y", os.devnull],
                           capture_output=True, encoding="utf-8", errors="replace").stderr.rpartition("Output #0")[2]
@@ -423,15 +499,18 @@ def de_uma_vez(video, saida, filtro, bola=False, se_mexer=False):
     miolo = lambda yuv: yuv[h // 7:h * 7 // 10, w // 4:w * 3 // 4]
     # amostra: a referência (a mesma escolha de escolher_referencia) e se há quadros repetidos
     amostras, novos, vistos = [], 0, 0
-    for k in (10, 4, 6, 7, 9, 11, 13, 14, 16):
+    with ThreadPoolExecutor(3) as varios:                  # cada uma abre o vídeo num lugar: esperar uma pela outra é perder tempo
+        olhadas = list(varios.map(lambda k: list(crus(ler("-ss", f"{dura * k / 20:.3f}"), 12)), (10, 4, 6, 7, 9, 11, 13, 14, 16)))
+    for olhada in olhadas:
         ant = None
-        for n, q in enumerate(crus(ler("-ss", f"{dura * k / 20:.3f}"), 12)):
+        for n, q in enumerate(olhada):
             if n == 0:
                 amostras.append(colorido(q))
             elif not repetida(miolo(q), ant):
                 novos += 1
             vistos += n > 0
             ant = miolo(q).copy()
+    del olhadas
     if len(amostras) < 3:
         raise SemPressa("vídeo curto")
     minis = np.array([pequeno(q) for q in amostras])
@@ -456,7 +535,7 @@ def de_uma_vez(video, saida, filtro, bola=False, se_mexer=False):
 
     def todos():
         ant = None
-        for i, yuv in enumerate(crus(ler())):
+        for i, yuv in enumerate(ler_av1(video, tamanho_e_ritmo, "flags=" + SUAVE + ":" + cor) or crus(ler())):
             novo = not repetida(miolo(yuv), ant)
             if novo:
                 ant = miolo(yuv).copy()

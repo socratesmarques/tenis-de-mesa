@@ -3,6 +3,7 @@ numpy<3
 opencv-python<6
 ultralytics<9
 imageio-ffmpeg<1
+av<20
 onnx<2
 Django>=5.2,<5.3
 django-allauth>=65.23,<66

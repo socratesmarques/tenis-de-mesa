@@ -178,6 +178,11 @@ Em 30/12/2026, na partida de 30 minutos, separar os pontos caiu de 102 para 61 s
 Num trecho de 2 minutos em AV1, preparar leva 107 s e achar os jogadores 37 s: juntos usam 4,3 dos 6 núcleos e 0,9 GB. Pedir à placa de vídeo para abrir o AV1
 foi testado e descartado: a imagem saiu diferente e o tempo não caiu.
 
+Em 31/12/2026, vídeo AV1 passou a ser aberto com o `dav1d` (biblioteca `av`, livre), porque o ffmpeg que vem junto só tem o decodificador lento. No mesmo
+trecho de 2 minutos, preparar caiu de 441 para 359 segundos de processador (19% menos), com o clipe, os tempos e o vídeo da bola iguais byte a byte. O
+relógio não foi comparado de forma justa: o computador estava ocupado com outros programas. H.264, HEVC, vídeo girado, maior que 1920 ou de 10 bits seguem pelo
+ffmpeg, como antes, e sem a biblioteca `av` tudo segue por ele.
+
 Vídeo de TV demora mais para preparar, porque a câmera anda e dá zoom. Num trecho de 90 s a 50 quadros/s, em 1080p, a preparação caiu de 1.017
 para 345 segundos de processador (a soma dos núcleos), com o alinhamento um pouco mais certeiro. Vídeo que já chega em H.264, sem precisar girar nem diminuir,
 não é mais gravado de novo antes de começar. Seguir a bola em metade dos quadros também foi testado, e descartado: achava 35 pontos em vez de 40. Pular os trechos em que a bola não corre
@@ -228,6 +233,8 @@ ponto. Ela guarda tudo em `saida/` e não conversa com as contas.
 - `manage.py abrir` prepara o banco e abre dois processos: o site e o trabalhador (`manage.py trabalhador`), que analisa
   um vídeo por vez. Se o computador desligar no meio, a análise continua de onde parou. Se o trabalhador cair, o site abre outro; fechar
   o site, de qualquer jeito, fecha os dois e para a análise em curso.
+- A faxina de hora em hora só apaga pastas de vídeos que a pessoa mandou apagar (os recados ficam em `dados/videos/a_apagar`). Pasta que apenas não está no banco
+  fica onde está. Se a pasta de um vídeo sumiu, a página dele diz isso, e os pontos e as respostas continuam.
 - Um vídeo que faz o programa falhar ganha uma segunda chance no fim da fila. Se falhar de novo, vira "Não deu certo" e os outros seguem.
 - `raiox/` tem a configuração e `jogo/` tem as telas, os modelos e os testes. A análise continua nos arquivos da raiz.
 - `olhar.py` é a primeira olhada: separa 24 momentos do vídeo inteiro, fica com os da câmera principal, acha a mesa e os

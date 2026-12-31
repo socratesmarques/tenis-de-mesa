@@ -27,7 +27,7 @@ function mostrar(id, novo = true) {
   }
   const valem = pontos.filter(q => q.vale);
   $("quantos-conferidos").textContent = `${valem.filter(q => q.conferido).length} de ${valem.length} conferidos`;
-  for (const b of $("filtros").children) { b.lastElementChild.textContent = pontos.filter(FILTROS[b.dataset.filtro]).length; b.setAttribute("aria-pressed", b.dataset.filtro === filtro); }
+  for (const b of $("filtros").children) { b.lastElementChild.textContent = pontos.filter(FILTROS[b.dataset.filtro]).length; b.setAttribute("aria-pressed", b.dataset.filtro === filtro); b.disabled = !+b.lastElementChild.textContent && b.dataset.filtro !== filtro; }
   const suspeitos = pontos.filter(FILTROS.suspeitos).length;
   $("revisar").lastElementChild.textContent = suspeitos || "";
   $("revisar").disabled = !suspeitos;

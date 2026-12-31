@@ -235,6 +235,11 @@ class Video(models.Model):
     def tem(self, arquivo):
         return (self.pasta / arquivo).is_file()
 
+    @property
+    def sumiu(self):
+        """A pasta inteira não está mais no computador, sem ninguém ter apagado o vídeo aqui. Sobram os pontos e o que a pessoa disse."""
+        return self.situacao in ("pronto", "erro", "cancelado") and not self.pasta.is_dir()
+
     def sets_pelas_trocas(self):
         """Até que set o vídeo parece ir, pelas trocas de lado que a imagem mostrou. None se ela não mostrou."""
         from .contagem import trocas_vistas

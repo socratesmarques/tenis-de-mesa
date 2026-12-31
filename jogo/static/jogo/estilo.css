@@ -24,10 +24,10 @@ h1,h2,h3{font-family:var(--titulo);font-weight:800;text-wrap:balance;overflow-wr
 h1{font-size:38px;line-height:1.16;letter-spacing:-.045em}
 h2{font-size:24px;line-height:1.25;letter-spacing:-.035em}
 h3{font-size:17px;line-height:1.35;letter-spacing:-.02em}
-h1 a,h1 a:hover{color:var(--acao);text-decoration:none}
+h1 a,h1 a:hover{color:#2a60f6;text-decoration:none}
 p{color:var(--suave);max-width:64ch}
 b{font-weight:750}
-a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline;text-underline-offset:.18em}
+a{color:var(--link);text-decoration:none}a:hover,p:not(.olho)>a:not([class]){text-decoration:underline;text-underline-offset:.18em;text-decoration-thickness:1px}
 .chamada{margin-top:8px;color:var(--suave)}
 .secao{margin:36px 0 14px}
 .nota{font-size:14px;line-height:1.5;margin-top:14px}
@@ -187,8 +187,8 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--acao);margin:0;fl
 .cabeca+.numeros{margin-top:0}.numeros{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:17px;margin:20px 0}
 .numero{display:flex;align-items:center;gap:17px;padding:24px;min-width:0}.numero>span{display:grid;place-items:center;width:47px;height:47px;flex:none;border-radius:13px;background:var(--azul-claro);color:var(--azul-texto)}.numero .ic{width:21px;height:21px}
 .numero.ganhas>span{background:var(--verde-claro);color:var(--verde)}.numero.perdidas>span{background:var(--vermelho-claro);color:var(--vermelho)}.numero.taxa>span{background:var(--roxo-claro);color:var(--roxo)}
-.numero dt{color:var(--suave);font-size:14px;font-weight:650;line-height:1.3}.numero dd{font-size:29px;font-weight:800;line-height:1.2;letter-spacing:-.045em}
-@media (max-width:900px){.numeros{grid-template-columns:1fr 1fr;gap:10px;margin:16px 0 14px}.numero{padding:15px 12px;gap:10px}.numero>span{width:33px;height:33px;border-radius:9px}.numero .ic{width:18px;height:18px}.numero dt{font-size:12.5px}.numero dd{font-size:23px}}@media (max-width:359px){.numero>span{display:none}}
+.numero .rotulo{color:var(--suave);font-size:14px;font-weight:650;line-height:1.3}.numero .valor{color:var(--tinta);font-size:29px;font-weight:800;line-height:1.2;letter-spacing:-.045em}
+@media (max-width:900px){.numeros{grid-template-columns:1fr 1fr;gap:10px;margin:16px 0 14px}.numero{padding:15px 12px;gap:10px}.numero>span{width:33px;height:33px;border-radius:9px}.numero .ic{width:18px;height:18px}.numero .rotulo{font-size:12.5px}.numero .valor{font-size:23px}}@media (max-width:359px){.numero>span{display:none}}
 
 /* o que se lê do jogo: a frase, em cima do azul-marinho, e a mesa que a comprova */
 .frente{display:grid;gap:28px;align-items:center;min-width:0;border-radius:var(--cartao);padding:36px 50px;overflow:hidden}
@@ -543,24 +543,24 @@ button.fraco[aria-pressed=true]{border-color:var(--acao)!important;background:va
 .fita-inteira{margin:0}
 /* a revisão: o botão dos suspeitos, os filtros e o porquê de cada dúvida */
 .revisao{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}.revisao button{margin:0;gap:9px}.revisao button b{font-weight:800}.revisao button b:empty{display:none}@media (max-width:640px){.revisao button{font-size:14px;padding-inline:14px}}
-.mostrar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;margin:0 0 18px;padding:2px 2px 6px}.mostrar button{flex:none;margin:0;font-size:14px;padding-inline:15px}.mostrar b{font-weight:750;opacity:.7}
+.mostrar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;margin:0 0 18px;padding:2px 2px 6px}.mostrar button{flex:none;margin:0;font-size:14px;padding-inline:15px}.mostrar b{font-weight:750;color:var(--suave)}.mostrar [aria-pressed=true] b,.mostrar :disabled b{color:inherit}
 @media (min-width:1024px){.mostrar{flex-wrap:wrap;overflow:visible}}
 .duvidas{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:8px}.duvidas li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;padding:11px 14px;border-radius:12px;background:#fff6e2;border:1px solid #f3dca4;color:#5f4300;font-size:14px;line-height:1.45}
 .duvidas span{flex:1 1 190px}.duvidas button{margin:0;min-height:44px;flex:none}
-.pontinhos a.de-fora{opacity:.25}.pontinhos.fora{height:40px}.pontinhos.fora::before{display:none}.pontinhos.fora i{margin:auto 0;height:20px;border-color:var(--dois);border-style:dashed}.pontinhos.fora .conferido i{background:var(--dois);border-style:solid}
+.pontinhos a.de-fora{opacity:.25}.pontinhos.fora a{height:40px}.pontinhos.fora a::before{display:none}.pontinhos.fora i{margin:auto 0;height:20px;border-color:var(--dois);border-style:dashed}.pontinhos.fora .conferido i{background:var(--dois);border-style:solid}
 #acabou button{margin:14px 10px 0 0}
 /* o painel de qualidade */
 .contagens{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:18px}.contagens div{display:flex;flex-direction:column;justify-content:space-between;gap:6px;padding:14px 16px;border:1px solid var(--fio);border-radius:14px}
-.contagens dt{font-size:14px;line-height:1.35;color:var(--suave)}.contagens dd{margin:0;font-size:26px;font-weight:750;letter-spacing:-.02em;color:var(--tinta)}.contagens .atencao{background:#fff6e2;border-color:#f3dca4}.contagens .atencao dt{color:#5f4300}
+.contagens dt{font-size:14px;line-height:1.35;color:var(--suave)}.contagens dd{margin:0;font-size:26px;font-weight:750;letter-spacing:-.02em;color:var(--tinta)}.contagens .sem{font-size:16px}.contagens .atencao{background:#fff6e2;border-color:#f3dca4}.contagens .atencao dt{color:#5f4300}
 .provas{display:grid;gap:22px 34px;margin-top:26px}@media (min-width:760px){.provas{grid-template-columns:1fr 1fr}}
 .medidores{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:12px}.medidores li{display:grid;grid-template-columns:1fr auto;gap:5px 12px;font-size:14px}.medidores b{color:var(--tinta);font-weight:750}
 .medidores i{grid-column:1/-1;height:8px;border-radius:4px;background:linear-gradient(var(--acao),var(--acao)) 0/var(--p) 100% no-repeat #e8eefb}.medidores.estimados i{background-image:linear-gradient(var(--dois),var(--dois))}
 .qualidade details{margin-top:24px}.qualidade .botao{margin-top:16px}
 @media (min-width:1024px){.conferencia{grid-template-columns:minmax(0,684px) minmax(0,1fr);gap:18px 25px;align-items:start}.conferencia .tela,.conferencia .fita-inteira{grid-column:1}.conferencia .resposta{grid-column:2;grid-row:1/4}.conferencia>#acabou{grid-column:1/-1;margin:0}}
 .set-em-pontos{margin-top:22px}.set-em-pontos p{font-size:14px}.set-em-pontos p b,.marcado{color:var(--tinta);font-weight:750}
-.pontinhos{position:relative;display:grid;grid-template-columns:repeat(var(--n),minmax(0,30px));height:68px;margin-top:8px;max-width:calc(var(--n)*30px)}
-.pontinhos::before{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:var(--fio-forte)}
-.pontinhos a{display:flex;flex-direction:column;padding:0 min(12%,3px);justify-content:center;position:relative;border-radius:8px}
+.pontinhos{display:flex;flex-wrap:wrap;row-gap:4px;margin-top:8px}.pontinhos a{width:30px;height:68px}@media (max-width:640px){.pontinhos a{width:26px;height:60px}.pontinhos i{height:21px}}
+.pontinhos a::before{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:var(--fio-forte)}
+.pontinhos a{display:flex;flex-direction:column;padding:0 3px;justify-content:center;position:relative;border-radius:8px}
 .pontinhos i{display:block;height:24px;margin:auto 0 0;border:2px solid var(--um);border-radius:6px;position:relative}
 .pontinhos .de-mim i{margin:4px 0 auto}.pontinhos .de-outro i{border-color:var(--dois);margin:auto 0 4px}.pontinhos .sem-dono i{border:0;height:8px;margin:auto;width:8px;border-radius:50%;background:var(--dois)}
 .pontinhos .de-mim.conferido i{background:var(--um)}.pontinhos .de-outro.conferido i{background:var(--dois)}
@@ -580,7 +580,7 @@ button.fraco[aria-pressed=true]{border-color:var(--acao)!important;background:va
 .privado{display:flex;align-items:center;gap:6px;color:#c3cfe6;font-size:13px;margin-top:20px}.privado .ic{width:14px;height:14px}
 .miolo-da-capa{max-width:calc(1180px + 2*var(--beirada));width:100%;margin:0 auto;padding:66px var(--beirada) 76px}.miolo-da-capa>h2{font-size:38px;letter-spacing:-.045em}
 .passos{display:grid;gap:24px;margin-top:26px}
-.passos li{background:#f1f5fe;border-radius:20px;padding:30px;position:relative}.passos .ic{width:26px;height:26px;color:var(--acao)}.passos i{position:absolute;right:29px;top:27px;font:600 32px/1.2 var(--esporte);color:#a3b3d1}
+.passos li{background:#f1f5fe;border-radius:20px;padding:30px;position:relative}.passos .ic{width:26px;height:26px;color:var(--acao)}.passos i{position:absolute;right:29px;top:27px;font:600 32px/1.2 var(--esporte);color:#6b7fa6}
 .passos b{display:block;font-size:21px;line-height:1.35;letter-spacing:-.035em;margin-top:26px}.passos span{display:block;color:var(--suave);margin-top:6px}
 .convite-final{display:grid;border-radius:24px;overflow:hidden;margin-top:66px}.convite-final>div:first-child{padding:46px 48px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
 .convite-final h2{font:600 56px/.9 var(--esporte);letter-spacing:-.05em;text-transform:uppercase;max-width:9em}.convite-final .chamada{font-size:18px;max-width:25em;margin-top:20px}.convite-final .botao{background:var(--acao);color:#fff;margin-top:24px}.convite-final .botao:hover{background:#3a6cff}

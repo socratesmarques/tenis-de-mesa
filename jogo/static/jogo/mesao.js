@@ -123,6 +123,7 @@ function montarZonas(mesa, aoTocar) {
       const b = document.createElement("button");
       b.type = "button";
       b.dataset.zona = `${f}-${a}`;
+      b.ariaLabel = `${meu ? "Meu lado" : "Lado do adversário"}: ${f.replace("media", "média")}, ${a}`;       // cada tela troca pelo que o toque faz nela
       b.onclick = e => aoTocar({zona: b.dataset.zona, meu, botao: b, lugar: e.detail ? doToque(e, metade, meu) :      // pelo teclado: o meio da zona
         {u: (ESQUERDA_A_DIREITA.indexOf(a) + .5) / 3, v: (DA_REDE_AO_FUNDO.indexOf(f) + .5) / 3}});
       metade.append(b);

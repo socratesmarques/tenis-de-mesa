@@ -9,7 +9,7 @@ body{margin:0;background:var(--pergaminho);color:var(--tinta);font:500 16px/1.55
 h1,h2,h3,h4,p,ul,ol,dl,dd,fieldset,table{margin:0;padding:0}ul,ol{list-style:none}fieldset{border:0;min-width:0}
 h1,h2,h3,h4{font-family:var(--titulo);font-weight:800;letter-spacing:-.04em;text-wrap:balance;overflow-wrap:anywhere}h1{font-size:38px;line-height:1.16}h2{font-size:32px;line-height:1.22}h3{font-size:21px;line-height:1.19}h4{font-size:17px;line-height:1.24}
 @media (max-width:640px){h1{font-size:29px}h2{font-size:28px}}
-p{color:var(--suave);max-width:66ch}b{font-weight:700}a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline;text-underline-offset:.15em}
+p{color:var(--suave);max-width:66ch}b{font-weight:700}a{color:var(--link);text-decoration:none}a:hover,p>a:not([class]){text-decoration:underline;text-underline-offset:.15em}
 :focus-visible{outline:2px solid var(--foco);outline-offset:3px}main:focus{outline:0}
 .so-leitor{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}[hidden]{display:none!important}
 .pular{position:absolute;left:12px;top:-60px;background:var(--branco);padding:10px 14px;z-index:20}.pular:focus{top:12px}

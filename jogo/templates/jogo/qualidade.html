@@ -3,11 +3,10 @@
   <h2>Qualidade da análise</h2>
   <dl class="contagens"><div><dt>Pontos detectados</dt><dd>{{ q.detectados }}</dd></div><div><dt>Conferidos por você</dt><dd>{{ q.conferidos }}</dd></div>
     <div{% if q.suspeitos %} class="atencao"{% endif %}><dt>Suspeitos</dt><dd>{{ q.suspeitos }}</dd></div><div><dt>Sem vencedor</dt><dd>{{ q.sem_vencedor }}</dd></div>
-    <div><dt>Sets que não batem com o placar</dt><dd>{{ q.divergencias }}</dd></div><div><dt>Bola seguida nos pontos</dt><dd>{% if q.cobertura is None %}sem medida{% else %}{{ q.cobertura }}%{% endif %}</dd></div></dl>
+    <div><dt>Sets que não batem com o placar</dt><dd>{{ q.divergencias }}</dd></div><div><dt>Bola seguida nos pontos</dt><dd{% if q.cobertura is None %} class="sem"{% endif %}>{% if q.cobertura is None %}sem medida{% else %}{{ q.cobertura }}%{% endif %}</dd></div></dl>
   {% if q.fora or q.a_mao %}<p class="nota">{% if q.fora %}Mais {{ q.fora }} trecho{{ q.fora|pluralize }} {{ q.fora|pluralize:"ficou fora da conta por não parecer,ficaram fora da conta por não parecerem" }} ponto.{% endif %}{% if q.a_mao %} {{ q.a_mao }} ponto{{ q.a_mao|pluralize }} {{ q.a_mao|pluralize:"foi marcado,foram marcados" }} por você.{% endif %}</p>{% endif %}
-  {% if q.suspeitos %}<a class="botao" href="{% url 'conferir_pontos' video.pk %}?revisar=suspeitos">Revisar pontos suspeitos</a>{% endif %}
   <div class="provas"><div><h3>Acerto comprovado</h3>
-    {% if q.acertos %}<p class="nota">Contado só no que você conferiu ou corrigiu. Se você olhou só os suspeitos, o acerto real é maior.</p>
+    {% if q.acertos %}<p class="nota">Contado só no que você conferiu ou corrigiu. Se você olhou só os suspeitos, o acerto no resto pode ser maior.</p>
     <ul class="medidores">{% for a in q.acertos %}<li><span>{{ a.nome }}</span><b>{{ a.certos }} de {{ a.total }}</b><i style="--p:{{ a.parte }}%"></i></li>{% endfor %}</ul>
     {% else %}<p class="nota">Ainda não dá para dizer: você não conferiu nenhum ponto deste vídeo.</p>{% endif %}</div>
   <div><h3>Confiança estimada</h3><p class="nota">É o quanto a análise confia no próprio palpite de quem ganhou. Não prova acerto.</p>

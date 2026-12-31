@@ -15,7 +15,7 @@
   <p>{% if faltam %}Quem ganhou cada ponto ainda é palpite. Um toque confirma ou corrige.{% else %}O mapa e o placar já usam o que você disse.{% endif %}</p>
   <p class="chaves"><span class="conferido">Conferido por você</span><span class="palpite">Palpite</span></p>
   {% include "jogo/fita_de_pontos.html" with sets=por_set %}
-  <div class="lado-a-lado">{% if faltam %}<a class="botao" href="{% url 'conferir_pontos' video.pk %}">Conferir os pontos</a><a class="botao fraco" href="{% url 'mapa' %}?partida={{ partida.pk }}">Ver o mapa</a>
+  <div class="lado-a-lado">{% if faltam %}<a class="botao" href="{% url 'conferir_pontos' video.pk %}">Conferir os pontos</a>{% if qualidade.suspeitos and qualidade.suspeitos < faltam %}<a class="botao fraco" href="{% url 'conferir_pontos' video.pk %}?revisar=suspeitos">Só os {{ qualidade.suspeitos }} suspeitos</a>{% endif %}<a class="botao fraco" href="{% url 'mapa' %}?partida={{ partida.pk }}">Ver o mapa</a>
   {% else %}<a class="botao" href="{% url 'mapa' %}?partida={{ partida.pk }}">Ver o mapa</a><a class="botao fraco" href="{% url 'conferir_pontos' video.pk %}">Rever os pontos</a>{% endif %}</div>{% endif %}
   {% include "jogo/faltou_ponto.html" with titulo="Faltou algum ponto?" %}
 </section>{% elif antiga and not video.original_apagado %}<section class="folha pontos-do-video"><h2>Os pontos ainda não foram separados</h2>
@@ -23,8 +23,6 @@
   <form data-acao="refazer"><button>Analisar de novo</button></form></section>
 {% elif not antiga %}<section class="folha pontos-do-video"><p class="recado">Não achei pontos neste vídeo. Confira se a mesa está certa: tudo é medido a partir dela.</p>
   {% include "jogo/faltou_ponto.html" with titulo="Marcar um ponto à mão" %}</section>{% endif %}
-{% if qualidade %}{% include "jogo/qualidade.html" with q=qualidade %}{% endif %}
-{% if movimento %}{% include "jogo/movimento.html" %}{% endif %}
 <div class="resultado {{ video.formato }}">
   <div class="assistir"><video src="{% url 'arquivo_video' video.pk 'pronto' %}?v={{ video.pronto_em|date:'U' }}"{% if capa %} poster="{% url 'arquivo_video' video.pk 'capa' %}?v={{ video.pronto_em|date:'U' }}"{% endif %} controls playsinline preload="metadata"></video>
     {% if velho %}<form class="recado" data-acao="formato"><input type="hidden" name="formato" value="{{ video.formato }}">
@@ -63,6 +61,8 @@
     <a class="botao fraco" href="{% url 'apagar_video' video.pk %}">Apagar o vídeo</a>
   </div>
 </div>
+{% if qualidade %}{% include "jogo/qualidade.html" with q=qualidade %}{% endif %}
+{% if movimento %}{% include "jogo/movimento.html" %}{% endif %}
 {% elif video.situacao == 'erro' or video.situacao == 'cancelado' %}
 <section class="folha"><h2>{% if video.situacao == 'erro' %}Não deu certo{% else %}Análise cancelada{% endif %}</h2><p>{{ video.aviso|default:"O que já foi feito está guardado. Dá para continuar dali." }}</p>
 {% if video.cantos or video.situacao == 'cancelado' %}<form data-acao="continuar"><button>Continuar de onde parou</button></form>

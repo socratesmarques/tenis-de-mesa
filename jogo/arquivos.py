@@ -14,6 +14,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 
 from .models import Perfil, Video
 
+A_APAGAR = "a_apagar"
 NOME_DE_PASTA = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
 
@@ -22,10 +23,20 @@ def apagar_pasta(instance, **_):
     pasta, codigo = instance.pasta, str(instance.pk)          # depois de apagado, o registro perde o número
 
     def sumir():
-        shutil.rmtree(pasta, ignore_errors=True)
+        recado = settings.VIDEOS / A_APAGAR / codigo           # fica até a pasta sumir de vez: é o que autoriza a faxina a tentar de novo
+        if pasta.exists():
+            recado.parent.mkdir(exist_ok=True)
+            recado.touch()
+        terminar_de_apagar(recado)
         if de_quem_e_a_vitrine() == codigo:                   # o trecho dele que passa na página inicial vai junto
             shutil.rmtree(settings.VITRINE, ignore_errors=True)
     transaction.on_commit(sumir)
+
+
+def terminar_de_apagar(recado):
+    shutil.rmtree(settings.VIDEOS / recado.name, ignore_errors=True)
+    if not (settings.VIDEOS / recado.name).exists():
+        recado.unlink(missing_ok=True)
 
 
 def de_quem_e_a_vitrine():
@@ -41,12 +52,12 @@ def apagar_foto(instance, **_):
 
 
 def varrer():
-    """Pastas de vídeos já apagados que ainda estavam em uso na hora (o Windows não deixa remover)."""
-    if not settings.VIDEOS.is_dir():
-        return
-    for pasta in settings.VIDEOS.iterdir():
-        if NOME_DE_PASTA.fullmatch(pasta.name) and not Video.objects.filter(pk=pasta.name).exists():
-            shutil.rmtree(pasta, ignore_errors=True)
+    """Pastas de vídeos que a pessoa apagou e ainda estavam em uso na hora (o Windows não deixa remover). Pasta que só não está no banco fica
+    onde está: se o banco voltou de uma cópia antiga, ela pode ser o único vídeo de um jogo."""
+    fila = settings.VIDEOS / A_APAGAR
+    for recado in fila.iterdir() if fila.is_dir() else ():
+        if NOME_DE_PASTA.fullmatch(recado.name) and not Video.objects.filter(pk=recado.name).exists():
+            terminar_de_apagar(recado)
     codigo = de_quem_e_a_vitrine()
     if settings.VITRINE.is_dir() and not (codigo and Video.objects.filter(pk=codigo).exists()):
         shutil.rmtree(settings.VITRINE, ignore_errors=True)

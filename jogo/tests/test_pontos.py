@@ -279,3 +279,46 @@ class PlacarDoVideo(ComPontos):
         cmd, pontos = self.filmar(2, [True, True], do_set=5, ate_set=5, comeca_meus=4, comeca_dele=1)
         self.assertFalse([c for c in cmd if c.startswith("--troca-em")])
         self.assertEqual([(p["trocado"], p["placar"]) for p in pontos], [(False, [4, 1]), (True, [5, 1])])
+
+
+class FormatoNoFim(ComPontos):
+    """A análise vem primeiro. O vídeo do jogo só é montado quando a pessoa escolhe o formato."""
+    def setUp(self):
+        super().setUp()
+        self.entrar(self.ana)
+        Video.objects.filter(pk=self.filme.pk).update(formato="")
+        self.tela, self.acao = f"/videos/{self.filme.pk}/", f"/videos/{self.filme.pk}/acao/"
+
+    def comando(self):
+        return trabalho.comando(Video.objects.get(pk=self.filme.pk))
+
+    def test_sem_formato_nao_monta_e_a_pessoa_escolhe_depois(self):
+        self.analisar([achado(0)])
+        self.assertIn("--sem-video", self.comando())
+        self.assertFalse([c for c in self.comando() if c.startswith("--formato")])
+        r = self.client.get(self.tela)
+        self.assertContains(r, "Escolha o formato do vídeo")
+        for so_depois in ("Baixar o vídeo", "Gerar neste formato"):
+            self.assertNotContains(r, so_depois)
+        self.assertContains(self.client.get(f"/partidas/{self.jogo.pk}/"), "Falta escolher o formato")
+        self.assertEqual(self.client.get(self.tela + "conferir/").status_code, 200)                   # os pontos não esperam o vídeo
+        for errado in ("", "x"):
+            self.assertEqual(self.client.post(self.acao, {"qual": "formato", "formato": errado}).status_code, 409)
+        self.assertEqual(self.client.post(self.acao, {"qual": "formato", "formato": "quadrado"}).status_code, 200)
+        v = Video.objects.get(pk=self.filme.pk)
+        self.assertEqual((v.situacao, v.formato), ("fila", "quadrado"))
+        self.assertIn("--formato=quadrado", self.comando())
+        self.assertNotIn("--sem-video", self.comando())
+
+    def test_com_o_original_vencido_nao_oferece_montar(self):
+        self.analisar([achado(0)])
+        Video.objects.filter(pk=self.filme.pk).update(original_apagado=timezone.now())
+        r = self.client.get(self.tela)
+        self.assertContains(r, "não dá mais para montar")
+        self.assertNotContains(r, "Montar o vídeo")
+
+    def test_conferir_a_mesa_nao_pergunta_o_formato(self):
+        Video.objects.filter(pk=self.filme.pk).update(situacao="mesa")
+        self.assertNotContains(self.client.get(self.tela), "Quadrado")
+        r = self.client.post(self.tela + "mesa/", {"cantos": json.dumps([[300, 520], [340, 440], [940, 440], [980, 520]]), "ponta": "0", "do_set": 1, "ate_set": 1})
+        self.assertEqual((r.status_code, Video.objects.get(pk=self.filme.pk).formato), (200, ""))

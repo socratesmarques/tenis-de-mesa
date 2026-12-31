@@ -25,7 +25,12 @@
   {% include "jogo/faltou_ponto.html" with titulo="Marcar um ponto à mão" %}</section>{% endif %}
 {% if video.sumiu %}<div class="recado"><p>Os arquivos deste vídeo não estão mais neste computador, então não dá para assistir, baixar nem refazer.{% if pontos %} Os pontos e o que você conferiu continuam valendo.{% endif %} Para ter os vídeos de volta, envie a gravação de novo na <a href="{% url 'partida' partida.pk %}">página da partida</a>.</p></div>{% endif %}
 <div class="resultado{% if not video.sumiu %} {{ video.formato }}{% endif %}">
-  {% if not video.sumiu %}<div class="assistir"><video src="{% url 'arquivo_video' video.pk 'pronto' %}?v={{ video.pronto_em|date:'U' }}"{% if capa %} poster="{% url 'arquivo_video' video.pk 'capa' %}?v={{ video.pronto_em|date:'U' }}"{% endif %} controls playsinline preload="metadata"></video>
+  {% if video.falta_formato and not video.sumiu %}<section class="folha montar">{% include "jogo/olho.html" with i="video" t="Vídeo do jogo" %}
+    <h2>Escolha o formato do vídeo</h2>
+    {% if video.original_apagado %}<p>O vídeo inteiro já não está guardado, então não dá mais para montar. Ficaram os pontos e os números.</p>
+    {% else %}<p>A análise está pronta. {% if faltam %}Se você conferir todos os pontos antes, o vídeo já sai com o placar.{% elif valem %}Os pontos estão conferidos: o vídeo sai com o placar.{% endif %} Montar leva alguns minutos, e dá para trocar de formato depois.</p>
+    <form data-acao="formato">{% include "jogo/formatos.html" with atual="" pergunta="Formato" %}<button>Montar o vídeo</button></form>{% endif %}</section>
+  {% elif not video.sumiu %}<div class="assistir"><video src="{% url 'arquivo_video' video.pk 'pronto' %}?v={{ video.pronto_em|date:'U' }}"{% if capa %} poster="{% url 'arquivo_video' video.pk 'capa' %}?v={{ video.pronto_em|date:'U' }}"{% endif %} controls playsinline preload="metadata"></video>
     {% if velho %}<form class="recado" data-acao="formato"><input type="hidden" name="formato" value="{{ video.formato }}">
       <p>Este vídeo foi feito {% if video.resumo.placar %}com o placar antigo{% else %}antes das suas últimas correções{% endif %}. {% if video.original_apagado %}O vídeo inteiro já não está guardado, então não dá para refazer.{% else %}Para refazer, não é preciso seguir a bola de novo.{% endif %}</p>{% if not video.original_apagado %}<button>Refazer o vídeo</button>{% endif %}</form>
     {% elif valem and not faltam and not video.resumo.placar and not video.original_apagado %}<form class="recado" data-acao="formato"><input type="hidden" name="formato" value="{{ video.formato }}">
@@ -35,7 +40,7 @@
   <div>
     {% if imagem %}<div class="folha lembranca"><h2>Uma imagem para mandar</h2>
       <a href="{% url 'arquivo_video' video.pk 'resumo' %}?v={{ video.pronto_em|date:'U' }}"><img src="{% url 'arquivo_video' video.pk 'resumo' %}?v={{ video.pronto_em|date:'U' }}" alt="Resumo com os nomes, os números e o mapa de onde a bola quicou" loading="lazy"></a>
-      <p class="nota">Só você vê esta página. A imagem e o vídeo levam o nome de {{ partida.adversario }}: combine antes de mandar para alguém.</p>
+      <p class="nota">Só você vê esta página. A imagem{% if video.formato %} e o vídeo levam{% else %} leva{% endif %} o nome de {{ partida.adversario }}: combine antes de mandar para alguém.</p>
       <button type="button" data-compartilhar="{% url 'arquivo_video' video.pk 'resumo' %}" data-nome="ai-table-tennis.png" hidden>Compartilhar a imagem</button>
       <a class="botao fraco" href="{% url 'arquivo_video' video.pk 'resumo' %}?baixar=1">Baixar a imagem</a></div>{% endif %}
     {% if video.resumo.estatisticas %}<div class="folha"><h2>O que a imagem mostra</h2>
@@ -49,7 +54,7 @@
       <p class="nota">Curta, média e longa: onde a bola quicou, da rede ao fim da mesa.{% if video.resumo.estatisticas.0.mais_rapida or video.resumo.estatisticas.1.mais_rapida %} A velocidade é uma estimativa pela imagem, só das bolas que deu para medir.{% endif %}</p>
       {% if not video.sumiu %}<a class="botao fraco" href="{% url 'arquivo_video' video.pk 'planilha' %}?baixar=1">Baixar planilha</a>{% endif %}</div>{% endif %}
     {% if video.original_apagado %}<p class="recado">O vídeo inteiro saiu do computador em {{ video.original_apagado|date:"j \d\e F"|lower }}. Ficaram este resumo, os recortes de cada ponto e os números.</p>
-    {% elif not video.sumiu %}<form class="folha" data-acao="formato">{% include "jogo/formatos.html" with atual=video.formato %}<button class="fraco">Gerar neste formato</button></form>
+    {% elif not video.sumiu %}{% if video.formato %}<form class="folha" data-acao="formato">{% include "jogo/formatos.html" with atual=video.formato %}<button class="fraco">Gerar neste formato</button></form>{% endif %}
     <a class="botao fraco" href="?mesa=1">Corrigir a mesa ou o meu lado</a>
     {% if sai_em %}<p class="nota">O vídeo inteiro fica guardado até {{ sai_em|date:"j \d\e F"|lower }}. Depois ficam este resumo, os recortes de cada ponto e os números.</p>{% endif %}{% endif %}
     {% if pontos %}<details class="folha acertar-sets"{% if video.sobra_de_sets %} open{% endif %}><summary>Corrigir os sets deste vídeo</summary>
@@ -74,14 +79,14 @@
 {% if video.cantos %}<a class="botao fraco" href="?mesa=1">Conferir a mesa de novo</a>{% endif %}{% endif %}
 <a class="botao fraco" href="{% url 'apagar_video' video.pk %}">Apagar o vídeo</a></section>
 {% else %}
-<section id="andamento" class="andamento" data-estado="{% url 'estado_video' video.pk %}" data-id="{{ video.pk }}" data-obra="{% url 'bola_js' %}" data-agora="{% url 'arquivo_video' video.pk 'agora' %}">
+<section id="andamento" class="andamento" data-estado="{% url 'estado_video' video.pk %}" data-id="{{ video.pk }}" data-monta="{% if video.formato %}1{% endif %}" data-obra="{% url 'bola_js' %}" data-agora="{% url 'arquivo_video' video.pk 'agora' %}">
   <div class="telao"><canvas id="palco" role="img" aria-label="O que a análise está olhando agora"></canvas>
     <button type="button" class="animar" id="animar"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="ir" d="M8 5v14l11-7z"/><path class="parar" d="M7 5h3.500v14H7zm6.500 0H17v14h-3.500z"/></svg><span></span></button>
     <div class="travessia baixa sem" aria-hidden="true"><span></span></div><progress id="barra" aria-label="Andamento da análise"></progress></div>
   <div class="contando">{% include "jogo/olho.html" with i="activity" t="Análise de vídeo" %}
   <div class="agora-em"><div aria-live="polite"><h2 id="etapa">{{ video.get_situacao_display }}</h2></div><b id="quanto" aria-hidden="true"></b></div>
   <p id="detalhe">Um instante.</p>
-  <ol class="etapas" id="passos" hidden><li>Preparar o vídeo</li><li>Analisar o jogo</li><li>Seguir a bola</li><li>Separar os pontos</li><li>Montar o vídeo</li><li>Recortar cada ponto</li></ol>
+  <ol class="etapas" id="passos" hidden><li>Preparar o vídeo</li><li>Analisar o jogo</li><li>Seguir a bola</li><li>Separar os pontos</li>{% if video.formato %}<li>Montar o vídeo</li>{% endif %}<li>Recortar cada ponto</li></ol>
   <div id="sem-placa" hidden><p class="recado"></p><button type="button" id="servidor">Deixar o servidor fazer</button></div>
   <button type="button" class="fraco" id="cancelar">Cancelar</button></div>
 </section>

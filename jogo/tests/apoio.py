@@ -34,6 +34,7 @@ class Caso(TestCase):
         return p
 
     def video(self, partida, situacao="mesa", **outros):
+        outros.setdefault("formato", "vertical")
         v = Video.objects.create(partida=partida, nome="jogo.mp4", extensao=".mp4", tamanho=1000, recebido=1000, situacao=situacao, **outros)
         v.pasta.mkdir(parents=True)
         v.original.write_bytes(bytes(1000))

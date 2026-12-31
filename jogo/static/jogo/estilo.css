@@ -548,6 +548,7 @@ button.fraco[aria-pressed=true]{border-color:var(--acao)!important;background:va
 .duvidas{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:8px}.duvidas li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;padding:11px 14px;border-radius:12px;background:#fff6e2;border:1px solid #f3dca4;color:#5f4300;font-size:14px;line-height:1.45}
 .duvidas span{flex:1 1 190px}.duvidas button{margin:0;min-height:44px;flex:none}
 .pontinhos a.de-fora{opacity:.25}.pontinhos.fora a{height:40px}.pontinhos.fora a::before{display:none}.pontinhos.fora i{margin:auto 0;height:20px;border-color:var(--dois);border-style:dashed}.pontinhos.fora .conferido i{background:var(--dois);border-style:solid}
+.montar{margin-top:0}.montar button{margin-top:22px}.montar fieldset{margin-top:18px}
 #acabou button{margin:14px 10px 0 0}
 /* o painel de qualidade */
 .contagens{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:18px}.contagens div{display:flex;flex-direction:column;justify-content:space-between;gap:6px;padding:14px 16px;border:1px solid var(--fio);border-radius:14px}

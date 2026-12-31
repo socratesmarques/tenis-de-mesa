@@ -16,7 +16,8 @@ mais custam pontos, o vídeo de cada um deles, qual saque seu rende mais e um tr
    está embaixo da rede, toque em quem é você e diga quais sets o vídeo mostra.
 7. A análise anda sozinha, menos a parte da bola, que usa a placa de vídeo de quem está com a página aberta. Se fechar,
    abra de novo: ela continua de onde parou. Enquanto espera, você vê o que está sendo feito: a imagem que está sendo lida,
-   a bola sendo seguida, os jogadores achados e o vídeo final tomando forma.
+   a bola sendo seguida e os jogadores achados. No fim, dá para conferir os pontos na hora, e **o formato do vídeo você escolhe depois**, na página dele:
+   só então ele é montado. Conferindo tudo antes, ele já sai com o placar. Para trocar de formato, a análise não é refeita.
 8. **Conferir os pontos**: cada ponto aparece com o vídeo e um palpite de quem ganhou e como terminou. Um toque confirma
    ou corrige. Dá para tocar na mesa e dizer onde a bola caiu, tirar o que não foi ponto, marcar o começo de um set e
    recortar um ponto que a análise não achou, mesmo quando ela não achou nenhum. Também dá para dizer quem sacou; "Usar detecção" volta ao que a imagem mostrou.

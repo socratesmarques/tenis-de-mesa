@@ -29,7 +29,6 @@
   <details{% if video.comeca_meus or video.comeca_dele %} open{% endif %}><summary>O vídeo começa com o set já andando</summary>
   <div class="duas"><div class="campo"><label for="comeca_meus">Meus pontos</label><input type="number" inputmode="numeric" min="0" max="99" id="comeca_meus" name="comeca_meus" value="{{ video.comeca_meus }}"></div>
   <div class="campo"><label for="comeca_dele">Pontos de {{ partida.adversario }}</label><input type="number" inputmode="numeric" min="0" max="99" id="comeca_dele" name="comeca_dele" value="{{ video.comeca_dele }}"></div></div></details>
-  {% include "jogo/formatos.html" with atual=video.formato %}
 </section>
 <p class="recado ruim" id="problema" role="alert" hidden></p>
 <button id="analisar">Analisar o vídeo</button>

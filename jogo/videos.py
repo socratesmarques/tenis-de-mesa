@@ -291,6 +291,8 @@ def acao(request, pk):
         return JsonResponse({"ok": True})
     if video.original_apagado:
         return negar("O vídeo inteiro já não está guardado: ficaram os pontos e os números.", 409)
+    if video.sumiu and qual != "fechar_aviso":
+        return negar("Os arquivos deste vídeo não estão mais no computador. Envie a gravação de novo.", 409)
     if qual == "cancelar" and video.situacao in ("fila", "bola", "olhar"):
         Video.objects.filter(pk=pk).update(situacao="cancelado", parar=video.situacao == "olhar")
     elif qual == "cancelar" and video.situacao == "rodando":
